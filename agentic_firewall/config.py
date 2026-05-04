@@ -1,0 +1,66 @@
+"""
+Agentic Firewall — Configuration (Spec Section 14)
+
+All configuration is externalized via environment variables.
+No hardcoded values in code. Uses pydantic-settings for type-safe
+loading with python-dotenv for ``.env`` file support.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """
+    Application settings loaded from environment variables.
+
+    All values from Spec §14 are represented here with sensible defaults
+    for local development. Production deployments must override via
+    environment variables or a ``.env`` file.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+    )
+
+    # --- LiteLLM / Upstream LLM ---
+    litellm_master_key: str = "sk-change-me"
+    upstream_model: str = "gpt-4o"
+    upstream_api_base: str = "https://api.openai.com/v1"
+
+    # --- Track 2 — Quarantined Engine ---
+    track2_service_url: str = "http://localhost:8001"
+    track2_scan_timeout_seconds: float = 12.0
+
+    # --- Track 3 — State Manager ---
+    redis_url: str = "redis://localhost:6379/0"
+    redis_max_connections: int = 20
+    session_ttl_seconds: int = 3600
+
+    # --- Track 1 — Core Router ---
+    max_tool_content_length: int = 500_000
+    log_level: str = "INFO"
+    firewall_events_stream: str = "stream:firewall_events"
+
+    # --- Observability ---
+    otel_service_name: str = "agentic-firewall-track1"
+    otel_exporter_otlp_endpoint: str = "http://localhost:4317"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """
+    Singleton accessor for application settings.
+
+    Uses ``@lru_cache`` to ensure the Settings object is created once
+    and reused across all imports.
+
+    Returns:
+        The application Settings instance.
+    """
+    return Settings()

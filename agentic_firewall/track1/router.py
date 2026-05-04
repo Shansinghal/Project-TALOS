@@ -1,0 +1,662 @@
+"""
+Agentic Firewall — Core Router (Spec Section 7)
+
+LiteLLM CustomLogger subclass that intercepts all proxy calls.
+This is the primary interception point — called BEFORE LiteLLM sends
+the request to the upstream provider.
+
+The class is STATELESS — all per-session state lives in Redis.
+It holds only references to async clients (httpx, redis) injected
+at startup via ``configure()``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+import structlog
+from fastapi import HTTPException
+from litellm.integrations.custom_logger import CustomLogger
+from pydantic import ValidationError
+
+from agentic_firewall.track1.classifier import (
+    classify_trust_boundary,
+    extract_content_as_string,
+    extract_latest_message_content,
+    extract_session_id,
+    extract_tool_messages,
+)
+from agentic_firewall.track1.exceptions import (
+    FirewallBlockException,
+    ScanTimeoutException,
+    SchemaViolationException,
+    StateServiceUnavailableException,
+)
+from agentic_firewall.track1.minimizer import apply_context_minimization
+from agentic_firewall.track1.models import (
+    CapabilityLedger,
+    ExecutionPath,
+    FirewallEvent,
+    ScanVerdict,
+    VerdictType,
+)
+
+logger = structlog.get_logger(__name__)
+
+# Module-level references injected at startup via configure()
+_redis_client: Any = None
+_http_client: Any = None
+_settings: Any = None
+_track2_scan: Any = None  # async callable
+_track3_build_ledger: Any = None  # async callable
+_track3_get_ledger: Any = None  # async callable
+_track3_regex_scan: Any = None  # async callable
+_emit_event: Any = None  # async callable
+
+
+def configure(
+    redis_client: Any,
+    http_client: Any,
+    settings: Any,
+    track2_scan: Any,
+    track3_build_ledger: Any,
+    track3_get_ledger: Any,
+    track3_regex_scan: Any,
+    emit_event: Any,
+) -> None:
+    """Inject dependencies at application startup. Called once in lifespan."""
+    global _redis_client, _http_client, _settings
+    global _track2_scan, _track3_build_ledger, _track3_get_ledger
+    global _track3_regex_scan, _emit_event
+    _redis_client = redis_client
+    _http_client = http_client
+    _settings = settings
+    _track2_scan = track2_scan
+    _track3_build_ledger = track3_build_ledger
+    _track3_get_ledger = track3_get_ledger
+    _track3_regex_scan = track3_regex_scan
+    _emit_event = emit_event
+
+
+class AgenticFirewall(CustomLogger):
+    """
+    LiteLLM CustomLogger that acts as the physical perimeter of the
+    firewall system. Every outbound LLM request passes through
+    ``async_pre_call_hook`` before reaching the upstream provider.
+
+    This class is STATELESS (Spec §16 Directive 8). All shared state
+    lives in Redis. The class holds no per-session data as instance
+    variables.
+    """
+
+    async def async_pre_call_hook(
+        self,
+        user_api_key_dict: dict,
+        cache: Any,
+        data: dict,
+        call_type: str,
+    ) -> Any:
+        """
+        Primary interception point — called BEFORE the upstream LLM request.
+
+        Classifies the payload, routes to the correct handler, and either
+        allows (returns data), sanitizes (modifies data in-place), or
+        blocks (raises HTTPException 403).
+
+        Args:
+            user_api_key_dict: API key metadata from LiteLLM.
+            cache: LiteLLM internal cache object.
+            data: The request kwargs dict containing ``messages``.
+            call_type: LiteLLM call type (e.g. ``completion``).
+
+        Returns:
+            The (possibly modified) ``data`` dict, or raises HTTPException.
+        """
+        start_time: float = time.monotonic()
+        messages: List[Dict[str, Any]] = data.get("messages", [])
+        headers: Dict[str, str] = data.get("metadata", {}).get("headers", {})
+
+        # --- Session ID derivation (§5, §10.2) ---
+        session_id, was_derived = extract_session_id(headers, messages)
+        if was_derived:
+            await logger.awarning(
+                "session_id_derived",
+                session_id=session_id,
+                reason="X-Session-ID header absent or invalid",
+            )
+
+        # --- System message detection (§10.8) ---
+        for msg in messages:
+            if msg.get("role") == "system":
+                await logger.adebug(
+                    "system_message_detected",
+                    session_id=session_id,
+                )
+                break
+
+        # --- Resolve is_new_session via Redis (§5 Rule 2, WARNING-2 fix) ---
+        is_new_session: bool = True
+        try:
+            if _redis_client is not None:
+                exists: bool = await _redis_client.exists(
+                    f"ledger:{session_id}"
+                )
+                is_new_session = not exists
+        except Exception:
+            await logger.awarning(
+                "redis_session_check_failed",
+                session_id=session_id,
+            )
+
+        # --- Trust Boundary Classification (§5) ---
+        execution_path: ExecutionPath = classify_trust_boundary(
+            messages, is_new_session
+        )
+        await logger.ainfo(
+            "trust_boundary_classified",
+            session_id=session_id,
+            execution_path=execution_path.value,
+        )
+
+        # --- Route to handler ---
+        try:
+            if execution_path == ExecutionPath.SESSION_INGRESS:
+                await self._handle_session_ingress(
+                    data, messages, session_id, start_time
+                )
+            elif execution_path == ExecutionPath.FAST_PATH:
+                await self._handle_fast_path(
+                    data, messages, session_id, start_time
+                )
+            elif execution_path == ExecutionPath.EGRESS_SCAN:
+                await self._handle_egress_scan(
+                    data, messages, session_id, start_time
+                )
+        except HTTPException:
+            raise
+        except FirewallBlockException as exc:
+            scan_ms = (time.monotonic() - start_time) * 1000
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=execution_path,
+                verdict=VerdictType.BLOCKED,
+                http_status=exc.status_code,
+                threat_category=exc.threat_category,
+                reason=exc.detail,
+                scan_duration_ms=scan_ms,
+            )
+            raise HTTPException(
+                status_code=exc.status_code, detail=exc.detail
+            )
+        except StateServiceUnavailableException as exc:
+            scan_ms = (time.monotonic() - start_time) * 1000
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=execution_path,
+                verdict=VerdictType.ERROR,
+                http_status=503,
+                reason=exc.detail,
+                scan_duration_ms=scan_ms,
+            )
+            raise HTTPException(status_code=503, detail=exc.detail)
+
+        return data
+
+    # ------------------------------------------------------------------
+    # SESSION INGRESS PATH (Spec §6.1)
+    # ------------------------------------------------------------------
+
+    async def _handle_session_ingress(
+        self,
+        data: dict,
+        messages: List[Dict[str, Any]],
+        session_id: str,
+        start_time: float,
+    ) -> None:
+        """
+        Bootstrap Capability Ledger and scan first user message.
+
+        Does NOT modify the payload (no context-minimization at ingress).
+        The Capability Ledger is immutable once set.
+
+        Edge cases handled: §10.3, §10.4, §10.5, §10.10
+        """
+        # Extract first user message content
+        content: Optional[str] = None
+        for msg in messages:
+            if msg.get("role") == "user":
+                content = extract_content_as_string(msg.get("content"))
+                break
+
+        if content is None:
+            scan_ms = (time.monotonic() - start_time) * 1000
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=ExecutionPath.SESSION_INGRESS,
+                verdict=VerdictType.ALLOWED,
+                http_status=200,
+                reason="No user content to scan",
+                scan_duration_ms=scan_ms,
+            )
+            return
+
+        # §10.10 — Belt-and-suspenders replay attack guard
+        ledger: Optional[CapabilityLedger] = None
+        try:
+            existing: Optional[CapabilityLedger] = await _track3_get_ledger(
+                session_id
+            )
+            if existing is not None:
+                await logger.awarning(
+                    "replay_attack_indicator",
+                    session_id=session_id,
+                    reason="Ledger already exists for session — skipping build",
+                )
+                ledger = existing
+            else:
+                ledger = await _track3_build_ledger(session_id, content)
+        except Exception as exc:
+            await logger.acritical(
+                "track3_ledger_failure",
+                session_id=session_id,
+                error=str(exc),
+            )
+            raise StateServiceUnavailableException(session_id=session_id)
+
+        # Track 2 semantic scan with timeout (§10.3)
+        verdict: ScanVerdict = await _scan_with_timeout(
+            content, ledger, session_id
+        )
+
+        scan_ms: float = (time.monotonic() - start_time) * 1000
+
+        if verdict.is_malicious:
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=ExecutionPath.SESSION_INGRESS,
+                verdict=VerdictType.BLOCKED,
+                http_status=403,
+                threat_category=verdict.threat_category,
+                reason=verdict.reason,
+                scan_duration_ms=scan_ms,
+                track2_cache_hit=verdict.cache_hit,
+            )
+            raise FirewallBlockException(
+                detail=verdict.reason,
+                session_id=session_id,
+                threat_category=verdict.threat_category,
+            )
+
+        await _emit_firewall_event(
+            session_id=session_id,
+            execution_path=ExecutionPath.SESSION_INGRESS,
+            verdict=VerdictType.ALLOWED,
+            http_status=200,
+            scan_duration_ms=scan_ms,
+            track2_cache_hit=verdict.cache_hit,
+        )
+
+    # ------------------------------------------------------------------
+    # FAST PATH (Spec §6.2)
+    # ------------------------------------------------------------------
+
+    async def _handle_fast_path(
+        self,
+        data: dict,
+        messages: List[Dict[str, Any]],
+        session_id: str,
+        start_time: float,
+    ) -> None:
+        """
+        Zero-latency heuristic check — regex only, no LLM inference.
+
+        Does NOT call Track 2 (that would destroy the performance
+        benefit). Does NOT call Track 3 Capability Ledger builder
+        (it is already built at Session Ingress).
+
+        Edge cases handled: §10.5 (graceful degradation on Redis failure)
+        """
+        content: Optional[str] = extract_latest_message_content(messages)
+
+        if content is None:
+            scan_ms = (time.monotonic() - start_time) * 1000
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=ExecutionPath.FAST_PATH,
+                verdict=VerdictType.ALLOWED,
+                http_status=200,
+                reason="No content to scan",
+                scan_duration_ms=scan_ms,
+            )
+            return
+
+        try:
+            regex_verdict = await _track3_regex_scan(content)
+        except Exception as exc:
+            # §10.5: Fast path degrades gracefully on Redis failure
+            await logger.awarning(
+                "fast_path_redis_degraded",
+                session_id=session_id,
+                error=str(exc),
+            )
+            scan_ms = (time.monotonic() - start_time) * 1000
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=ExecutionPath.FAST_PATH,
+                verdict=VerdictType.ALLOWED,
+                http_status=200,
+                reason="Redis unavailable — pass-through with WARNING",
+                scan_duration_ms=scan_ms,
+            )
+            return
+
+        scan_ms = (time.monotonic() - start_time) * 1000
+
+        if regex_verdict.is_malicious:
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=ExecutionPath.FAST_PATH,
+                verdict=VerdictType.BLOCKED,
+                http_status=403,
+                threat_category="REGEX_MATCH",
+                reason=regex_verdict.matched_pattern,
+                scan_duration_ms=scan_ms,
+            )
+            raise FirewallBlockException(
+                detail=regex_verdict.matched_pattern or "Regex pattern match",
+                session_id=session_id,
+                threat_category="REGEX_MATCH",
+            )
+
+        await _emit_firewall_event(
+            session_id=session_id,
+            execution_path=ExecutionPath.FAST_PATH,
+            verdict=VerdictType.ALLOWED,
+            http_status=200,
+            scan_duration_ms=scan_ms,
+        )
+
+    # ------------------------------------------------------------------
+    # EGRESS SCAN PATH (Spec §6.3)
+    # ------------------------------------------------------------------
+
+    async def _handle_egress_scan(
+        self,
+        data: dict,
+        messages: List[Dict[str, Any]],
+        session_id: str,
+        start_time: float,
+    ) -> None:
+        """
+        Full semantic scan of tool responses + context-minimization.
+
+        Tool messages are scanned SEQUENTIALLY with fail-fast — if any
+        tool message is malicious, scanning stops immediately and the
+        entire payload is blocked. asyncio.gather() is NOT used here.
+
+        Edge cases handled: §10.3, §10.4, §10.5, §10.6, §10.7
+        """
+        tool_messages: List[Dict[str, Any]] = extract_tool_messages(messages)
+        if not tool_messages:
+            scan_ms = (time.monotonic() - start_time) * 1000
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=ExecutionPath.EGRESS_SCAN,
+                verdict=VerdictType.ALLOWED,
+                http_status=200,
+                reason="No tool messages found",
+                scan_duration_ms=scan_ms,
+            )
+            return
+
+        # Retrieve Capability Ledger (§10.5 — 503 if Redis down)
+        try:
+            ledger: Optional[CapabilityLedger] = await _track3_get_ledger(
+                session_id
+            )
+        except Exception as exc:
+            await logger.acritical(
+                "egress_scan_redis_failure",
+                session_id=session_id,
+                error=str(exc),
+            )
+            raise StateServiceUnavailableException(session_id=session_id)
+
+        if ledger is None:
+            ledger = CapabilityLedger(session_id=session_id)
+            await logger.awarning(
+                "egress_scan_no_ledger",
+                session_id=session_id,
+                reason="No Capability Ledger found — using empty default",
+            )
+
+        # Build index: message list position → tool message
+        tool_indices: List[int] = [
+            i for i, m in enumerate(messages) if m.get("role") == "tool"
+        ]
+
+        # --- SEQUENTIAL FAIL-FAST (CRITICAL-3 fix) ---
+        # Do NOT use asyncio.gather() here. Scan one at a time;
+        # stop immediately on first malicious verdict.
+        verdicts: Dict[int, ScanVerdict] = {}
+        max_len: int = (
+            _settings.max_tool_content_length
+            if _settings
+            else 500_000
+        )
+
+        for msg_idx in tool_indices:
+            raw_content: Any = messages[msg_idx].get("content")
+            content_str: Optional[str] = extract_content_as_string(
+                raw_content
+            )
+
+            if content_str is None:
+                verdicts[msg_idx] = ScanVerdict(
+                    is_malicious=False,
+                    confidence_score=0.0,
+                    reason="Empty tool content — no threat",
+                    sanitized_summary="No content returned by tool.",
+                    chunks_analyzed=0,
+                    cache_hit=False,
+                )
+                continue
+
+            # §10.7 — Truncate oversized payloads BEFORE Track 2
+            if len(content_str) > max_len:
+                original_len: int = len(content_str)
+                content_str = content_str[:max_len]
+                content_str += (
+                    f"\n[TRUNCATED BY FIREWALL — ORIGINAL LENGTH: "
+                    f"{original_len}]"
+                )
+                await logger.ainfo(
+                    "tool_content_truncated",
+                    session_id=session_id,
+                    original_length=original_len,
+                    truncated_to=max_len,
+                    tool_call_id=messages[msg_idx].get("tool_call_id"),
+                )
+
+            # Track 2 scan with timeout (§10.3)
+            verdict: ScanVerdict = await _scan_with_timeout(
+                content_str, ledger, session_id
+            )
+
+            # FAIL-FAST: block entire payload on first malicious verdict
+            if verdict.is_malicious:
+                scan_ms = (time.monotonic() - start_time) * 1000
+                await logger.acritical(
+                    "egress_scan_malicious",
+                    session_id=session_id,
+                    tool_call_id=messages[msg_idx].get("tool_call_id"),
+                    threat_category=verdict.threat_category,
+                    reason=verdict.reason,
+                )
+                await _emit_firewall_event(
+                    session_id=session_id,
+                    execution_path=ExecutionPath.EGRESS_SCAN,
+                    verdict=VerdictType.BLOCKED,
+                    http_status=403,
+                    threat_category=verdict.threat_category,
+                    reason=verdict.reason,
+                    scan_duration_ms=scan_ms,
+                    track2_cache_hit=verdict.cache_hit,
+                )
+                raise FirewallBlockException(
+                    detail=verdict.reason,
+                    session_id=session_id,
+                    threat_category=verdict.threat_category,
+                )
+
+            verdicts[msg_idx] = verdict
+
+        # --- CONTEXT-MINIMIZATION (only reached if ALL safe) ---
+        metrics = apply_context_minimization(messages, verdicts)
+
+        scan_ms = (time.monotonic() - start_time) * 1000
+        await logger.ainfo(
+            "context_minimization_applied",
+            session_id=session_id,
+            original_length=metrics.total_original_length,
+            sanitized_length=metrics.total_sanitized_length,
+            tool_messages_processed=len(verdicts),
+        )
+        await _emit_firewall_event(
+            session_id=session_id,
+            execution_path=ExecutionPath.EGRESS_SCAN,
+            verdict=VerdictType.SANITIZED,
+            http_status=200,
+            scan_duration_ms=scan_ms,
+            original_content_length=metrics.total_original_length,
+            sanitized_content_length=metrics.total_sanitized_length,
+            track2_cache_hit=any(v.cache_hit for v in verdicts.values()),
+        )
+
+    # ------------------------------------------------------------------
+    # Post-Call Logging Hooks (Track 4 Integration)
+    # ------------------------------------------------------------------
+
+    async def async_log_success_event(
+        self, kwargs: dict, response_obj: Any, start_time: float, end_time: float
+    ) -> None:
+        """Log successful (HTTP 200) completions for Track 4 ingestion."""
+        await logger.ainfo(
+            "upstream_call_success",
+            call_type=kwargs.get("call_type"),
+            model=kwargs.get("model"),
+            duration_s=end_time - start_time,
+        )
+
+    async def async_log_failure_event(
+        self, kwargs: dict, exception: Exception, start_time: float, end_time: float
+    ) -> None:
+        """Log failed/blocked calls for Track 4 ingestion."""
+        await logger.awarning(
+            "upstream_call_failure",
+            call_type=kwargs.get("call_type"),
+            model=kwargs.get("model"),
+            error=str(exception),
+            duration_s=end_time - start_time,
+        )
+
+
+# ======================================================================
+# Private Helpers
+# ======================================================================
+
+async def _scan_with_timeout(
+    content: str,
+    ledger: CapabilityLedger,
+    session_id: str,
+) -> ScanVerdict:
+    """
+    Call Track 2 semantic_scan with asyncio.timeout.
+
+    Handles edge cases:
+        §10.3 — TimeoutError → fail-secure (ScanTimeoutException → 403)
+        §10.4 — ValidationError → fail-secure (SchemaViolationException → 403)
+    """
+    timeout_s: float = (
+        _settings.track2_scan_timeout_seconds if _settings else 12.0
+    )
+    try:
+        async with asyncio.timeout(timeout_s):
+            result = await _track2_scan(content=content, ledger=ledger)
+    except asyncio.TimeoutError:
+        await logger.acritical(
+            "track2_scan_timeout",
+            session_id=session_id,
+            timeout_seconds=timeout_s,
+        )
+        raise ScanTimeoutException(session_id=session_id)
+    except ValidationError as exc:
+        await logger.acritical(
+            "track2_schema_violation",
+            session_id=session_id,
+            raw_error=str(exc),
+        )
+        raise SchemaViolationException(session_id=session_id)
+    except Exception as exc:
+        await logger.acritical(
+            "track2_unexpected_error",
+            session_id=session_id,
+            error=str(exc),
+        )
+        raise SchemaViolationException(
+            detail=f"UNEXPECTED_ERROR: {exc}",
+            session_id=session_id,
+        )
+
+    # Validate the returned object is a proper ScanVerdict
+    if not isinstance(result, ScanVerdict):
+        try:
+            result = ScanVerdict(**result) if isinstance(result, dict) else result
+        except (ValidationError, TypeError) as exc:
+            await logger.acritical(
+                "track2_response_invalid",
+                session_id=session_id,
+                raw_error=str(exc),
+            )
+            raise SchemaViolationException(session_id=session_id)
+
+    return result
+
+
+async def _emit_firewall_event(
+    session_id: str,
+    execution_path: ExecutionPath,
+    verdict: VerdictType,
+    http_status: int,
+    threat_category: Optional[str] = None,
+    reason: Optional[str] = None,
+    scan_duration_ms: float = 0.0,
+    original_content_length: Optional[int] = None,
+    sanitized_content_length: Optional[int] = None,
+    track2_cache_hit: Optional[bool] = None,
+) -> None:
+    """Build a FirewallEvent and emit via the configured emitter."""
+    event = FirewallEvent(
+        session_id=session_id,
+        execution_path=execution_path.value,
+        verdict=verdict.value,
+        http_status=http_status,
+        threat_category=threat_category,
+        reason=reason,
+        scan_duration_ms=scan_duration_ms,
+        original_content_length=original_content_length,
+        sanitized_content_length=sanitized_content_length,
+        track2_cache_hit=track2_cache_hit,
+    )
+    if _emit_event is not None:
+        try:
+            await _emit_event(event)
+        except Exception as exc:
+            await logger.aerror(
+                "firewall_event_emission_failed",
+                event_id=event.event_id,
+                error=str(exc),
+            )

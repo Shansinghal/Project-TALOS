@@ -1,0 +1,31 @@
+# ============================================================================
+# Agentic Firewall Middleware — Track 1: Core Router
+# Pinned dependency versions per Spec Section 3 (mid-2025 stable releases)
+# ============================================================================
+
+# --- Core Framework ---
+fastapi==0.111.*
+uvicorn[standard]==0.30.*
+litellm==1.40.*
+pydantic==2.7.*
+pydantic-settings>=2.2,<3.0
+httpx[http2]==0.27.*
+
+# --- State & Caching ---
+redis[asyncio]==5.0.*
+hiredis==2.3.*
+
+# --- Security & Utilities ---
+python-jose[cryptography]==3.3.*
+cryptography==42.*
+python-dotenv==1.0.*
+
+# --- Logging & Observability ---
+structlog==24.*
+opentelemetry-sdk==1.25.*
+opentelemetry-exporter-otlp-proto-http==1.25.*
+opentelemetry-instrumentation-fastapi>=0.46b0
+
+# --- Testing ---
+pytest==8.*
+pytest-asyncio==0.23.*
