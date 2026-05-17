@@ -1,5 +1,5 @@
 # ============================================================================
-# Agentic Firewall Middleware — Track 1 + Track 2
+# Agentic Firewall Middleware — Track 1 + Track 2 + Track 3
 # Pinned dependency versions per Spec (mid-2025 stable releases)
 # ============================================================================
 
@@ -35,8 +35,12 @@ tiktoken==0.7.*
 bleach==6.1.*
 charset-normalizer==3.3.*
 
+# --- Track 3: Pattern Library ---
+pyyaml==6.0.*
+
 # --- Testing ---
 pytest==8.*
 pytest-asyncio==0.23.*
 respx==0.21.*
 fakeredis[aioredis]==2.23.*
+hypothesis==6.119.*

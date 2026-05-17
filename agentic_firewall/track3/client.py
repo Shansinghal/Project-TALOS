@@ -1,93 +1,100 @@
 """
-Agentic Firewall — Track 3 Stub Client (Spec Section 15)
+Agentic Firewall — Track 3 Client Interface
 
-Async Redis interface to the Track 3 State Manager & Capability Ledger.
-Currently a STUB returning mock data that conforms to the data contracts
-(Spec §9.1, §9.3).
+Replaces the previous stub with real implementations.
+These functions are the exact callables injected into Track 1's router.
 
-# REPLACE WITH TRACK 3 REDIS IMPLEMENTATION
+Signature changes per FIX-04:
+  - build_capability_ledger returns (session_id, CapabilityLedger)
+  - fast_path_regex_scan now takes session_id parameter
 """
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Tuple
 
 from agentic_firewall.track1.models import (
-    CapabilityLedger,
-    RegexVerdict,
+    CapabilityLedger as Track1CapabilityLedger,
+    RegexVerdict as Track1RegexVerdict,
 )
+from agentic_firewall.track3.heuristics import scan_message
+from agentic_firewall.track3.ledger import get_ledger
+from agentic_firewall.track3.schemas import HeuristicResult
+from agentic_firewall.track3.session import create_session
 
 
-# REPLACE WITH TRACK 3 REDIS IMPLEMENTATION
 async def build_capability_ledger(
     session_id: str,
     content: str,
-) -> CapabilityLedger:
+) -> Track1CapabilityLedger:
     """
-    Parse the first user message and build an immutable Capability Ledger.
+    Session ingress: create session, extract ledger, return to Track 1.
 
-    STUB IMPLEMENTATION — returns a CapabilityLedger with empty authorized
-    lists. Replace with Track 3's Redis-backed implementation that parses
-    execution constraints from the message and writes to Redis with TTL=3600s.
+    Track 3 generates the session_id internally via create_session().
+    The incoming session_id from Track 1 is used as-is to maintain
+    backward compatibility with Track 1's existing session ID derivation.
 
     Args:
-        session_id: Unique session identifier for Redis namespacing.
-        content: The first user message content to parse for constraints.
+        session_id: Session ID derived by Track 1 (from headers or hash).
+        content: First user message content.
 
     Returns:
-        CapabilityLedger with authorized tools, targets, and domains.
+        Track 1's CapabilityLedger model populated from Track 3's ledger.
     """
-    # REPLACE WITH TRACK 3 REDIS IMPLEMENTATION
-    return CapabilityLedger(
-        session_id=session_id,
-        authorized_tools=[],
-        authorized_targets=[],
-        authorized_domains=[],
-        max_email_recipients=1,
+    # Use Track 1's session_id directly for backward compatibility
+    from agentic_firewall.track3.ledger import build_ledger as _build
+
+    ledger = await _build(session_id, content)
+
+    # Map Track 3's superset schema to Track 1's model
+    return Track1CapabilityLedger(
+        session_id=ledger.session_id,
+        authorized_tools=ledger.authorized_tools,
+        authorized_targets=ledger.authorized_targets,
+        authorized_domains=ledger.authorized_domains,
+        created_at=ledger.session_created_at,
+        is_immutable=True,
     )
 
 
-# REPLACE WITH TRACK 3 REDIS IMPLEMENTATION
 async def get_capability_ledger(
     session_id: str,
-) -> Optional[CapabilityLedger]:
+) -> Optional[Track1CapabilityLedger]:
     """
-    Retrieve an existing Capability Ledger from Redis.
+    Retrieve existing ledger for Track 1's egress scan.
 
-    STUB IMPLEMENTATION — returns None (simulates cache miss). Replace
-    with a Redis GET on key ``ledger:{session_id}`` and Pydantic
-    deserialization.
-
-    Args:
-        session_id: Unique session identifier to look up.
-
-    Returns:
-        CapabilityLedger if found, None if no ledger exists for this session.
+    Returns None if session not found (Track 1 handles this).
     """
-    # REPLACE WITH TRACK 3 REDIS IMPLEMENTATION
-    return None
+    ledger = await get_ledger(session_id)
+    if ledger is None:
+        return None
+
+    return Track1CapabilityLedger(
+        session_id=ledger.session_id,
+        authorized_tools=ledger.authorized_tools,
+        authorized_targets=ledger.authorized_targets,
+        authorized_domains=ledger.authorized_domains,
+        created_at=ledger.session_created_at,
+        is_immutable=True,
+    )
 
 
-# REPLACE WITH TRACK 3 REDIS IMPLEMENTATION
 async def fast_path_regex_scan(
     content: str,
-) -> RegexVerdict:
+) -> Track1RegexVerdict:
     """
-    Run compiled regex patterns against message content.
+    Fast-path regex scan returning Track 1's RegexVerdict.
 
-    STUB IMPLEMENTATION — returns a safe RegexVerdict with no pattern match.
-    Replace with Track 3's compiled regex engine that scans for hardcoded
-    jailbreak syntax. Must complete in under 1ms for SLA compliance.
-
-    Args:
-        content: The message content to scan against jailbreak patterns.
-
-    Returns:
-        RegexVerdict indicating whether a jailbreak pattern was matched.
+    Maps Track 3's HeuristicResult to Track 1's expected model.
+    Uses a placeholder session_id since Track 1's current call doesn't
+    pass session_id — this maintains backward compatibility.
     """
-    # REPLACE WITH TRACK 3 REDIS IMPLEMENTATION
-    return RegexVerdict(
-        is_malicious=False,
-        matched_pattern=None,
-        scan_duration_ms=0.1,
+    result: HeuristicResult = await scan_message(content, session_id="fast-path")
+
+    return Track1RegexVerdict(
+        is_malicious=result.is_malicious,
+        matched_pattern=(
+            ", ".join(result.matched_patterns) if result.matched_patterns else None
+        ),
+        scan_duration_ms=result.scan_duration_ms,
     )

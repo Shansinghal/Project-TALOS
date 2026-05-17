@@ -2,14 +2,15 @@
 Agentic Firewall — FastAPI Application Entry Point (Spec Section 13)
 
 Async lifespan manager handles startup/shutdown of Redis pool,
-httpx client, and LiteLLM callback registration. Exposes
-``/chat/completions`` and ``/health`` endpoints.
+httpx client, Track 3 initialization, and LiteLLM callback registration.
+Exposes ``/chat/completions``, ``/health``, and ``/ledger/{session_id}``.
 
 Start with: uvicorn agentic_firewall.main:app --host 0.0.0.0 --port 4000
 """
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, Dict
@@ -18,7 +19,7 @@ import httpx
 import litellm
 import redis.asyncio as aioredis
 import structlog
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from agentic_firewall.config import get_settings, Settings
@@ -35,6 +36,20 @@ from agentic_firewall.track3.client import (
     fast_path_regex_scan,
     get_capability_ledger,
 )
+from agentic_firewall.track3.config import get_track3_settings
+from agentic_firewall.track3.extraction import (
+    init_http_client as track3_init_http,
+    close_http_client as track3_close_http,
+    init_semaphore as track3_init_semaphore,
+)
+from agentic_firewall.track3.heuristics import load_patterns, get_total_pattern_count
+from agentic_firewall.track3.ledger import get_ledger, get_authorized_params
+from agentic_firewall.track3.redis_client import (
+    init_pool as track3_init_pool,
+    close_pool as track3_close_pool,
+    health_check as track3_health_check,
+)
+from agentic_firewall.track3.session import cleanup_orphans
 
 logger = structlog.get_logger(__name__)
 
@@ -50,28 +65,34 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     STARTUP:
       1. Load config and init logging/tracing
-      2. Initialize Redis connection pool (app.state.redis)
-      3. Initialize httpx.AsyncClient with HTTP/2 (app.state.http_client)
-      4. Create and register AgenticFirewall with litellm.callbacks
-      5. Log startup summary
+      2. Initialize Redis connection pool (shared by Track 1 + Track 3)
+      3. Initialize Track 3 (httpx client, semaphore, patterns)
+      4. Initialize httpx.AsyncClient with HTTP/2 for Track 2
+      5. Create and register AgenticFirewall with litellm.callbacks
+      6. Spawn background orphan cleanup task
+      7. Log startup summary
 
     SHUTDOWN:
-      1. Close httpx client
-      2. Close Redis pool
+      1. Cancel background tasks
+      2. Close httpx clients
+      3. Close Redis pools
     """
     settings: Settings = get_settings()
+    track3_settings = get_track3_settings()
 
     # --- Logging & Tracing ---
     setup_logging(settings)
     setup_tracing(settings)
 
-    # --- Redis Connection Pool (§10.5, §10.9) ---
+    # --- Redis Connection Pool (shared by Track 1 + Track 3) ---
     redis_client = None
     try:
         redis_client = aioredis.from_url(
             settings.redis_url,
             max_connections=settings.redis_max_connections,
             decode_responses=True,
+            socket_timeout=5.0,
+            socket_connect_timeout=3.0,
         )
         await redis_client.ping()
         await logger.ainfo(
@@ -90,9 +111,34 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     app.state.redis = redis_client
 
-    # --- httpx AsyncClient with HTTP/2 (§10.9, §11) ---
-    # Timeout 15.0s exceeds TRACK2_SCAN_TIMEOUT_SECONDS=12.0
-    # so asyncio.timeout() fires first for cleaner error handling
+    # --- Track 3 Initialization ---
+    # Init Track 3 Redis pool (reuse Track 1's connection)
+    if redis_client is not None:
+        await track3_init_pool(redis_client)
+    else:
+        await logger.awarning("track3_redis_unavailable")
+
+    # Init Track 3 Ollama HTTP client (FIX-11)
+    await track3_init_http(track3_settings.ollama_base_url)
+
+    # Init extraction semaphore inside event loop (FIX-07)
+    track3_init_semaphore(track3_settings.afw_max_concurrent_extractions)
+
+    # Load heuristic patterns from YAML
+    try:
+        load_patterns(track3_settings.afw_pattern_file_path)
+        await logger.ainfo(
+            "track3_patterns_loaded",
+            count=get_total_pattern_count(),
+            path=str(track3_settings.afw_pattern_file_path),
+        )
+    except Exception as exc:
+        await logger.acritical(
+            "track3_pattern_load_failed",
+            error=str(exc),
+        )
+
+    # --- httpx AsyncClient with HTTP/2 for Track 2 ---
     http_client: httpx.AsyncClient = httpx.AsyncClient(
         http2=True,
         timeout=15.0,
@@ -108,7 +154,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             stream_name=settings.firewall_events_stream,
         )
 
-    # --- Register AgenticFirewall with LiteLLM (§7) ---
+    # --- Register AgenticFirewall with LiteLLM ---
     configure(
         redis_client=redis_client,
         http_client=http_client,
@@ -127,6 +173,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         upstream_model=settings.upstream_model,
     )
 
+    # --- Spawn background orphan cleanup task (FIX-12) ---
+    orphan_task = asyncio.create_task(cleanup_orphans())
+    orphan_task.add_done_callback(
+        lambda t: (
+            logger.error(
+                "ORPHAN_CLEANUP_TASK_DIED", extra={"error": str(t.exception())}
+            )
+            if not t.cancelled() and t.exception()
+            else None
+        )
+    )
+    app.state.orphan_cleanup_task = orphan_task
+
     # --- Startup complete ---
     await logger.ainfo(
         "application_startup_complete",
@@ -134,13 +193,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         upstream_model=settings.upstream_model,
         track2_url=settings.track2_service_url,
         redis_status="connected" if redis_client else "disconnected",
+        track3_stub=False,
+        patterns_loaded=get_total_pattern_count(),
     )
 
     yield  # ---- Application runs here ----
 
-    # --- Shutdown ---
+    # --- Shutdown (FIX-12) ---
+    # Cancel background task
+    app.state.orphan_cleanup_task.cancel()
+    await asyncio.gather(app.state.orphan_cleanup_task, return_exceptions=True)
+
     await http_client.aclose()
     await logger.ainfo("httpx_client_closed")
+
+    # Close Track 3 resources
+    await track3_close_http()
+    await track3_close_pool()
 
     if redis_client is not None:
         await redis_client.aclose()
@@ -152,9 +221,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 # ======================================================================
 
 app = FastAPI(
-    title="Agentic Firewall — Track 1 Core Router",
+    title="Agentic Firewall — Core Router + State Manager",
     description="Zero-Trust API Gateway for autonomous AI agent traffic",
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -202,24 +271,29 @@ async def chat_completions(request: Request) -> JSONResponse:
     return JSONResponse(content=response.model_dump())
 
 
+@app.get("/ledger/{session_id}")
+async def get_ledger_endpoint(session_id: str) -> JSONResponse:
+    """
+    Track 2 HTTP endpoint for Capability Ledger retrieval.
+
+    Returns the full superset ledger JSON — each consuming track's
+    Pydantic model ignores extra fields.
+
+    Returns 404 if session not found.
+    """
+    ledger = await get_ledger(session_id)
+    if ledger is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return JSONResponse(content=ledger.model_dump(mode="json"))
+
+
 @app.get("/health")
 async def health_check(request: Request) -> JSONResponse:
     """
     Health check endpoint with machine-readable status.
 
-    Returns service status including Redis connectivity and
-    component registration state. Used by Track 4 to determine
-    system health before running attack vectors.
-
-    Response Schema:
-        status: "healthy" | "degraded" | "unhealthy"
-        redis: "connected" | "disconnected"
-        track2_stub: bool
-        track3_stub: bool
-        litellm_callbacks_registered: bool
-        timestamp: ISO8601
-
-    "degraded" = app running with Redis unavailable (reduced security).
+    Returns service status including Redis connectivity,
+    Track 3 initialization state, and component registration.
     """
     redis_client = getattr(request.app.state, "redis", None)
     redis_ok: bool = False
@@ -249,7 +323,8 @@ async def health_check(request: Request) -> JSONResponse:
             "status": status,
             "redis": "connected" if redis_ok else "disconnected",
             "track2_stub": True,  # Will be False when Track 2 is integrated
-            "track3_stub": True,  # Will be False when Track 3 is integrated
+            "track3_stub": False,
+            "patterns_loaded": get_total_pattern_count(),
             "litellm_callbacks_registered": callbacks_registered,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
