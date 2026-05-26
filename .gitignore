@@ -1,5 +1,7 @@
 # Environment secrets
 .env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -17,6 +19,15 @@ venv/
 .pytest_cache/
 htmlcov/
 .coverage
+.coverage.*
+.hypothesis/
+
+# Track 4 — Generated reports (only .gitkeep and README.md are tracked)
+agentic_firewall/track4_red_team/reports/*.json
+agentic_firewall/track4_red_team/reports/*.html
+
+# Logs
+*.log
 
 # IDE
 .vscode/

@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from agentic_firewall.config import get_settings, Settings
-from agentic_firewall.observability import (
+from agentic_firewall.shared.observability import (
     emit_firewall_event,
     setup_logging,
     setup_tracing,
