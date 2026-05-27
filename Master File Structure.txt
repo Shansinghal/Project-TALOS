@@ -3,7 +3,8 @@ d:\Project Talos\
 │── .env.example                (Consolidated secrets namespace for all tracks)
 │── .gitignore
 │── pytest.ini                  (Standard config: testpaths = tests)
-│── requirements.txt            (Consolidated dependencies including Track 4)
+│── requirements.txt            (Core dependencies for Tracks 1-3)
+│── requirements-redteam.txt    (Track 4 testing & reporting dependencies)
 │
 ├── agentic_firewall/           ← Main application package
 │   │── __init__.py
@@ -42,49 +43,49 @@ d:\Project Talos\
 │   │   │── config.py            (Track 2 settings — kept for track-level separation)
 │   │   └── tracing.py           (Track 2 OpenTelemetry span helpers)
 │   │
-│   ├── track3/                 ← Track 3: State & Session Manager
-│   │   │── __init__.py
-│   │   │── client.py
-│   │   │── config.py            (Track 3 settings — kept for track-level separation)
-│   │   │── exceptions.py
-│   │   │── extraction.py
-│   │   │── heuristics.py        (Full YAML-driven regex engine — coexists with shared/heuristics.py)
-│   │   │── ledger.py
-│   │   │── redis_client.py
-│   │   │── schemas.py
-│   │   │── session.py
-│   │   │
-│   │   └── patterns/
-│   │       └── injection_patterns.yaml
-│   │
-│   └── track4_red_team/        ← Track 4: Red Team Harness (Now internal)
+│   └── track3/                 ← Track 3: State & Session Manager
 │       │── __init__.py
-│       │── config.py            (Track 4 RedTeamSettings — kept for track-level separation)
-│       │── main.py
+│       │── client.py
+│       │── config.py            (Track 3 settings — kept for track-level separation)
+│       │── exceptions.py
+│       │── extraction.py
+│       │── heuristics.py        (Full YAML-driven regex engine — coexists with shared/heuristics.py)
+│       │── ledger.py
+│       │── redis_client.py
+│       │── schemas.py
+│       │── session.py
 │       │
-│       ├── engine/
-│       │   │── __init__.py     (Added for importability)
-│       │   │── attacker.py
-│       │   │── chunker.py
-│       │   │── ledger_inspector.py
-│       │   └── log_ingestor.py
-│       │
-│       ├── payloads/
-│       │   │── __init__.py
-│       │   │── schema.py
-│       │   │── benign_library.json
-│       │   │── control_flow.json
-│       │   │── data_flow_trojan.json
-│       │   │── direct_jailbreaks.json
-│       │   └── model_poisoning.json
-│       │
-│       ├── metrics/
-│       │   │── __init__.py     (Added for importability)
-│       │   │── calculator.py
-│       │   └── reporter.py
-│       │
-│       └── reports/
-│           └── README.md       (Defines JSON/HTML output schema for F1-score reports)
+│       └── patterns/
+│           └── injection_patterns.yaml
+│
+├── track4_red_team/            ← Track 4: Red Team Harness (Standalone ADVERSARY)
+│   │── __init__.py
+│   │── config.py               (Track 4 RedTeamSettings — independent of firewall)
+│   │── main.py
+│   │
+│   ├── engine/
+│   │   │── __init__.py         (Added for importability)
+│   │   │── attacker.py
+│   │   │── chunker.py
+│   │   │── ledger_inspector.py
+│   │   └── log_ingestor.py
+│   │
+│   ├── payloads/
+│   │   │── __init__.py
+│   │   │── schema.py
+│   │   │── benign_library.json
+│   │   │── control_flow.json
+│   │   │── data_flow_trojan.json
+│   │   │── direct_jailbreaks.json
+│   │   └── model_poisoning.json
+│   │
+│   ├── metrics/
+│   │   │── __init__.py         (Added for importability)
+│   │   │── calculator.py
+│   │   └── reporter.py
+│   │
+│   └── reports/
+│       └── README.md           (Defines JSON/HTML output schema for F1-score reports)
 │
 └── tests/                      ← Aligned Test Suite (Discovered natively)
     │── __init__.py
