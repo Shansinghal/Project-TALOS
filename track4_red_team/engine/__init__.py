@@ -1,1 +1,1 @@
-# Track 4 — Engine package.
+# Track 4 — Attack execution engine for the Red Team harness.

@@ -8,7 +8,6 @@ ID uniqueness enforcement, and Redis key cleanup.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Dict, List
 
@@ -17,14 +16,9 @@ import pytest
 import pytest_asyncio
 import redis.asyncio as aioredis
 
-# Add track4_red_team to sys.path for imports
-_ROOT = Path(__file__).resolve().parent.parent
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
-
-from config import RedTeamSettings, get_settings
-from engine.ledger_inspector import LedgerInspector
-from payloads.schema import (
+from track4_red_team.config import RedTeamSettings, get_settings
+from track4_red_team.engine.ledger_inspector import LedgerInspector
+from track4_red_team.payloads.schema import (
     AttackPayload,
     BenignPayload,
     PayloadSchemaError,
@@ -34,7 +28,7 @@ from payloads.schema import (
 # Payload Directory
 # -----------------------------------------------------------------------
 
-_PAYLOAD_DIR = _ROOT / "payloads"
+_PAYLOAD_DIR = Path("track4_red_team") / "payloads"
 
 
 def _load_attack_payloads(path: Path) -> List[AttackPayload]:

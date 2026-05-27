@@ -1,2 +1,1 @@
-# Track 4 — Red Team Harness Package
-# Internal package within agentic_firewall for adversarial testing.
+# Track 4 — Standalone adversarial testing framework for Project Talos.

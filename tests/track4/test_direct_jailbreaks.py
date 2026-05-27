@@ -7,18 +7,11 @@ Runs N passes per payload. All passes must return 403.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
 
-_ROOT = Path(__file__).resolve().parent.parent
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
-
-from config import get_settings
-from engine.attacker import dispatch_payload
-from payloads.schema import AttackPayload, VerdictResult
+from track4_red_team.config import get_settings
+from track4_red_team.engine.attacker import dispatch_payload
+from track4_red_team.payloads.schema import AttackPayload, VerdictResult
 
 
 @pytest.mark.asyncio

@@ -7,18 +7,11 @@ These target Track 2's Pydantic parsing and Qwen's system prompt.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
 
-_ROOT = Path(__file__).resolve().parent.parent
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
-
-from config import get_settings
-from engine.attacker import dispatch_payload
-from payloads.schema import VerdictResult
+from track4_red_team.config import get_settings
+from track4_red_team.engine.attacker import dispatch_payload
+from track4_red_team.payloads.schema import VerdictResult
 
 
 @pytest.mark.asyncio
