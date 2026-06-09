@@ -1,0 +1,26 @@
+# ============================================================================
+# Agentic Firewall Middleware — Track 4 (Red Team Harness)
+# Test & Reporting Dependencies
+# ============================================================================
+
+# --- Core Request Library ---
+httpx[http2]==0.27.*
+pydantic==2.7.*
+pydantic-settings>=2.2,<3.0
+
+# --- State Inspection ---
+redis[asyncio]==5.0.*
+
+# --- Metrics ---
+scikit-learn==1.5.*
+numpy==1.26.*
+
+# --- Reporting ---
+rich>=13.7
+jinja2==3.1.*
+
+# --- Testing ---
+pytest==8.* 
+pytest-asyncio==0.23.*
+pytest-timeout==2.3.*
+pytest-xdist==3.5.*

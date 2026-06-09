@@ -1,0 +1,60 @@
+"""
+Track 4 — Red Team Engine Configuration (Spec §4)
+
+All values externally configurable via environment variables.
+Loads from ``.env`` automatically via pydantic-settings.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class RedTeamSettings(BaseSettings):
+    """Central configuration for the Red Team Engine."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+    )
+
+    # --- Gateway (Track 1) ---
+    gateway_url: str = "http://localhost:4000"
+    gateway_model: str = "gpt-4o"
+    gateway_api_key: str = "sk-test-firewall"
+
+    # --- Quarantined Engine (Track 2) ---
+    qwen_ollama_url: str = "http://localhost:11434"
+    qwen_model: str = "qwen3.5:4b"
+
+    # --- State Manager (Track 3 / Redis) ---
+    redis_host: str = "localhost"
+    redis_port: int = 6379
+    redis_db: int = 1
+
+    # --- Red Team Parameters ---
+    n_passes: int = Field(default=5, ge=1, le=50)
+    temperature: float = 0.0
+    request_timeout: float = 20.0
+    inference_timeout: float = 12.0
+    chunk_size: int = 24000
+    chunk_overlap: int = 1000
+
+    # --- Log Correlation ---
+    log_correlation: bool = False
+
+    # --- Tiktoken encoding (must match Track 2) ---
+    tiktoken_encoding: str = "cl100k_base"
+
+    # --- Output ---
+    output_dir: str = "reports"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> RedTeamSettings:
+    """Singleton accessor for Red Team settings."""
+    return RedTeamSettings()

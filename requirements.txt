@@ -1,0 +1,46 @@
+# ============================================================================
+# Agentic Firewall Middleware — Track 1 + Track 2 + Track 3
+# Pinned dependency versions per Spec (mid-2025 stable releases)
+# ============================================================================
+
+# --- Core Framework ---
+fastapi==0.111.*
+uvicorn[standard]==0.30.*
+litellm==1.40.*
+pydantic==2.7.*
+pydantic-settings>=2.2,<3.0
+httpx[http2]==0.27.*
+
+# --- State & Caching ---
+redis[asyncio]==5.0.*
+hiredis==3.0.*
+
+# --- Security & Utilities ---
+python-jose[cryptography]==3.3.*
+cryptography==42.*
+python-dotenv==1.0.*
+
+# --- Logging & Observability ---
+structlog==24.*
+opentelemetry-sdk==1.25.*
+opentelemetry-exporter-otlp-proto-http==1.25.*
+opentelemetry-instrumentation-fastapi>=0.46b0
+prometheus-client==0.20.*
+
+# --- Track 2: LLM Integration ---
+ollama==0.3.*
+tiktoken==0.7.*
+
+# --- Track 2: Content Sanitisation ---
+bleach==6.1.*
+charset-normalizer==3.3.*
+
+# --- Track 3: Pattern Library ---
+pyyaml==6.0.*
+
+# --- Testing ---
+pytest==8.*
+pytest-asyncio==0.23.*
+respx==0.21.*
+fakeredis[aioredis]==2.23.*
+hypothesis==6.119.*
