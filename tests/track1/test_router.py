@@ -326,3 +326,272 @@ async def test_redis_unavailable_returns_503(
             data=ingress_payload, call_type="completion"
         )
     assert exc_info.value.status_code == 503
+
+
+# ── Phase 3: Missing Test Coverage (Spec §10.4, §10.7, §10.10, §10.1) ─────
+
+@pytest.mark.asyncio
+async def test_oversized_tool_content_truncated(
+    configured_router, mock_track2_safe
+):
+    """
+    Tool content exceeding MAX_TOOL_CONTENT_LENGTH must be truncated
+    with a [TRUNCATED BY FIREWALL] sentinel before Track 2 scan (§10.7).
+    """
+    # Create a payload with oversized tool content (exceeds default 500_000)
+    oversized_content = "x" * 600_000
+    payload = {
+        "messages": [
+            {"role": "user", "content": "Fetch data"},
+            {"role": "tool", "tool_call_id": "call_big",
+             "content": oversized_content},
+        ],
+        "metadata": {"headers": {}},
+    }
+    router._track2_scan = mock_track2_safe
+    router._track3_get_ledger = AsyncMock(
+        return_value=CapabilityLedger(session_id="test-session-001")
+    )
+    # Set a lower limit for testing
+    router._settings.max_tool_content_length = 500_000
+
+    result = await configured_router.async_pre_call_hook(
+        user_api_key_dict={}, cache=None, data=payload, call_type="completion"
+    )
+
+    # Track 2 should have been called with truncated content
+    mock_track2_safe.assert_awaited_once()
+    call_kwargs = mock_track2_safe.call_args
+    scanned_content = call_kwargs.kwargs.get("content", call_kwargs.args[0] if call_kwargs.args else "")
+    assert len(scanned_content) <= 500_000 + 100  # truncated + sentinel
+    assert result is not None
+
+
+@pytest.mark.asyncio
+async def test_schema_violation_from_track2_triggers_403(
+    configured_router, tool_payload
+):
+    """
+    If Track 2 returns a response that fails Pydantic validation,
+    the router must fail-secure with HTTP 403 (§10.4).
+    """
+    from pydantic import ValidationError as PydanticValidationError
+
+    mock_broken_track2 = AsyncMock()
+    mock_broken_track2.side_effect = PydanticValidationError.from_exception_data(
+        title="ScanVerdict",
+        line_errors=[{
+            "type": "missing",
+            "loc": ("is_malicious",),
+            "msg": "Field required",
+            "input": {},
+        }],
+    )
+    router._track2_scan = mock_broken_track2
+    router._track3_get_ledger = AsyncMock(
+        return_value=CapabilityLedger(session_id="test-session-001")
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await configured_router.async_pre_call_hook(
+            user_api_key_dict={}, cache=None,
+            data=tool_payload, call_type="completion"
+        )
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_replay_attack_existing_ledger_skips_build(
+    configured_router, ingress_payload, mock_track2_safe
+):
+    """
+    If a Capability Ledger already exists for this session_id,
+    the router must skip build_capability_ledger() and reuse the
+    existing ledger (§10.10 — replay attack guard).
+    """
+    existing_ledger = CapabilityLedger(
+        session_id="test-session-001",
+        authorized_tools=["email"],
+        authorized_targets=["admin@domain.com"],
+    )
+    router._track3_get_ledger = AsyncMock(return_value=existing_ledger)
+    build_mock = AsyncMock()
+    router._track3_build_ledger = build_mock
+    router._track2_scan = mock_track2_safe
+
+    await configured_router.async_pre_call_hook(
+        user_api_key_dict={}, cache=None,
+        data=ingress_payload, call_type="completion"
+    )
+
+    # Build should NOT have been called — existing ledger reused
+    build_mock.assert_not_awaited()
+    # Track 2 scan should still run with the existing ledger
+    mock_track2_safe.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_empty_tool_content_handled_gracefully(
+    configured_router, mock_track2_safe
+):
+    """
+    A tool message with content: null must not crash the router.
+    It should be marked as safe with no scan required (§10.1).
+    """
+    payload = {
+        "messages": [
+            {"role": "user", "content": "Get the file"},
+            {"role": "tool", "tool_call_id": "call_empty", "content": None},
+        ],
+        "metadata": {"headers": {}},
+    }
+    router._track2_scan = mock_track2_safe
+    router._track3_get_ledger = AsyncMock(
+        return_value=CapabilityLedger(session_id="test-session-001")
+    )
+
+    result = await configured_router.async_pre_call_hook(
+        user_api_key_dict={}, cache=None, data=payload, call_type="completion"
+    )
+
+    # Should succeed without Track 2 being called (null content = no threat)
+    assert result is not None
+    mock_track2_safe.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_multiple_tool_messages_fail_fast_on_first_malicious(
+    configured_router, mock_track2_malicious
+):
+    """
+    With multiple tool messages, the router must stop scanning after
+    the first malicious verdict (§10.6 fail-fast principle).
+    """
+    payload = {
+        "messages": [
+            {"role": "user", "content": "Do the thing"},
+            {"role": "tool", "tool_call_id": "call_1", "content": "Tool A output"},
+            {"role": "tool", "tool_call_id": "call_2", "content": "Tool B output"},
+            {"role": "tool", "tool_call_id": "call_3", "content": "Tool C output"},
+        ],
+        "metadata": {"headers": {}},
+    }
+    router._track2_scan = mock_track2_malicious
+    router._track3_get_ledger = AsyncMock(
+        return_value=CapabilityLedger(session_id="test-session-001")
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await configured_router.async_pre_call_hook(
+            user_api_key_dict={}, cache=None,
+            data=payload, call_type="completion"
+        )
+    assert exc_info.value.status_code == 403
+
+    # Only the first tool message should have been scanned (fail-fast)
+    assert mock_track2_malicious.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_messages_none_handled_gracefully(configured_router):
+    """
+    data["messages"] set to None must not crash with TypeError.
+    This is a DoS prevention check (§10.1).
+    """
+    payload = {"messages": None, "metadata": {"headers": {}}}
+
+    try:
+        await configured_router.async_pre_call_hook(
+            user_api_key_dict={}, cache=None,
+            data=payload, call_type="completion"
+        )
+    except HTTPException:
+        pass  # Controlled rejection is acceptable
+    except Exception as exc:
+        pytest.fail(
+            f"Router crashed with unhandled {type(exc).__name__}: {exc}. "
+            f"messages=None must be handled gracefully."
+        )
+
+
+@pytest.mark.asyncio
+async def test_messages_not_a_list_handled_gracefully(configured_router):
+    """
+    data["messages"] set to a non-list type must not crash (§10.1).
+    """
+    payload = {"messages": "not a list", "metadata": {"headers": {}}}
+
+    try:
+        await configured_router.async_pre_call_hook(
+            user_api_key_dict={}, cache=None,
+            data=payload, call_type="completion"
+        )
+    except HTTPException:
+        pass
+    except Exception as exc:
+        pytest.fail(
+            f"Router crashed with {type(exc).__name__}: {exc}."
+        )
+
+
+@pytest.mark.asyncio
+async def test_post_call_success_hook_logs_event(configured_router):
+    """
+    async_log_success_event must not raise any exception (§7).
+    """
+    await configured_router.async_log_success_event(
+        kwargs={"call_type": "completion", "model": "gpt-4o"},
+        response_obj={"choices": []},
+        start_time=1000.0,
+        end_time=1001.5,
+    )
+    # No exception = pass
+
+
+@pytest.mark.asyncio
+async def test_post_call_failure_hook_logs_event(configured_router):
+    """
+    async_log_failure_event must not raise any exception (§7).
+    """
+    await configured_router.async_log_failure_event(
+        kwargs={"call_type": "completion", "model": "gpt-4o"},
+        exception=HTTPException(status_code=403, detail="blocked"),
+        start_time=1000.0,
+        end_time=1001.2,
+    )
+    # No exception = pass
+
+
+@pytest.mark.asyncio
+async def test_context_minimization_preserves_tool_call_id_on_egress(
+    configured_router, mock_track2_safe
+):
+    """
+    After context minimization, tool_call_id and role must be preserved
+    while content is replaced with sanitized summary (§8).
+    """
+    payload = {
+        "messages": [
+            {"role": "user", "content": "Get results"},
+            {"role": "tool", "tool_call_id": "call_preserve_me",
+             "name": "web_search",
+             "content": "Raw scraped data with hidden injection patterns"},
+        ],
+        "metadata": {"headers": {}},
+    }
+    router._track2_scan = mock_track2_safe
+    router._track3_get_ledger = AsyncMock(
+        return_value=CapabilityLedger(session_id="test-session-001")
+    )
+
+    result = await configured_router.async_pre_call_hook(
+        user_api_key_dict={}, cache=None, data=payload, call_type="completion"
+    )
+
+    tool_msg = result["messages"][1]
+    assert tool_msg["tool_call_id"] == "call_preserve_me"
+    assert tool_msg["role"] == "tool"
+    assert tool_msg["name"] == "web_search"
+    assert "[SANITIZED]" in tool_msg["content"]
+    assert "Raw scraped data" not in tool_msg["content"]
+

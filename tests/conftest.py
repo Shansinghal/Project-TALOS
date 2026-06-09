@@ -77,6 +77,7 @@ async def mock_redis_client() -> AsyncMock:
     """
     client = AsyncMock()
     client.ping = AsyncMock(return_value=True)
+    client.exists = AsyncMock(return_value=False)
     client.get = AsyncMock(return_value=None)
     client.set = AsyncMock(return_value=True)
     client.delete = AsyncMock(return_value=1)

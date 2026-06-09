@@ -1,8 +1,10 @@
 """
 Agentic Firewall — Track 2 HTTP Client (Track 1 Integration)
 
-Replaces the previous stub with a real async HTTP client that calls
-the Track 2 Semantic Bouncer microservice at POST /scan.
+Async HTTP client that calls the Track 2 Semantic Bouncer
+microservice at POST /scan. Reuses a module-level httpx.AsyncClient
+initialized at startup to avoid per-request connection pool exhaustion
+(Spec §10.9, §11).
 
 Maps ScanResult (Track 2) → ScanVerdict (Track 1).
 """
@@ -10,6 +12,7 @@ Maps ScanResult (Track 2) → ScanVerdict (Track 1).
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any, Optional
 from uuid import uuid4
 
 import httpx
@@ -19,6 +22,19 @@ from agentic_firewall.config import get_settings
 from agentic_firewall.track1.models import CapabilityLedger, ScanVerdict
 
 logger = structlog.get_logger(__name__)
+
+# Module-level HTTP client — injected at startup via configure()
+_http_client: Optional[httpx.AsyncClient] = None
+
+
+def configure(http_client: httpx.AsyncClient) -> None:
+    """Inject the shared httpx.AsyncClient created during app lifespan.
+
+    This ensures connection pooling with HTTP/2 multiplexing is reused
+    across all Track 2 scan requests (Spec §10.9, §11).
+    """
+    global _http_client
+    _http_client = http_client
 
 
 async def semantic_scan(
@@ -30,6 +46,10 @@ async def semantic_scan(
 
     Builds a ScanRequest, POSTs to the Track 2 microservice,
     and maps the ScanResult back to Track 1's ScanVerdict model.
+
+    Uses the module-level httpx.AsyncClient initialized at startup.
+    Falls back to creating an ephemeral client if not configured
+    (e.g., during testing), but logs a warning.
 
     Args:
         content: The text content to scan.
@@ -51,21 +71,28 @@ async def semantic_scan(
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
     }
 
-    # POST to Track 2
     url: str = f"{settings.track2_service_url}/scan"
+    headers: dict = {
+        "X-Firewall-Token": settings.firewall_internal_secret,
+        "Content-Type": "application/json",
+    }
+
+    # Use the shared client, or fall back with a warning
+    client: Optional[httpx.AsyncClient] = _http_client
+    close_after: bool = False
+
+    if client is None:
+        await logger.awarning(
+            "track2_client_not_configured",
+            reason="Creating ephemeral httpx client — "
+                   "connection pooling disabled. Call track2.client.configure() "
+                   "during lifespan startup.",
+        )
+        client = httpx.AsyncClient(timeout=15.0)
+        close_after = True
+
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            response = await client.post(
-                url,
-                json=payload,
-                headers={
-                    "X-Firewall-Token": getattr(
-                        settings, "firewall_internal_secret",
-                        "change-me-to-a-secure-secret",
-                    ),
-                    "Content-Type": "application/json",
-                },
-            )
+        response = await client.post(url, json=payload, headers=headers)
     except httpx.ConnectError as exc:
         await logger.acritical(
             "track2_connection_failed",
@@ -97,6 +124,9 @@ async def semantic_scan(
             chunks_analyzed=0,
             cache_hit=False,
         )
+    finally:
+        if close_after and client is not None:
+            await client.aclose()
 
     # Handle non-200 responses
     if response.status_code != 200:

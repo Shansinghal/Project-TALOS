@@ -30,7 +30,10 @@ from agentic_firewall.shared.observability import (
 )
 from agentic_firewall.track1.models import FirewallEvent
 from agentic_firewall.track1.router import AgenticFirewall, configure
-from agentic_firewall.track2.client import semantic_scan
+from agentic_firewall.track2.client import (
+    configure as track2_configure,
+    semantic_scan,
+)
 from agentic_firewall.track3.client import (
     build_capability_ledger,
     fast_path_regex_scan,
@@ -145,6 +148,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     )
     app.state.http_client = http_client
     await logger.ainfo("httpx_client_initialized", http2=True, timeout=15.0)
+
+    # --- Inject shared httpx client into Track 2 client module ---
+    track2_configure(http_client)
 
     # --- Create emit_event closure capturing redis_client ---
     async def _emit(event: FirewallEvent) -> None:
@@ -318,11 +324,25 @@ async def health_check(request: Request) -> JSONResponse:
     else:
         status = "unhealthy"
 
+    # Dynamically check Track 2 reachability
+    track2_ok: bool = False
+    http_client = getattr(request.app.state, "http_client", None)
+    if http_client is not None:
+        try:
+            settings: Settings = get_settings()
+            resp = await http_client.get(
+                f"{settings.track2_service_url}/health",
+                timeout=2.0,
+            )
+            track2_ok = resp.status_code == 200
+        except Exception:
+            track2_ok = False
+
     return JSONResponse(
         content={
             "status": status,
             "redis": "connected" if redis_ok else "disconnected",
-            "track2_stub": True,  # Will be False when Track 2 is integrated
+            "track2_connected": track2_ok,
             "track3_stub": False,
             "patterns_loaded": get_total_pattern_count(),
             "litellm_callbacks_registered": callbacks_registered,
