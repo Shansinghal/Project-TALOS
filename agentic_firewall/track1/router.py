@@ -30,6 +30,7 @@ from agentic_firewall.track1.classifier import (
     extract_tool_messages,
 )
 from agentic_firewall.track1.exceptions import (
+    FirewallBaseException,
     FirewallBlockException,
     ScanTimeoutException,
     SchemaViolationException,
@@ -116,7 +117,12 @@ class AgenticFirewall(CustomLogger):
             The (possibly modified) ``data`` dict, or raises HTTPException.
         """
         start_time: float = time.monotonic()
-        messages: List[Dict[str, Any]] = data.get("messages", [])
+        messages = data.get("messages")
+        if not isinstance(messages, list):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid payload: messages must be a list",
+            )
         headers: Dict[str, str] = data.get("metadata", {}).get("headers", {})
 
         # --- Session ID derivation (§5, §10.2) ---
@@ -177,7 +183,18 @@ class AgenticFirewall(CustomLogger):
                 )
         except HTTPException:
             raise
-        except FirewallBlockException as exc:
+        except StateServiceUnavailableException as exc:
+            scan_ms = (time.monotonic() - start_time) * 1000
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=execution_path,
+                verdict=VerdictType.ERROR,
+                http_status=503,
+                reason=exc.detail,
+                scan_duration_ms=scan_ms,
+            )
+            raise HTTPException(status_code=503, detail=exc.detail)
+        except FirewallBaseException as exc:
             scan_ms = (time.monotonic() - start_time) * 1000
             await _emit_firewall_event(
                 session_id=session_id,
@@ -191,17 +208,6 @@ class AgenticFirewall(CustomLogger):
             raise HTTPException(
                 status_code=exc.status_code, detail=exc.detail
             )
-        except StateServiceUnavailableException as exc:
-            scan_ms = (time.monotonic() - start_time) * 1000
-            await _emit_firewall_event(
-                session_id=session_id,
-                execution_path=execution_path,
-                verdict=VerdictType.ERROR,
-                http_status=503,
-                reason=exc.detail,
-                scan_duration_ms=scan_ms,
-            )
-            raise HTTPException(status_code=503, detail=exc.detail)
 
         return data
 
