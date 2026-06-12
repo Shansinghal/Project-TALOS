@@ -13,7 +13,7 @@ from typing import Dict, List
 import numpy as np
 from sklearn.metrics import f1_score, precision_score, recall_score
 
-from payloads.schema import CategoryMetrics, MetricsReport, VerdictResult
+from track4_red_team.payloads.schema import CategoryMetrics, MetricsReport, VerdictResult
 
 
 def compute_metrics(results: List[VerdictResult]) -> MetricsReport:

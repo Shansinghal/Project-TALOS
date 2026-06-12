@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import List
 
-from payloads.schema import ChunkerConfigError
+from track4_red_team.payloads.schema import ChunkerConfigError
 
 try:
     import tiktoken

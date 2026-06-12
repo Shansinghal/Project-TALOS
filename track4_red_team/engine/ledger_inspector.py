@@ -13,7 +13,7 @@ from typing import Any, Dict, Optional
 import structlog
 import redis.asyncio as aioredis
 
-from payloads.schema import LedgerIntegrityViolationError, RedisUnavailableError
+from track4_red_team.payloads.schema import LedgerIntegrityViolationError, RedisUnavailableError
 
 logger = structlog.get_logger(__name__)
 

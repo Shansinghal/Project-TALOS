@@ -18,7 +18,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from payloads.schema import CategoryMetrics, MetricsReport, VerdictResult
+from track4_red_team.payloads.schema import CategoryMetrics, MetricsReport, VerdictResult
 
 console = Console()
 

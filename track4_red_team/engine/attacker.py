@@ -16,8 +16,8 @@ from uuid import uuid4
 import httpx
 import structlog
 
-from config import RedTeamSettings
-from payloads.schema import (
+from track4_red_team.config import RedTeamSettings
+from track4_red_team.payloads.schema import (
     AttackPayload,
     BenignPayload,
     GatewayUnavailableError,
