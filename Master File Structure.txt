@@ -5,6 +5,7 @@ d:\Project Talos\
 │── pytest.ini                  (testpaths = tests, pythonpath = ., asyncio_mode = auto)
 │── requirements.txt            (Core dependencies for Tracks 1-3)
 │── requirements-redteam.txt    (Track 4 testing & reporting dependencies)
+│── talos_knowledge.md          (Comprehensive architecture, testing, and knowledge graph)
 │
 ├── agentic_firewall/           ← Main application package
 │   │── __init__.py
