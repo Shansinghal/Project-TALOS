@@ -12,12 +12,13 @@ The upstream LLM only ever sees Track 2's symbolic summary.
 
 from __future__ import annotations
 
-import logging
 from typing import Any, Dict, List
+
+import structlog
 
 from agentic_firewall.track1.models import MinimizationMetrics, ScanVerdict
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 # Prefix prepended to every sanitized summary for auditability (Spec §8)
 _SANITIZED_PREFIX: str = "[SANITIZED] "

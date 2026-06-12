@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     firewall_events_stream: str = "stream:firewall_events"
 
+    # --- Inter-Service Authentication ---
+    firewall_internal_secret: str = "change-me-to-a-secure-secret"
+
     # --- Observability ---
     otel_service_name: str = "agentic-firewall-track1"
     otel_exporter_otlp_endpoint: str = "http://localhost:4317"

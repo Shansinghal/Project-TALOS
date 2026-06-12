@@ -247,3 +247,50 @@ class TestExtractLatestMessageContent:
         ]
         result = extract_latest_message_content(messages)
         assert result == "second"
+
+
+# ======================================================================
+# Session ID Validation Edge Cases (Spec §10.2)
+# ======================================================================
+
+class TestSessionIdValidation:
+    """Additional edge case tests for session ID derivation."""
+
+    def test_oversized_session_id_rejected(self, sample_user_message):
+        """Session ID > 256 chars in header must be rejected → fallback (§10.2)."""
+        long_id = "x" * 300
+        session_id, derived = extract_session_id(
+            {"x-session-id": long_id}, [sample_user_message]
+        )
+        assert derived is True  # Oversized header rejected → fallback used
+        assert session_id != long_id
+
+    def test_session_id_with_special_chars(self, sample_user_message):
+        """Valid UTF-8 session IDs with special chars should be accepted."""
+        session_id, derived = extract_session_id(
+            {"x-session-id": "session-αβγ-δεζ-123"}, [sample_user_message]
+        )
+        assert session_id == "session-αβγ-δεζ-123"
+        assert derived is False
+
+
+# ======================================================================
+# Redis Key Format (Track 1 ↔ Track 3 alignment)
+# ======================================================================
+
+class TestRedisKeyAlignment:
+    """Verify Track 1 uses the same Redis key format as Track 3."""
+
+    def test_build_ledger_key_matches_track3_format(self):
+        """Router's _build_ledger_key must produce the same key as Track 3."""
+        from agentic_firewall.track1.router import _build_ledger_key
+        from agentic_firewall.shared.constants import (
+            TRACK3_SESSION_PREFIX,
+            TRACK3_LEDGER_SUFFIX,
+        )
+
+        session_id = "test-session-abc-123"
+        expected = f"{TRACK3_SESSION_PREFIX}{session_id}{TRACK3_LEDGER_SUFFIX}"
+        assert _build_ledger_key(session_id) == expected
+        assert _build_ledger_key(session_id) == f"afw:session:{session_id}:ledger"
+

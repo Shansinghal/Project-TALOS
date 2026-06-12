@@ -22,6 +22,10 @@ from fastapi import HTTPException
 from litellm.integrations.custom_logger import CustomLogger
 from pydantic import ValidationError
 
+from agentic_firewall.shared.constants import (
+    TRACK3_SESSION_PREFIX,
+    TRACK3_LEDGER_SUFFIX,
+)
 from agentic_firewall.track1.classifier import (
     classify_trust_boundary,
     extract_content_as_string,
@@ -56,6 +60,18 @@ _track3_build_ledger: Any = None  # async callable
 _track3_get_ledger: Any = None  # async callable
 _track3_regex_scan: Any = None  # async callable
 _emit_event: Any = None  # async callable
+
+# Concurrency throttle for Track 2 Qwen inference (Spec §11)
+_scan_semaphore: asyncio.Semaphore = asyncio.Semaphore(4)
+
+
+def _build_ledger_key(session_id: str) -> str:
+    """Build the Redis key for a session's Capability Ledger.
+
+    Uses the same prefix/suffix constants as Track 3 to ensure
+    the ``is_new_session`` EXISTS check matches real ledger keys.
+    """
+    return f"{TRACK3_SESSION_PREFIX}{session_id}{TRACK3_LEDGER_SUFFIX}"
 
 
 def configure(
@@ -148,7 +164,7 @@ class AgenticFirewall(CustomLogger):
         try:
             if _redis_client is not None:
                 exists: bool = await _redis_client.exists(
-                    f"ledger:{session_id}"
+                    _build_ledger_key(session_id)
                 )
                 is_new_session = not exists
         except Exception:
@@ -183,23 +199,13 @@ class AgenticFirewall(CustomLogger):
                 )
         except HTTPException:
             raise
-        except StateServiceUnavailableException as exc:
+        except FirewallBlockException as exc:
             scan_ms = (time.monotonic() - start_time) * 1000
+            verdict = VerdictType.ERROR if exc.status_code == 503 else VerdictType.BLOCKED
             await _emit_firewall_event(
                 session_id=session_id,
                 execution_path=execution_path,
-                verdict=VerdictType.ERROR,
-                http_status=503,
-                reason=exc.detail,
-                scan_duration_ms=scan_ms,
-            )
-            raise HTTPException(status_code=503, detail=exc.detail)
-        except FirewallBaseException as exc:
-            scan_ms = (time.monotonic() - start_time) * 1000
-            await _emit_firewall_event(
-                session_id=session_id,
-                execution_path=execution_path,
-                verdict=VerdictType.BLOCKED,
+                verdict=verdict,
                 http_status=exc.status_code,
                 threat_category=exc.threat_category,
                 reason=exc.detail,
@@ -580,18 +586,20 @@ async def _scan_with_timeout(
     session_id: str,
 ) -> ScanVerdict:
     """
-    Call Track 2 semantic_scan with asyncio.timeout.
+    Call Track 2 semantic_scan with asyncio.timeout and concurrency throttle.
 
     Handles edge cases:
         §10.3 — TimeoutError → fail-secure (ScanTimeoutException → 403)
         §10.4 — ValidationError → fail-secure (SchemaViolationException → 403)
+        §11  — Semaphore limits concurrent Qwen inference to prevent overload
     """
     timeout_s: float = (
         _settings.track2_scan_timeout_seconds if _settings else 12.0
     )
     try:
-        async with asyncio.timeout(timeout_s):
-            result = await _track2_scan(content=content, ledger=ledger)
+        async with _scan_semaphore:
+            async with asyncio.timeout(timeout_s):
+                result = await _track2_scan(content=content, ledger=ledger)
     except asyncio.TimeoutError:
         await logger.acritical(
             "track2_scan_timeout",
@@ -666,3 +674,9 @@ async def _emit_firewall_event(
                 event_id=event.event_id,
                 error=str(exc),
             )
+    else:
+        await logger.awarning(
+            "firewall_event_emitter_not_configured",
+            event_id=event.event_id,
+            reason="_emit_event is None — event dropped",
+        )
