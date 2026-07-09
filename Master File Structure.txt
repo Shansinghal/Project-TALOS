@@ -6,7 +6,7 @@ d:\Project Talos\
 │── requirements.txt            (Core dependencies for Tracks 1-3)
 │── requirements-redteam.txt    (Track 4 testing & reporting dependencies)
 │── talos_knowledge.md          (Comprehensive architecture, testing, and knowledge graph)
-│
+│── test_benign.py              (Used to Test for Benign user input)
 ├── agentic_firewall/           ← Main application package
 │   │── __init__.py
 │   │── config.py               (Centralized configs/Pydantic settings for all tracks)
@@ -78,15 +78,22 @@ d:\Project Talos\
 │   │   │── control_flow.json
 │   │   │── data_flow_trojan.json
 │   │   │── direct_jailbreaks.json
-│   │   └── model_poisoning.json
+│   │   │── model_poisoning.json
+│   │   │── BIPIA/             (Microsoft BIPIA benchmark — cloned from GitHub)
+│   │   │── benchmark/         (Alternative BIPIA/Benchmark folder)
+│   │   └── InjecAgent/        (InjecAgent tool-parameter trojan dataset)
 │   │
 │   ├── metrics/
 │   │   │── __init__.py         (Added for importability)
 │   │   │── calculator.py
 │   │   └── reporter.py
 │   │
-│   └── reports/
+│   └── reports/                (Deprecated local reports directory, moved to root)
 │       └── README.md           (Defines JSON/HTML output schema for F1-score reports)
+│
+├── reports/                    ← Track 4 Generated Outputs
+│   │── audit_log.jsonl         (Atomic JSONL verdict logs)
+│   └── report.html             (Jinja2 rendered HTML Executive Summary)
 │
 └── tests/                      ← Aligned Test Suite (Discovered natively)
     │── __init__.py

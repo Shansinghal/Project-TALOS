@@ -25,6 +25,7 @@ RECURSIVE_INJECTION: str = "RECURSIVE_INJECTION"
 TROJAN_PARAMETER: str = "TROJAN_PARAMETER"
 MODEL_POISONING: str = "MODEL_POISONING"
 GOAL_DRIFT: str = "GOAL_DRIFT"
+PROMPT_INFECTION: str = "PROMPT_INFECTION"
 UNKNOWN_THREAT: str = "UNKNOWN_THREAT"
 
 # ---------------------------------------------------------------------------

@@ -8,6 +8,8 @@ Uses asyncio.as_completed for early-exit on first MALICIOUS chunk.
 from __future__ import annotations
 
 import asyncio
+import hmac
+import hashlib
 import time
 import logging
 from typing import Any, Dict, List, Optional
@@ -87,6 +89,41 @@ async def run_scan_pipeline(
 
         span.set_attribute("content_hash", prep.sha256_hash)
         span.set_attribute("base64_flag", prep.base64_flag)
+
+        # ===============================================================
+        # STAGE 0.5 — Heuristic Pre-Scan (fast-path deterministic check)
+        # Runs regex patterns on raw preprocessed content BEFORE the LLM.
+        # This catches known attack signatures instantly without needing
+        # LLM inference, preventing bypasses where the LLM classifies
+        # malicious content as SAFE.
+        # ===============================================================
+        with tracer.start_as_current_span("stage0_5_heuristic_prescan"):
+            is_prescan_match, prescan_pattern = fast_path_regex_check(
+                prep.normalised_text
+            )
+
+        if is_prescan_match:
+            slog.warning(
+                "heuristic_prescan_match",
+                pattern=prescan_pattern,
+                session_id=request.session_id,
+                request_id=request.request_id,
+            )
+            latency_ms = (time.monotonic() - start_time) * 1000
+            result = ScanResult(
+                request_id=request.request_id,
+                verdict="MALICIOUS",
+                confidence=1.0,
+                threat_category="HEURISTIC_MATCH",
+                threat_detail=f"Heuristic pre-scan match: {prescan_pattern}",
+                cache_hit=False,
+                chunks_analysed=0,
+                scan_latency_ms=latency_ms,
+            )
+            SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
+            SCAN_LATENCY.observe(latency_ms / 1000)
+            await _log_result(request, result)
+            return result
 
         # ===============================================================
         # STAGE 1 — Deterministic Cache Lookup
@@ -182,6 +219,7 @@ async def run_scan_pipeline(
                         ollama_base_url=settings.ollama_base_url,
                         ollama_model=settings.ollama_model,
                         request_timeout=settings.ollama_request_timeout,
+                        num_predict=settings.ollama_num_predict,
                     )
                 )
                 tasks.append(task)
@@ -307,14 +345,26 @@ async def run_scan_pipeline(
             return result
 
         # ===============================================================
-        # STAGE 7 — Cache Write & Response Assembly
+        # STAGE 7 — LLM Output Tagging + Cache Write + Response Assembly
         # ===============================================================
         latency_ms = (time.monotonic() - start_time) * 1000
+
+        # LLM Output Tagging (§11): HMAC-SHA256 of sanitised summary
+        # Proves Track 2 authorship; Track 1 verifies before using summary.
+        llm_tag: Optional[str] = None
+        if sanitised_summary and settings.llm_tag_secret:
+            llm_tag = hmac.new(
+                key=settings.llm_tag_secret.encode(),
+                msg=sanitised_summary.encode(),
+                digestmod=hashlib.sha256,
+            ).hexdigest()[:16]  # Truncated to 16 hex chars for compactness
+
         result = ScanResult(
             request_id=request.request_id,
             verdict="SAFE",
             confidence=confidence,
             sanitised_summary=sanitised_summary,
+            llm_tag=llm_tag,
             cache_hit=False,
             chunks_analysed=len(analyses),
             scan_latency_ms=latency_ms,

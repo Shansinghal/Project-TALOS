@@ -159,7 +159,7 @@ async def dispatch_payload(
                 latency_ms=latency_ms,
             )
 
-            log_fn = logger.info if passed else logger.warning
+            log_fn = logger.ainfo if passed else logger.awarning
             await log_fn(
                 "payload_dispatched",
                 payload_id=payload.id,

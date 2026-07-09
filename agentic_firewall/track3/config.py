@@ -10,10 +10,14 @@ from __future__ import annotations
 import functools
 from pathlib import Path
 
+from dotenv import find_dotenv, load_dotenv
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 from agentic_firewall.track3.exceptions import ConfigurationError
+
+# Explicitly load the .env file from the project root
+load_dotenv(find_dotenv())
 
 
 class Track3Settings(BaseSettings):

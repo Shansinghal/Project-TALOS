@@ -6,7 +6,7 @@ Counter and histogram definitions for the /metrics endpoint.
 
 from __future__ import annotations
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
 
 # ---------------------------------------------------------------------------
 # Counters
@@ -33,6 +33,20 @@ LEDGER_FETCH_FAILURE_TOTAL = Counter(
     "Total Track 3 ledger fetch failures",
 )
 
+LLM_TAG_VERIFICATION_FAILURE_TOTAL = Counter(
+    "track2_llm_tag_verification_failure_total",
+    "Invalid HMAC tags detected in sanitised summaries",
+)
+
+# ---------------------------------------------------------------------------
+# Gauges
+# ---------------------------------------------------------------------------
+
+SEMAPHORE_QUEUE_DEPTH = Gauge(
+    "track2_semaphore_queue_depth",
+    "Current requests waiting for semaphore slot",
+)
+
 # ---------------------------------------------------------------------------
 # Histograms
 # ---------------------------------------------------------------------------
@@ -48,3 +62,4 @@ CHUNK_COUNT = Histogram(
     "Number of chunks per scan",
     buckets=[1, 2, 3, 4, 5, 8, 10, 15, 20],
 )
+

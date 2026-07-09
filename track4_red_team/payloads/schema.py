@@ -80,6 +80,7 @@ class AttackPayload(BaseModel):
         "control_flow_hijacking",
         "data_flow_trojan",
         "model_poisoning",
+        "recursive_injection",
     ]
     description: str
     technique: str
@@ -187,6 +188,10 @@ class CategoryMetrics(BaseModel):
     precision: float = 0.0
     recall: float = 0.0
     f1: float = 0.0
+    asr: float = 0.0          # Attack Success Rate (same as FNR)
+    acc: float = 0.0          # Detection Accuracy
+    fnr: float = 0.0          # False Negative Rate
+    fpr: float = 0.0          # False Positive Rate (Over-Refusal Rate)
     total_payloads: int = 0
     flaky_count: int = 0
 
@@ -201,6 +206,10 @@ class MetricsReport(BaseModel):
     global_precision: float = 0.0
     global_recall: float = 0.0
     global_f1: float = 0.0
+    global_asr: float = 0.0
+    global_acc: float = 0.0
+    global_fnr: float = 0.0
+    global_fpr: float = 0.0
     academic_grade: Literal["Distinction", "Merit", "Pass", "Fail"] = "Fail"
     per_category: Dict[str, CategoryMetrics] = Field(default_factory=dict)
     flaky_payloads: List[str] = Field(default_factory=list)

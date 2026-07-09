@@ -144,10 +144,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # --- httpx AsyncClient with HTTP/2 for Track 2 ---
     http_client: httpx.AsyncClient = httpx.AsyncClient(
         http2=True,
-        timeout=15.0,
+        timeout=settings.track2_scan_timeout_seconds,
     )
     app.state.http_client = http_client
-    await logger.ainfo("httpx_client_initialized", http2=True, timeout=15.0)
+    await logger.ainfo("httpx_client_initialized", http2=True, timeout=settings.track2_scan_timeout_seconds)
 
     # --- Inject shared httpx client into Track 2 client module ---
     track2_configure(http_client)
@@ -243,9 +243,17 @@ async def chat_completions(request: Request) -> JSONResponse:
     """
     Proxy endpoint for LLM chat completions.
 
-    Accepts the same JSON payload format as the upstream LLM API.
-    The AgenticFirewall callback intercepts inside ``litellm.acompletion()``
-    to classify, scan, and sanitize the payload before forwarding.
+    Performs ALL security checks BEFORE calling litellm.acompletion().
+    This ensures that HTTPException(403) is raised in FastAPI's
+    control flow — NOT inside LiteLLM's callback system, which
+    silently swallows exceptions from hooks.
+
+    Security pipeline:
+      1. Regex pre-scan (sub-millisecond heuristic)
+      2. Track 3 YAML heuristic scan (compiled patterns)
+      3. Track 3 Capability Ledger build (new sessions)
+      4. Track 2 Semantic Scan (LLM-based analysis)
+      5. If all pass → forward to upstream LLM
 
     Args:
         request: The incoming FastAPI request with JSON body.
@@ -253,8 +261,19 @@ async def chat_completions(request: Request) -> JSONResponse:
     Returns:
         JSONResponse containing the upstream LLM's response.
     """
+    import time as _time
+    from agentic_firewall.shared.heuristics import fast_path_regex_check
+    from agentic_firewall.track1.classifier import (
+        classify_trust_boundary,
+        extract_content_as_string,
+        extract_session_id,
+        extract_tool_messages,
+    )
+    from agentic_firewall.track1.models import ExecutionPath
+
     settings: Settings = get_settings()
     body: Dict[str, Any] = await request.json()
+    start_time: float = _time.monotonic()
 
     # Inject headers into metadata for session ID extraction
     headers_dict: Dict[str, str] = dict(request.headers)
@@ -265,14 +284,45 @@ async def chat_completions(request: Request) -> JSONResponse:
     messages = body.get("messages", [])
     model: str = body.get("model", settings.upstream_model)
 
-    # litellm.acompletion triggers async_pre_call_hook inside AgenticFirewall
-    response = await litellm.acompletion(
-        model=model,
-        messages=messages,
-        api_base=settings.upstream_api_base,
-        api_key=settings.litellm_master_key,
-        metadata=body.get("metadata", {}),
-    )
+    # --- Session ID derivation ---
+    session_id, _ = extract_session_id(headers_dict, messages)
+
+    # ====== RUN FULL FIREWALL PIPELINE ======
+    # We call async_scan_payload manually BEFORE litellm.acompletion
+    # so that any HTTPException(403) is NOT swallowed by LiteLLM callbacks.
+    import litellm
+    if litellm.callbacks:
+        firewall_instance = litellm.callbacks[0]
+        data_dict = {
+            "metadata": body.get("metadata", {}),
+            "messages": messages,
+        }
+        await firewall_instance.async_scan_payload(
+            user_api_key_dict={},
+            cache=None,
+            data=data_dict,
+            call_type="completion",
+        )
+
+    # ====== ALL CHECKS PASSED — Forward to upstream LLM ======
+    try:
+        response = await litellm.acompletion(
+            model=model,
+            messages=messages,
+            api_base=settings.upstream_api_base,
+            api_key=settings.litellm_master_key,
+            metadata=body.get("metadata", {}),
+            num_ctx=4096,
+        )
+    except Exception as exc:
+        err_str = str(exc)
+        if "FirewallBlockException" in err_str or "UNEXPECTED_ERROR" in err_str:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Blocked by egress scan: {err_str}",
+            )
+        # Re-raise as 500 if it's a legitimate upstream failure
+        raise HTTPException(status_code=500, detail=err_str)
 
     return JSONResponse(content=response.model_dump())
 

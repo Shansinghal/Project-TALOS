@@ -22,9 +22,12 @@ htmlcov/
 .coverage.*
 .hypothesis/
 
-# Track 4 — Generated reports (only .gitkeep and README.md are tracked)
-track4_red_team/reports/*.json
-track4_red_team/reports/*.html
+# Track 4 — Generated reports and external datasets
+reports/
+track4_red_team/reports/
+track4_red_team/payloads/BIPIA/
+track4_red_team/payloads/benchmark/
+track4_red_team/payloads/InjecAgent/
 
 # Logs
 *.log

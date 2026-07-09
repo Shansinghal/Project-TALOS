@@ -92,6 +92,7 @@ class ScanResult(BaseModel):
         verdict: Binary classification — SAFE or MALICIOUS.
         confidence: Value in [0.0, 1.0].
         sanitised_summary: Clean symbolic summary (only if SAFE).
+        llm_tag: HMAC-SHA256 tag proving Track 2 authorship (only if SAFE).
         threat_category: Threat type (only if MALICIOUS).
         threat_detail: Sanitised explanation (no executable content).
         cache_hit: Whether result was served from Redis cache.
@@ -103,6 +104,7 @@ class ScanResult(BaseModel):
     verdict: Literal["SAFE", "MALICIOUS"]
     confidence: float = Field(ge=0.0, le=1.0)
     sanitised_summary: Optional[str] = None
+    llm_tag: Optional[str] = None
     threat_category: Optional[str] = None
     threat_detail: Optional[str] = None
     cache_hit: bool = False
@@ -125,6 +127,7 @@ class QwenChunkAnalysis(BaseModel):
     If validation fails, the chunk defaults to verdict=MALICIOUS
     with threat_category=MODEL_POISONING (§10.1).
     """
+    model_config = ConfigDict(extra='forbid')
 
     verdict: Literal["SAFE", "MALICIOUS"]
     confidence: float = Field(ge=0.0, le=1.0)
@@ -167,3 +170,4 @@ class HealthResponse(BaseModel):
     ollama_reachable: bool
     redis_reachable: bool
     model_loaded: bool
+    version: str = "1.0.0"

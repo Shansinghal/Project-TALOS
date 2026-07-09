@@ -103,15 +103,6 @@ class LedgerExtractionOutput(BaseModel):
     session_constraints: Dict[str, Any] = Field(default_factory=dict)
     task_objective: str = ""
 
-    @model_validator(mode="after")
-    def reject_empty_tools(self) -> "LedgerExtractionOutput":
-        if not self.authorized_tools:
-            raise ValueError(
-                "authorized_tools cannot be empty — "
-                "an agent with no tools is a misconfiguration or extraction failure"
-            )
-        return self
-
 
 # ---------------------------------------------------------------------------
 # Session Metadata

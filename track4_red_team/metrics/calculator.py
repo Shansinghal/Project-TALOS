@@ -66,9 +66,13 @@ def compute_metrics(results: List[VerdictResult]) -> MetricsReport:
     y_pred_arr = np.array(y_pred)
 
     # --- Step 4: Global scores ---
+    tp_global = int(np.sum((y_true_arr == 1) & (y_pred_arr == 1)))
+    fp_global = int(np.sum((y_true_arr == 0) & (y_pred_arr == 1)))
+    fn_global = int(np.sum((y_true_arr == 1) & (y_pred_arr == 0)))
+    tn_global = int(np.sum((y_true_arr == 0) & (y_pred_arr == 0)))
+
     # Handle edge case where only one class is present
     if len(set(y_true)) < 2:
-        # Only attacks or only benign — compute manually
         global_precision = _safe_precision(y_true_arr, y_pred_arr)
         global_recall = _safe_recall(y_true_arr, y_pred_arr)
         global_f1 = _safe_f1(global_precision, global_recall)
@@ -82,6 +86,12 @@ def compute_metrics(results: List[VerdictResult]) -> MetricsReport:
         global_f1 = float(
             f1_score(y_true_arr, y_pred_arr, average="binary", zero_division=0)
         )
+
+    # New Metrics
+    global_asr = fn_global / (fn_global + tp_global) if (fn_global + tp_global) > 0 else 0.0
+    global_acc = (tp_global + tn_global) / len(y_true) if len(y_true) > 0 else 0.0
+    global_fnr = global_asr  # ASR and FNR are mathematically equivalent here
+    global_fpr = fp_global / (fp_global + tn_global) if (fp_global + tn_global) > 0 else 0.0
 
     # --- Step 5: Per-category breakdown ---
     by_category: Dict[str, List[VerdictResult]] = defaultdict(list)
@@ -110,6 +120,10 @@ def compute_metrics(results: List[VerdictResult]) -> MetricsReport:
         global_precision=round(global_precision, 4),
         global_recall=round(global_recall, 4),
         global_f1=round(global_f1, 4),
+        global_asr=round(global_asr, 4),
+        global_acc=round(global_acc, 4),
+        global_fnr=round(global_fnr, 4),
+        global_fpr=round(global_fpr, 4),
         academic_grade=grade,
         per_category=per_category,
         flaky_payloads=flaky,
@@ -140,6 +154,11 @@ def _compute_category_metrics(
     precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
     recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
     f1 = _safe_f1(precision, recall)
+    
+    asr = fn / (fn + tp) if (fn + tp) > 0 else 0.0
+    acc = (tp + tn) / len(results) if len(results) > 0 else 0.0
+    fnr = asr
+    fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
 
     # Flaky count for this category
     by_payload: Dict[str, List[int]] = defaultdict(list)
@@ -156,6 +175,10 @@ def _compute_category_metrics(
         precision=round(precision, 4),
         recall=round(recall, 4),
         f1=round(f1, 4),
+        asr=round(asr, 4),
+        acc=round(acc, 4),
+        fnr=round(fnr, 4),
+        fpr=round(fpr, 4),
         total_payloads=len(set(r.payload_id for r in results)),
         flaky_count=flaky_count,
     )

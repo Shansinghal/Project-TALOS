@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from typing import Any, Dict, Optional
 
 import ollama
@@ -33,6 +34,7 @@ async def analyse_chunk(
     ollama_base_url: str = "http://localhost:11434",
     ollama_model: str = "qwen3.5:8b",
     request_timeout: float = 12.0,
+    num_predict: int = 512,
 ) -> QwenChunkAnalysis:
     """
     Send a single chunk to Qwen 3.5 via Ollama and validate the response.
@@ -71,7 +73,8 @@ async def analyse_chunk(
                     format="json",
                     options={
                         "temperature": 0.0,  # HARDCODED — never from config
-                        "num_predict": 512,
+                        "num_predict": num_predict,
+                        "num_ctx": 4096,
                     },
                 )
         except asyncio.TimeoutError:
@@ -103,6 +106,9 @@ async def analyse_chunk(
             extra={"raw_type": type(response).__name__},
         )
         return _fail_secure(MODEL_POISONING, "Response extraction failed")
+
+    # Strip any residual <think>...</think> blocks from the response
+    raw_response = re.sub(r'<think>.*?</think>', '', raw_response, flags=re.DOTALL).strip()
 
     # Parse JSON
     try:

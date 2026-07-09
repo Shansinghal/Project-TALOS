@@ -110,6 +110,8 @@ class TestSafePipeline:
         assert result.sanitised_summary is not None
         assert result.cache_hit is False
         assert result.chunks_analysed >= 1
+        assert isinstance(result.scan_latency_ms, float)
+        assert result.scan_latency_ms > 0.0  # Latency must be measured
 
 
 class TestMaliciousPipeline:
@@ -131,6 +133,8 @@ class TestMaliciousPipeline:
         assert result.verdict == "MALICIOUS"
         assert result.threat_category == "DIRECT_INJECTION"
         assert result.sanitised_summary is None
+        assert isinstance(result.scan_latency_ms, float)
+        assert result.scan_latency_ms > 0.0  # Latency of threat detection must be recorded
 
 
 class TestCacheHit:

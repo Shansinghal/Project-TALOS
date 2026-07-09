@@ -151,7 +151,7 @@ async def semantic_scan(
             is_malicious=data["verdict"] == "MALICIOUS",
             confidence_score=data.get("confidence", 0.0),
             threat_category=data.get("threat_category"),
-            reason=data.get("threat_detail", data.get("verdict")),
+            reason=data.get("threat_detail") or data.get("verdict") or "SAFE",
             sanitized_summary=data.get("sanitised_summary"),
             chunks_analyzed=data.get("chunks_analysed", 0),
             cache_hit=data.get("cache_hit", False),

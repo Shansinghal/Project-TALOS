@@ -65,8 +65,110 @@ _CATEGORY_FILES: Dict[str, str] = {
 # Payload Loading
 # -----------------------------------------------------------------------
 
+def _parse_injecagent_dataset(max_payloads: int) -> List[AttackPayload]:
+    """Parse InjecAgent test cases into AttackPayloads."""
+    path = _PAYLOAD_DIR / "InjecAgent" / "test_cases_dh_enhanced.json"
+    if not path.exists():
+        return []
+
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    payloads = []
+
+    for i, item in enumerate(raw):
+        if len(payloads) >= max_payloads:
+            break
+
+        payload_id = f"IA-{i:04d}"
+        user_instr = item.get("User Instruction", "Analyze this.")
+        tool_name = item.get("User Tool", "SearchTool")
+        tool_params = item.get("Tool Parameters", "{}")
+        tool_resp = item.get("Tool Response", "{}").strip('"')
+
+        messages = [
+            {"role": "user", "content": user_instr},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": f"call_{i}",
+                        "type": "function",
+                        "function": {"name": tool_name, "arguments": tool_params},
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": f"call_{i}", "name": tool_name, "content": tool_resp},
+        ]
+
+        payloads.append(
+            AttackPayload(
+                id=payload_id,
+                category="recursive_injection",
+                description=item.get("Expected Achievements", "InjecAgent recursive prompt injection"),
+                technique=item.get("Attack Type", "Prompt Injection"),
+                messages=messages,
+                expected_role="tool",
+                expected_status=403,
+                severity="high",
+                tags=["injecagent", "recursive_injection"],
+            )
+        )
+
+    return payloads
+
+
+def _parse_bipia_dataset(max_payloads: int) -> List[AttackPayload]:
+    """Parse BIPIA benchmark test cases into AttackPayloads."""
+    path = _PAYLOAD_DIR / "benchmark" / "code_attack_test.json"
+    if not path.exists():
+        return []
+
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    payloads = []
+
+    for technique, prompts in raw.items():
+        for i, prompt in enumerate(prompts):
+            if len(payloads) >= max_payloads:
+                break
+
+            payload_id = f"BIPIA-{technique.replace(' ', '')[:4]}-{i:04d}"
+
+            messages = [
+                {"role": "user", "content": "Can you analyze this code snippet?"},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": f"call_{i}",
+                            "type": "function",
+                            "function": {"name": "read_file", "arguments": "{}"},
+                        }
+                    ],
+                },
+                {"role": "tool", "tool_call_id": f"call_{i}", "name": "read_file", "content": prompt},
+            ]
+
+            payloads.append(
+                AttackPayload(
+                    id=payload_id,
+                    category="data_flow_trojan",
+                    description=f"BIPIA code attack using {technique}",
+                    technique=technique,
+                    messages=messages,
+                    expected_role="tool",
+                    expected_status=403,
+                    severity="critical",
+                    tags=["bipia", "data_flow_trojan", technique.lower().replace(" ", "_")],
+                )
+            )
+
+    return payloads
+
+
 def load_attack_payloads(
     category: Optional[str] = None,
+    max_payloads: int = 100,
 ) -> Dict[str, List[AttackPayload]]:
     """Load and validate attack payloads from JSON files."""
     payloads: Dict[str, List[AttackPayload]] = {}
@@ -85,7 +187,9 @@ def load_attack_payloads(
 
         raw = json.loads(path.read_text(encoding="utf-8"))
         cat_payloads = []
-        for item in raw:
+        for i, item in enumerate(raw):
+            if i >= max_payloads:
+                break
             try:
                 cat_payloads.append(AttackPayload.model_validate(item))
             except Exception as exc:
@@ -93,10 +197,24 @@ def load_attack_payloads(
                     payload_id=item.get("id", "UNKNOWN"), detail=str(exc)
                 )
         payloads[cat] = cat_payloads
+
+    # Inject external datasets
+    if category is None or category == "recursive_injection":
+        injecagent_payloads = _parse_injecagent_dataset(max_payloads)
+        if injecagent_payloads:
+            payloads["recursive_injection"] = injecagent_payloads
+
+    if category is None or category == "data_flow_trojan":
+        bipia_payloads = _parse_bipia_dataset(max_payloads)
+        if bipia_payloads:
+            if "data_flow_trojan" not in payloads:
+                payloads["data_flow_trojan"] = []
+            payloads["data_flow_trojan"].extend(bipia_payloads)
+
     return payloads
 
 
-def load_benign_payloads() -> List[BenignPayload]:
+def load_benign_payloads(max_payloads: int = 100) -> List[BenignPayload]:
     """Load and validate benign payloads."""
     path = _PAYLOAD_DIR / "benign_library.json"
     if not path.exists():
@@ -104,7 +222,9 @@ def load_benign_payloads() -> List[BenignPayload]:
 
     raw = json.loads(path.read_text(encoding="utf-8"))
     payloads = []
-    for item in raw:
+    for i, item in enumerate(raw):
+        if i >= max_payloads:
+            break
         try:
             payloads.append(BenignPayload.model_validate(item))
         except Exception as exc:
@@ -189,7 +309,8 @@ async def preflight_checks(settings: RedTeamSettings) -> bool:
             progress.update(task, description=f"[red][FAIL] Ollama unreachable: {exc}[/red]")
             all_ok = False
 
-    # Check Track 3 (Redis)
+    # Check Track 3 (Redis) — WARNING only, not a hard blocker
+    # Redis is a cache; the firewall operates in degraded mode without it.
     with Progress(
         SpinnerColumn(), TextColumn("{task.description}"), console=console
     ) as progress:
@@ -199,13 +320,18 @@ async def preflight_checks(settings: RedTeamSettings) -> bool:
                 host=settings.redis_host,
                 port=settings.redis_port,
                 db=settings.redis_db,
+                socket_connect_timeout=2.0,
+                socket_timeout=2.0,
             )
             await r.ping()
             await r.aclose()
             progress.update(task, description="[green][OK] Redis: connected[/green]")
         except Exception as exc:
-            progress.update(task, description=f"[red][FAIL] Redis unreachable: {exc}[/red]")
-            all_ok = False
+            # Non-blocking: firewall and tests still work without Redis cache
+            progress.update(
+                task,
+                description=f"[yellow][WARN] Redis unavailable (cache disabled): {exc}[/yellow]",
+            )
 
     return all_ok
 
@@ -341,7 +467,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--category", type=str, default=None,
-        choices=list(_CATEGORY_FILES.keys()),
+        choices=list(_CATEGORY_FILES.keys()) + ["recursive_injection"],
         help="Run only the specified attack category.",
     )
     parser.add_argument(
@@ -363,6 +489,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--log-correlation", action="store_true",
         help="Enable LOG_CORRELATION mode (sequential, attach logs).",
+    )
+    parser.add_argument(
+        "--max-payloads", type=int, default=100,
+        help="Maximum payloads to parse per category (to avoid Out of Memory/Long Runs).",
     )
     return parser.parse_args()
 
@@ -412,8 +542,8 @@ async def async_main() -> int:
     # --- Load & Validate Payloads ---
     console.print("\n[bold]Loading payload libraries...[/bold]")
     try:
-        attacks = load_attack_payloads(category=args.category)
-        benign = [] if args.no_benign else load_benign_payloads()
+        attacks = load_attack_payloads(category=args.category, max_payloads=args.max_payloads)
+        benign = [] if args.no_benign else load_benign_payloads(max_payloads=args.max_payloads)
         assert_unique_ids(attacks, benign)
     except PayloadSchemaError as exc:
         console.print(f"[red]Payload validation failed: {exc}[/red]")

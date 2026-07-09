@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from typing import Any, Dict, Optional
 
 import httpx
@@ -128,7 +129,7 @@ async def extract_ledger_fields(
     async with sem:
         # FIX-02: asyncio.timeout wraps ONLY the HTTP I/O
         try:
-            async with asyncio.timeout(15.0):
+            async with asyncio.timeout(300.0):
                 response = await _http_client.post(
                     "/api/chat",
                     json={
@@ -139,15 +140,16 @@ async def extract_ledger_fields(
                         ],
                         "stream": False,
                         "format": "json",
-                        "options": {"temperature": 0.0},
+                        "options": {"temperature": 0.0, "num_ctx": 4096},
+                        "think": False,  # Disable Qwen3 thinking mode
                     },
                 )
         except asyncio.TimeoutError:
             logger.critical(
                 "extraction_timeout",
-                extra={"session_id": session_id, "timeout": 15.0},
+                extra={"session_id": session_id, "timeout": 300.0},
             )
-            raise ExtractionTimeoutError(session_id=session_id, timeout_seconds=15.0)
+            raise ExtractionTimeoutError(session_id=session_id, timeout_seconds=300.0)
         except Exception as exc:
             logger.error(
                 "extraction_http_error",
@@ -171,6 +173,9 @@ async def extract_ledger_fields(
             session_id=session_id,
             detail={"error": f"Response parse error: {exc}"},
         )
+
+    # Strip any residual <think>...</think> blocks before JSON parsing
+    raw_json_str = re.sub(r'<think>.*?</think>', '', raw_json_str, flags=re.DOTALL).strip()
 
     # Pydantic validation
     try:

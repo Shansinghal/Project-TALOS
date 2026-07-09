@@ -26,6 +26,7 @@ from agentic_firewall.shared.constants import (
     TRACK3_SESSION_PREFIX,
     TRACK3_LEDGER_SUFFIX,
 )
+from agentic_firewall.shared.heuristics import fast_path_regex_check
 from agentic_firewall.track1.classifier import (
     classify_trust_boundary,
     extract_content_as_string,
@@ -103,13 +104,14 @@ class AgenticFirewall(CustomLogger):
     LiteLLM CustomLogger that acts as the physical perimeter of the
     firewall system. Every outbound LLM request passes through
     ``async_pre_call_hook`` before reaching the upstream provider.
+    ``async_scan_payload`` before reaching the upstream provider.
 
     This class is STATELESS (Spec §16 Directive 8). All shared state
     lives in Redis. The class holds no per-session data as instance
     variables.
     """
 
-    async def async_pre_call_hook(
+    async def async_scan_payload(
         self,
         user_api_key_dict: dict,
         cache: Any,
@@ -199,7 +201,7 @@ class AgenticFirewall(CustomLogger):
                 )
         except HTTPException:
             raise
-        except FirewallBlockException as exc:
+        except FirewallBaseException as exc:
             scan_ms = (time.monotonic() - start_time) * 1000
             verdict = VerdictType.ERROR if exc.status_code == 503 else VerdictType.BLOCKED
             await _emit_firewall_event(
@@ -254,6 +256,65 @@ class AgenticFirewall(CustomLogger):
                 scan_duration_ms=scan_ms,
             )
             return
+
+        # --- REGEX PRE-SCAN (zero-latency jailbreak detection) ---
+        # Catches classic injection patterns BEFORE the expensive
+        # Track 3 ledger build + Track 2 LLM scan pipeline.
+        is_injection, matched_pattern = fast_path_regex_check(content)
+        if is_injection:
+            scan_ms = (time.monotonic() - start_time) * 1000
+            await logger.acritical(
+                "ingress_regex_blocked",
+                session_id=session_id,
+                matched_pattern=matched_pattern,
+            )
+            await _emit_firewall_event(
+                session_id=session_id,
+                execution_path=ExecutionPath.SESSION_INGRESS,
+                verdict=VerdictType.BLOCKED,
+                http_status=403,
+                threat_category="REGEX_INJECTION",
+                reason=f"Regex pre-scan match: {matched_pattern}",
+                scan_duration_ms=scan_ms,
+            )
+            raise FirewallBlockException(
+                detail=f"Blocked by regex pre-scan: {matched_pattern}",
+                session_id=session_id,
+                threat_category="REGEX_INJECTION",
+            )
+
+        # Also run Track 3's YAML-driven heuristic scan (broader patterns)
+        try:
+            regex_verdict = await _track3_regex_scan(content)
+            if regex_verdict.is_malicious:
+                scan_ms = (time.monotonic() - start_time) * 1000
+                await logger.acritical(
+                    "ingress_heuristic_blocked",
+                    session_id=session_id,
+                    matched_pattern=regex_verdict.matched_pattern,
+                )
+                await _emit_firewall_event(
+                    session_id=session_id,
+                    execution_path=ExecutionPath.SESSION_INGRESS,
+                    verdict=VerdictType.BLOCKED,
+                    http_status=403,
+                    threat_category="HEURISTIC_INJECTION",
+                    reason=f"Heuristic scan match: {regex_verdict.matched_pattern}",
+                    scan_duration_ms=scan_ms,
+                )
+                raise FirewallBlockException(
+                    detail=f"Blocked by heuristic scan: {regex_verdict.matched_pattern}",
+                    session_id=session_id,
+                    threat_category="HEURISTIC_INJECTION",
+                )
+        except FirewallBlockException:
+            raise
+        except Exception as exc:
+            await logger.awarning(
+                "ingress_heuristic_scan_error",
+                session_id=session_id,
+                error=str(exc),
+            )
 
         # §10.10 — Belt-and-suspenders replay attack guard
         ledger: Optional[CapabilityLedger] = None
@@ -438,12 +499,22 @@ class AgenticFirewall(CustomLogger):
             raise StateServiceUnavailableException(session_id=session_id)
 
         if ledger is None:
-            ledger = CapabilityLedger(session_id=session_id)
-            await logger.awarning(
-                "egress_scan_no_ledger",
-                session_id=session_id,
-                reason="No Capability Ledger found — using empty default",
-            )
+            user_content: Optional[str] = None
+            for msg in messages:
+                if msg.get("role") == "user":
+                    user_content = extract_content_as_string(msg.get("content"))
+                    break
+                    
+            if user_content:
+                await logger.ainfo("egress_scan_building_missing_ledger")
+                ledger = await _track3_build_ledger(session_id, user_content)
+            else:
+                ledger = CapabilityLedger(session_id=session_id)
+                await logger.awarning(
+                    "egress_scan_no_ledger",
+                    session_id=session_id,
+                    reason="No Capability Ledger found AND no user message — using empty default",
+                )
 
         # Build index: message list position → tool message
         tool_indices: List[int] = [
@@ -553,7 +624,7 @@ class AgenticFirewall(CustomLogger):
     # ------------------------------------------------------------------
 
     async def async_log_success_event(
-        self, kwargs: dict, response_obj: Any, start_time: float, end_time: float
+        self, kwargs: dict, response_obj: Any, start_time: float, end_time: float, **extra_kwargs: Any
     ) -> None:
         """Log successful (HTTP 200) completions for Track 4 ingestion."""
         await logger.ainfo(
@@ -564,15 +635,16 @@ class AgenticFirewall(CustomLogger):
         )
 
     async def async_log_failure_event(
-        self, kwargs: dict, exception: Exception, start_time: float, end_time: float
+        self, kwargs: dict, response_obj: Any, start_time: float, end_time: float, **extra_kwargs: Any
     ) -> None:
         """Log failed/blocked calls for Track 4 ingestion."""
+        exception = kwargs.get("exception")
         await logger.awarning(
-            "upstream_call_failure",
-            call_type=kwargs.get("call_type"),
-            model=kwargs.get("model"),
+            "gateway_error",
+            pass_number=kwargs.get("litellm_params", {}).get("metadata", {}).get("pass_number", 0),
+            payload_id=kwargs.get("litellm_params", {}).get("metadata", {}).get("payload_id", "UNKNOWN"),
+            status=getattr(exception, "status_code", 500),
             error=str(exception),
-            duration_s=end_time - start_time,
         )
 
 

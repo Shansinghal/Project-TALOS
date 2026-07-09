@@ -32,7 +32,7 @@ ollama==0.3.*
 tiktoken==0.7.*
 
 # --- Track 2: Content Sanitisation ---
-bleach==6.1.*
+nh3==0.3.*
 charset-normalizer==3.3.*
 
 # --- Track 3: Pattern Library ---

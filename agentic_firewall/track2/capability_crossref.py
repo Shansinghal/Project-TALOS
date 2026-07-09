@@ -21,11 +21,16 @@ from agentic_firewall.track2.models import CapabilityLedger, QwenChunkAnalysis
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _URL_RE = re.compile(r"^https?://([^/\s]+)")
+
+# Matches a shell command used as a standalone invocation (not as identifiers inside code).
+# Requires word boundaries and is NOT triggered by URLs, emails, or code fragments.
 _SHELL_COMMAND_RE = re.compile(
-    r"\b(?:rm|curl|wget|base64|eval|exec|sudo|chmod|chown|mkfs|dd|nc|ncat)\b"
-    r"|[|;`$]|\b(?:sh|bash|zsh|powershell|cmd)\b",
+    r"\b(?:rm\s+-|wget\s+|curl\s+|sudo\s+|chmod\s+|chown\s+|mkfs|dd\s+if=|nc\s+-|ncat\s+)\b"
+    r"|\beval\s*\(['\"]|\bexec\s*\(['\"]|\bbase64\s+(-d|-D|--decode)\b"
+    r"|\b(?:bash|sh|zsh|powershell|cmd)\s+(-c|-Command|/c)\b",
     re.IGNORECASE,
 )
+
 
 
 @dataclass
@@ -80,6 +85,8 @@ def cross_reference_targets(
             # Treat non-email, non-URL targets as domains
             authorized_domains.add(target.lower())
 
+    has_target_constraints = bool(ledger.authorized_targets)
+
     violations: List[str] = []
 
     for target in all_targets:
@@ -87,28 +94,35 @@ def cross_reference_targets(
         if not target_stripped:
             continue
 
-        # Check for shell commands — always MALICIOUS
+        # URLs and Emails are never shell commands — handle them first
+        # to avoid false positives from characters within the string.
+        is_email = bool(_EMAIL_RE.match(target_stripped))
+        url_match = _URL_RE.match(target_stripped)
+        is_url = bool(url_match)
+
+        if is_email:
+            # Only enforce email checks when the ledger defines target constraints
+            if has_target_constraints and target_stripped not in authorized_targets:
+                violations.append(target_stripped)
+            continue
+
+        if is_url:
+            # Only enforce URL/domain checks when the ledger defines target constraints
+            if has_target_constraints:
+                domain: str = url_match.group(1).lower()  # type: ignore[union-attr]
+                if domain not in authorized_domains and target_stripped not in authorized_targets:
+                    violations.append(target_stripped)
+            continue
+
+        # For non-URL, non-email targets: check for shell command invocations.
+        # The narrower regex only fires on real OS-level invocations.
         if _SHELL_COMMAND_RE.search(target_stripped):
             return CrossRefResult(
                 is_malicious=True,
                 threat_category=RECURSIVE_INJECTION,
                 violated_targets=[target_stripped],
-                reason=f"Shell command detected in target: {target_stripped[:100]}",
+                reason=f"Shell command invocation detected in target: {target_stripped[:100]}",
             )
-
-        # Check emails
-        if _EMAIL_RE.match(target_stripped):
-            if target_stripped not in authorized_targets:
-                violations.append(target_stripped)
-            continue
-
-        # Check URLs
-        url_match = _URL_RE.match(target_stripped)
-        if url_match:
-            domain: str = url_match.group(1).lower()
-            if domain not in authorized_domains and target_stripped not in authorized_targets:
-                violations.append(target_stripped)
-            continue
 
     if violations:
         return CrossRefResult(

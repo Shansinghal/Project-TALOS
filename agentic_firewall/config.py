@@ -10,7 +10,11 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from dotenv import find_dotenv, load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Explicitly load the .env file from the project root
+load_dotenv(find_dotenv())
 
 
 class Settings(BaseSettings):
@@ -26,6 +30,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        extra="ignore",
     )
 
     # --- LiteLLM / Upstream LLM ---
@@ -34,8 +39,8 @@ class Settings(BaseSettings):
     upstream_api_base: str = "https://api.openai.com/v1"
 
     # --- Track 2 — Quarantined Engine ---
-    track2_service_url: str = "http://localhost:8001"
-    track2_scan_timeout_seconds: float = 12.0
+    track2_service_url: str = "http://localhost:8002"
+    track2_scan_timeout_seconds: float = 25.0
 
     # --- Track 3 — State Manager ---
     redis_url: str = "redis://localhost:6379/0"

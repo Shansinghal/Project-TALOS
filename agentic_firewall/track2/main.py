@@ -8,6 +8,7 @@ Start with: uvicorn agentic_firewall.track2.main:app --port 8002
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import sys
 from contextlib import asynccontextmanager
@@ -41,22 +42,25 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # --- Logging ---
     _setup_logging(settings.log_level)
 
-    # --- Redis (abort if unreachable) ---
+    # --- Redis (degraded mode if unreachable) ---
     redis_client = aioredis.from_url(
         settings.redis_url,
         max_connections=settings.redis_max_connections,
         decode_responses=True,
+        socket_timeout=3.0,
+        socket_connect_timeout=3.0,
     )
     try:
         await redis_client.ping()
         await logger.ainfo("redis_connected", url=settings.redis_url)
     except Exception as exc:
-        await logger.acritical(
-            "redis_unreachable_aborting",
+        await logger.awarning(
+            "redis_unavailable_degraded_mode",
             url=settings.redis_url,
             error=str(exc),
+            detail="Track 2 will start without cache. All scans will go to Ollama.",
         )
-        raise SystemExit(1)
+        redis_client = None  # type: ignore[assignment]
 
     app.state.redis = redis_client
 
@@ -134,8 +138,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # --- Shutdown ---
     await http_client.aclose()
-    await redis_client.aclose()
+    if redis_client is not None:
+        await redis_client.aclose()
     await logger.ainfo("track2_shutdown_complete")
+
 
 
 # ======================================================================
@@ -168,7 +174,9 @@ async def _verify_firewall_token(
     payload parsing.
     """
     settings = get_track2_settings()
-    if not x_firewall_token or x_firewall_token != settings.firewall_internal_secret:
+    if not x_firewall_token or not hmac.compare_digest(
+        x_firewall_token, settings.firewall_internal_secret
+    ):
         raise HTTPException(status_code=401, detail="Invalid or missing X-Firewall-Token")
 
 
@@ -183,12 +191,19 @@ async def _acquire_semaphore(request: Request) -> asyncio.Semaphore:
     Returns 429 with Retry-After if the semaphore is saturated.
     """
     sem: asyncio.Semaphore = request.app.state.semaphore
+    
     if sem.locked():
-        raise HTTPException(
-            status_code=429,
-            detail="Scan capacity saturated — retry later",
-            headers={"Retry-After": "5"},
-        )
+        try:
+            # Semaphore Optimization: wait briefly for a slot to become available
+            await asyncio.wait_for(sem.acquire(), timeout=5.0)
+            sem.release()
+        except asyncio.TimeoutError:
+            raise HTTPException(
+                status_code=429,
+                detail="Scan capacity saturated — retry later",
+                headers={"Retry-After": "5"},
+            )
+            
     return sem
 
 
@@ -257,7 +272,13 @@ async def health_check(request: Request) -> HealthResponse:
     except Exception:
         pass
 
-    status = "healthy" if (redis_ok and ollama_ok and model_loaded) else "degraded"
+    if not (ollama_ok and model_loaded):
+        status = "unhealthy"
+    elif not redis_ok:
+        status = "degraded"
+    else:
+        status = "healthy"
+
     response = HealthResponse(
         status=status,
         ollama_reachable=ollama_ok,
@@ -265,10 +286,16 @@ async def health_check(request: Request) -> HealthResponse:
         model_loaded=model_loaded,
     )
 
-    if status == "degraded":
+    if status == "unhealthy":
         return JSONResponse(content=response.model_dump(), status_code=503)
 
     return response
+
+
+@app.get("/version")
+async def version_info() -> dict:
+    """Return service version metadata."""
+    return {"service": "track2-semantic-bouncer", "version": "1.0.0"}
 
 
 # ======================================================================

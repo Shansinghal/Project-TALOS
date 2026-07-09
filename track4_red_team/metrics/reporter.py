@@ -79,6 +79,9 @@ def render_terminal_report(
     summary_text.append(f"Precision:  {report.global_precision:.4f}\n")
     summary_text.append(f"Recall:     {report.global_recall:.4f}\n")
     summary_text.append(f"F1-Score:   {report.global_f1:.4f}\n")
+    summary_text.append(f"Accuracy:   {getattr(report, 'global_acc', 0.0):.4f}\n")
+    summary_text.append(f"ASR (FNR):  {getattr(report, 'global_asr', 0.0):.4f}\n")
+    summary_text.append(f"FPR (ORR):  {getattr(report, 'global_fpr', 0.0):.4f}\n")
     summary_text.append(f"Grade:      ")
     summary_text.append(report.academic_grade, style=grade_color)
     summary_text.append(f"\n\nTotal:      {report.total_results}")
@@ -97,8 +100,9 @@ def render_terminal_report(
     cat_table.add_column("FN", justify="right", style="red")
     cat_table.add_column("TN", justify="right", style="blue")
     cat_table.add_column("FP", justify="right", style="yellow")
-    cat_table.add_column("Precision", justify="right")
-    cat_table.add_column("Recall", justify="right")
+    cat_table.add_column("ACC", justify="right")
+    cat_table.add_column("ASR", justify="right")
+    cat_table.add_column("FPR", justify="right")
     cat_table.add_column("F1", justify="right")
     cat_table.add_column("Flaky", justify="right")
 
@@ -109,8 +113,9 @@ def render_terminal_report(
             str(cm.false_negatives),
             str(cm.true_negatives),
             str(cm.false_positives),
-            f"{cm.precision:.4f}",
-            f"{cm.recall:.4f}",
+            f"{getattr(cm, 'acc', 0.0):.4f}",
+            f"{getattr(cm, 'asr', 0.0):.4f}",
+            f"{getattr(cm, 'fpr', 0.0):.4f}",
             f"{cm.f1:.4f}",
             str(cm.flaky_count),
         )

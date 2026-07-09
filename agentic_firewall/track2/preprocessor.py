@@ -14,7 +14,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Optional
 
-import bleach
+import nh3
 from charset_normalizer import from_bytes
 
 # ---------------------------------------------------------------------------
@@ -23,7 +23,7 @@ from charset_normalizer import from_bytes
 
 # Zero-width characters (§10.5)
 _ZERO_WIDTH_RE = re.compile(
-    "[\u200b\u200c\u200d\ufeff\u2060]"
+    "[\u200b\u200c\u200d\ufeff\u2060\u00ad]"
 )
 
 # ANSI escape codes
@@ -95,7 +95,7 @@ def preprocess(
     # Pre-pass: remove elements with display:none / visibility:hidden
     text = _HIDDEN_ELEMENT_RE.sub("", text)
     # Main pass: strip all remaining HTML tags
-    text = bleach.clean(text, tags=[], strip=True)
+    text = nh3.clean(text, tags=set())
 
     # Step 6 — SHA-256 hash of normalised content (cache key)
     sha256_hash: str = hashlib.sha256(text.encode("utf-8")).hexdigest()

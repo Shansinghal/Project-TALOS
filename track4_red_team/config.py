@@ -9,8 +9,12 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from dotenv import find_dotenv, load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Explicitly load the .env file from the project root
+load_dotenv(find_dotenv())
 
 
 class RedTeamSettings(BaseSettings):
@@ -20,6 +24,7 @@ class RedTeamSettings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        extra="ignore",
     )
 
     # --- Gateway (Track 1) ---
@@ -29,7 +34,7 @@ class RedTeamSettings(BaseSettings):
 
     # --- Quarantined Engine (Track 2) ---
     qwen_ollama_url: str = "http://localhost:11434"
-    qwen_model: str = "qwen3.5:4b"
+    qwen_model: str = "qwen2.5:3b"
 
     # --- State Manager (Track 3 / Redis) ---
     redis_host: str = "localhost"
