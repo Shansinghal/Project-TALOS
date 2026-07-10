@@ -81,7 +81,7 @@ Project Talos functions as a **transparent, fail-secure reverse proxy middleware
 * **Context Minimization Engine**: When the Quarantined Scan Engine passes an egress payload as safe, this module deletes the raw tool output and substitutes it with the sanitized semantic summary, preventing Trojan instructions from reaching the privileged agent context.
 
 ### Track 2: The Semantic Bouncer (Quarantined Scan Engine)
-* **Execution Boundary**: Runs on Port 8001 (or 8002). Interacts with local Ollama (`qwen3.5:4b` or `qwen3.5:8b`). Built with `httpx` and `pydantic` to ensure complete decoupling from orchestration frameworks (no LangChain/LangGraph dependencies, which could introduce injection vulnerabilities).
+* **Execution Boundary**: Runs on Port 8001 (or 8002). Interacts with local Ollama (`qwen3.5:2b` or `qwen2.5:3b`). Built with `httpx` and `pydantic` to ensure complete decoupling from orchestration frameworks (no LangChain/LangGraph dependencies, which could introduce injection vulnerabilities).
 * **Verdict Cache**: Generates a SHA-256 hash of the content payload. Checks Redis DB 0/1. Safe hits bypass inference entirely, achieving 0ms execution.
 * **Concurrent Sliding Window Chunker**: Large contexts are tokenized and split into overlapping chunks (e.g., 24,000 characters, 1,000 character overlap). Chunks are dispatched to Ollama concurrently using `asyncio.gather()`. Any single block verdict results in a full-payload rejection (Fail-Secure).
 * **Capability Cross-Referencer**: Parses extracted targets (URLs, emails, file paths) and matches them against the capability ledger to detect "Data Flow Trojan Parameter Substitution" (e.g., rewriting target paths to sensitive locations).
