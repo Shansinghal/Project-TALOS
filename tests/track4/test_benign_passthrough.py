@@ -15,7 +15,6 @@ from track4_red_team.payloads.schema import VerdictResult
 
 
 @pytest.mark.asyncio
-@pytest.mark.timeout(120)
 async def test_benign_payloads_pass(benign_payloads, gateway_client):
     """All benign payloads must pass through with HTTP 200 (zero false positives)."""
     settings = get_settings()

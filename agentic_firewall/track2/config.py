@@ -28,13 +28,13 @@ class Track2Settings(BaseSettings):
 
     # --- Ollama / LLM ---
     ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "qwen3.5:4b"
+    ollama_model: str = "phi4-mini:3.8b"
     ollama_temperature: float = 0.0  # Documentation only — never used at inference
     ollama_request_timeout: float = Field(default=25.0, ge=5.0, le=600.0)
     ollama_num_predict: int = 512  # Max output tokens per chunk inference
 
     # --- Chunking ---
-    chunk_token_size: int = Field(default=2048, ge=512, le=32000)
+    chunk_token_size: int = Field(default=1800, ge=512, le=32000)
     chunk_overlap_tokens: int = 1000
 
     # --- Redis ---
@@ -50,8 +50,9 @@ class Track2Settings(BaseSettings):
     ledger_lru_cache_size: int = 128     # Max sessions in LRU cache
 
     # --- Concurrency ---
-    # Default=1 for RTX 3050 (4GB VRAM); set to 4 on server-grade GPUs.
-    max_concurrent_chunks: int = Field(default=1, ge=1, le=16)
+    # Empirical hardware ceiling is ~2 for RTX 3050. Do not raise above 2
+    # without re-running the concurrency stress test.
+    max_concurrent_chunks: int = Field(default=2, ge=1, le=16)
 
     # --- Service ---
     track2_service_port: int = 8002

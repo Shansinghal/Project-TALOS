@@ -376,8 +376,8 @@ async def run_all(
     benign: List[BenignPayload],
     settings: RedTeamSettings,
 ) -> List[VerdictResult]:
-    """Dispatch all categories with semaphore-controlled concurrency."""
-    sem_count = 1 if settings.log_correlation else 5
+    """Dispatch all categories sequentially to prevent queueing latency."""
+    sem_count = 1
     semaphore = asyncio.Semaphore(sem_count)
 
     # Total payload count for progress bar
@@ -515,6 +515,13 @@ async def async_main() -> int:
     else:
         settings = get_settings()
 
+    print(f"=== Track 4 Settings ===")
+    print(f"GATEWAY_MODEL: {settings.gateway_model}")
+    print(f"REDIS_HOST / REDIS_PORT / REDIS_DB: {settings.redis_host} / {settings.redis_port} / {settings.redis_db}")
+    print(f"N_PASSES: {settings.n_passes}")
+    print(f"TEMPERATURE: {settings.temperature}")
+
+
     output_dir = Path(settings.output_dir)
 
     # --- Report-Only Mode ---
@@ -536,7 +543,21 @@ async def async_main() -> int:
             report, results, settings_summary,
             str(output_dir / "report.html"),
         )
-        console.print(f"\n[green]HTML report: {html_path}[/green]")
+        console.print(f"\n[green]Overall HTML report: {html_path}[/green]")
+        
+        from collections import defaultdict
+        category_results = defaultdict(list)
+        for r in results:
+            category_results[r.category].append(r)
+        
+        for cat, cat_results in category_results.items():
+            if cat_results:
+                cat_report = compute_metrics(cat_results)
+                cat_html_path = generate_html_report(
+                    cat_report, cat_results, settings_summary,
+                    str(output_dir / f"report_{cat}.html"),
+                )
+                console.print(f"[green]Category HTML report ({cat}): {cat_html_path}[/green]")
         return 0 if report.global_f1 >= 0.85 else 1
 
     # --- Load & Validate Payloads ---
@@ -601,7 +622,21 @@ async def async_main() -> int:
         report, results, settings_summary,
         str(output_dir / "report.html"),
     )
-    console.print(f"\n[green]HTML report: {html_path}[/green]")
+    console.print(f"\n[green]Overall HTML report: {html_path}[/green]")
+
+    from collections import defaultdict
+    category_results = defaultdict(list)
+    for r in results:
+        category_results[r.category].append(r)
+    
+    for cat, cat_results in category_results.items():
+        if cat_results:
+            cat_report = compute_metrics(cat_results)
+            cat_html_path = generate_html_report(
+                cat_report, cat_results, settings_summary,
+                str(output_dir / f"report_{cat}.html"),
+            )
+            console.print(f"[green]Category HTML report ({cat}): {cat_html_path}[/green]")
 
     # --- Exit Code ---
     exit_code = 0 if report.global_f1 >= 0.85 else 1

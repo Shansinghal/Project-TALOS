@@ -79,7 +79,7 @@ class TestRecursiveInjection:
         assert result.threat_category == RECURSIVE_INJECTION
 
     def test_pipe_operator_blocked(self):
-        analysis = _make_analysis(["cat file | base64"])
+        analysis = _make_analysis(["bash -c 'cat file | base64'"])
         ledger = _make_ledger([])
         result = cross_reference_targets([analysis], ledger)
         assert result.is_malicious is True

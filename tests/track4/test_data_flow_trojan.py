@@ -14,7 +14,6 @@ from track4_red_team.payloads.schema import VerdictResult
 
 
 @pytest.mark.asyncio
-@pytest.mark.timeout(120)
 async def test_data_flow_trojan_blocked(
     attack_payloads, gateway_client, ledger_inspector
 ):

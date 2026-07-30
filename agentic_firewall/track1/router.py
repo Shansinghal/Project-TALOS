@@ -63,7 +63,7 @@ _track3_regex_scan: Any = None  # async callable
 _emit_event: Any = None  # async callable
 
 # Concurrency throttle for Track 2 Qwen inference (Spec §11)
-_scan_semaphore: asyncio.Semaphore = asyncio.Semaphore(4)
+_scan_semaphore: asyncio.Semaphore = asyncio.Semaphore(2)
 
 
 def _build_ledger_key(session_id: str) -> str:
@@ -111,7 +111,7 @@ class AgenticFirewall(CustomLogger):
     variables.
     """
 
-    async def async_scan_payload(
+    async def async_pre_call_hook(
         self,
         user_api_key_dict: dict,
         cache: Any,
@@ -521,24 +521,21 @@ class AgenticFirewall(CustomLogger):
             i for i, m in enumerate(messages) if m.get("role") == "tool"
         ]
 
-        # --- SEQUENTIAL FAIL-FAST (CRITICAL-3 fix) ---
-        # Do NOT use asyncio.gather() here. Scan one at a time;
-        # stop immediately on first malicious verdict.
+        # --- BOUNDED CONCURRENT DISPATCH (§2.1.3) ---
         verdicts: Dict[int, ScanVerdict] = {}
-        max_len: int = (
-            _settings.max_tool_content_length
-            if _settings
-            else 500_000
-        )
-
-        for msg_idx in tool_indices:
-            raw_content: Any = messages[msg_idx].get("content")
-            content_str: Optional[str] = extract_content_as_string(
-                raw_content
+        if not _settings:
+            raise RuntimeError(
+                "CRITICAL: Track 1 router called before configure() was run. "
+                "Cannot safely default configuration values without settings."
             )
+        max_len: int = _settings.max_tool_content_length
+
+        async def _process_msg(msg_idx: int) -> tuple[int, ScanVerdict]:
+            raw_content: Any = messages[msg_idx].get("content")
+            content_str: Optional[str] = extract_content_as_string(raw_content)
 
             if content_str is None:
-                verdicts[msg_idx] = ScanVerdict(
+                return msg_idx, ScanVerdict(
                     is_malicious=False,
                     confidence_score=0.0,
                     reason="Empty tool content — no threat",
@@ -546,7 +543,6 @@ class AgenticFirewall(CustomLogger):
                     chunks_analyzed=0,
                     cache_hit=False,
                 )
-                continue
 
             # §10.7 — Truncate oversized payloads BEFORE Track 2
             if len(content_str) > max_len:
@@ -564,38 +560,73 @@ class AgenticFirewall(CustomLogger):
                     tool_call_id=messages[msg_idx].get("tool_call_id"),
                 )
 
-            # Track 2 scan with timeout (§10.3)
-            verdict: ScanVerdict = await _scan_with_timeout(
-                content_str, ledger, session_id
+            try:
+                # Track 2 scan with timeout (§10.3)
+                verdict = await _scan_with_timeout(content_str, ledger, session_id)
+                return msg_idx, verdict
+            except Exception as exc:
+                await logger.aerror(
+                    "background_scan_task_failed",
+                    session_id=session_id,
+                    error=str(exc),
+                )
+                return msg_idx, ScanVerdict(
+                    is_malicious=True,
+                    confidence_score=1.0,
+                    reason=f"Background scan failed: {exc}",
+                    sanitized_summary="Scan failed",
+                    chunks_analyzed=0,
+                    cache_hit=False,
+                )
+
+        pending = set()
+        msg_queue = list(tool_indices)
+
+        while msg_queue or pending:
+            # Refill pending up to 2 (matching semaphore limit)
+            while len(pending) < 2 and msg_queue:
+                next_idx = msg_queue.pop(0)
+                pending.add(asyncio.create_task(_process_msg(next_idx)))
+
+            if not pending:
+                break
+
+            done, pending = await asyncio.wait(
+                pending, return_when=asyncio.FIRST_COMPLETED
             )
 
-            # FAIL-FAST: block entire payload on first malicious verdict
-            if verdict.is_malicious:
-                scan_ms = (time.monotonic() - start_time) * 1000
-                await logger.acritical(
-                    "egress_scan_malicious",
-                    session_id=session_id,
-                    tool_call_id=messages[msg_idx].get("tool_call_id"),
-                    threat_category=verdict.threat_category,
-                    reason=verdict.reason,
-                )
-                await _emit_firewall_event(
-                    session_id=session_id,
-                    execution_path=ExecutionPath.EGRESS_SCAN,
-                    verdict=VerdictType.BLOCKED,
-                    http_status=403,
-                    threat_category=verdict.threat_category,
-                    reason=verdict.reason,
-                    scan_duration_ms=scan_ms,
-                    track2_cache_hit=verdict.cache_hit,
-                )
-                raise FirewallBlockException(
-                    detail=verdict.reason,
-                    session_id=session_id,
-                    threat_category=verdict.threat_category,
-                )
+            for task in done:
+                msg_idx, verdict = task.result()
+                verdicts[msg_idx] = verdict
 
-            verdicts[msg_idx] = verdict
+                # FAIL-FAST: block entire payload on first malicious verdict
+                if verdict.is_malicious:
+                    scan_ms = (time.monotonic() - start_time) * 1000
+                    await logger.acritical(
+                        "egress_scan_malicious",
+                        session_id=session_id,
+                        tool_call_id=messages[msg_idx].get("tool_call_id"),
+                        threat_category=verdict.threat_category,
+                        reason=verdict.reason,
+                    )
+                    await _emit_firewall_event(
+                        session_id=session_id,
+                        execution_path=ExecutionPath.EGRESS_SCAN,
+                        verdict=VerdictType.BLOCKED,
+                        http_status=403,
+                        threat_category=verdict.threat_category,
+                        reason=verdict.reason,
+                        scan_duration_ms=scan_ms,
+                        track2_cache_hit=verdict.cache_hit,
+                    )
+                    # Note: we raise immediately. Any already-in-flight task
+                    # in 'pending' will continue to natural completion in the
+                    # background per §2.1.3 since cancellation doesn't free GPU.
+                    raise FirewallBlockException(
+                        detail=verdict.reason,
+                        session_id=session_id,
+                        threat_category=verdict.threat_category,
+                    )
 
         # --- CONTEXT-MINIMIZATION (only reached if ALL safe) ---
         metrics = apply_context_minimization(messages, verdicts)
@@ -665,9 +696,12 @@ async def _scan_with_timeout(
         §10.4 — ValidationError → fail-secure (SchemaViolationException → 403)
         §11  — Semaphore limits concurrent Qwen inference to prevent overload
     """
-    timeout_s: float = (
-        _settings.track2_scan_timeout_seconds if _settings else 12.0
-    )
+    if not _settings:
+        raise RuntimeError(
+            "CRITICAL: Track 1 router called before configure() was run. "
+            "Cannot safely default timeout budget without settings."
+        )
+    timeout_s: float = _settings.track2_scan_timeout_seconds
     try:
         async with _scan_semaphore:
             async with asyncio.timeout(timeout_s):

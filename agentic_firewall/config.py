@@ -35,8 +35,8 @@ class Settings(BaseSettings):
 
     # --- LiteLLM / Upstream LLM ---
     litellm_master_key: str = "sk-change-me"
-    upstream_model: str = "gpt-4o"
-    upstream_api_base: str = "https://api.openai.com/v1"
+    upstream_model: str = "ollama/phi4-mini:3.8b"
+    upstream_api_base: str = "http://localhost:11434"
 
     # --- Track 2 — Quarantined Engine ---
     track2_service_url: str = "http://localhost:8002"

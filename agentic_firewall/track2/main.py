@@ -39,6 +39,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application startup and shutdown lifecycle."""
     settings: Track2Settings = get_track2_settings()
 
+    print(f"=== Track 2 Settings ===")
+    print(f"OLLAMA_BASE_URL: {settings.ollama_base_url}")
+    print(f"OLLAMA_MODEL: {settings.ollama_model}")
+    print(f"TRACK2_SERVICE_PORT: {settings.track2_service_port}")
+    print(f"TRACK3_BASE_URL: {settings.track3_base_url}")
+
+
     # --- Logging ---
     _setup_logging(settings.log_level)
 

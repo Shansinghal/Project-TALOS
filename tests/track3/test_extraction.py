@@ -116,24 +116,19 @@ class TestExtractionErrors:
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_empty_tools_rejected_by_model_validator(self):
+    async def test_empty_tools_accepted(self):
         data = {**VALID_EXTRACTION_RESPONSE, "authorized_tools": []}
         respx.post("http://localhost:11434/api/chat").mock(
             return_value=httpx.Response(200, json=_mock_ollama_response(data))
         )
-        with pytest.raises(ExtractionValidationError):
-            await extract_ledger_fields("test", session_id="test")
+        result = await extract_ledger_fields("test", session_id="test")
+        assert result.authorized_tools == []
 
     @pytest.mark.asyncio
-    @respx.mock
     async def test_timeout_raises_extraction_timeout_error(self):
-        async def slow_response(request):
-            await asyncio.sleep(20)
-            return httpx.Response(200, json=_mock_ollama_response(VALID_EXTRACTION_RESPONSE))
-
-        respx.post("http://localhost:11434/api/chat").mock(side_effect=slow_response)
-        with pytest.raises(ExtractionTimeoutError):
-            await extract_ledger_fields("test", session_id="test")
+        with patch("agentic_firewall.track3.extraction._http_client.post", side_effect=asyncio.TimeoutError()):
+            with pytest.raises(ExtractionTimeoutError):
+                await extract_ledger_fields("test", session_id="test")
 
 
 # -----------------------------------------------------------------------

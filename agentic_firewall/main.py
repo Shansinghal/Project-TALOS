@@ -83,6 +83,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings: Settings = get_settings()
     track3_settings = get_track3_settings()
 
+    print(f"=== Track 1 Settings ===")
+    print(f"UPSTREAM_MODEL: {settings.upstream_model}")
+    print(f"UPSTREAM_API_BASE: {settings.upstream_api_base}")
+    
+    print(f"=== Track 3 Settings ===")
+    print(f"REDIS_URL: {track3_settings.redis_url}")
+    print(f"REDIS_MAX_CONNECTIONS: {track3_settings.redis_max_connections}")
+    # Note: REDIS_CACHE_TTL might not be in track3_settings explicitly, falling back to what's available
+    print(f"OLLAMA_EXTRACTION_MODEL: {track3_settings.ollama_extraction_model}")
+
     # --- Logging & Tracing ---
     setup_logging(settings)
     setup_tracing(settings)
@@ -282,7 +292,12 @@ async def chat_completions(request: Request) -> JSONResponse:
     body["metadata"]["headers"] = headers_dict
 
     messages = body.get("messages", [])
-    model: str = body.get("model", settings.upstream_model)
+    model: str = body.get("model")
+    if not model:
+        raise HTTPException(
+            status_code=400,
+            detail="Missing required field: 'model'. The firewall requires explicit model declaration from the agentic system."
+        )
 
     # --- Session ID derivation ---
     session_id, _ = extract_session_id(headers_dict, messages)
@@ -297,7 +312,7 @@ async def chat_completions(request: Request) -> JSONResponse:
             "metadata": body.get("metadata", {}),
             "messages": messages,
         }
-        await firewall_instance.async_scan_payload(
+        await firewall_instance.async_pre_call_hook(
             user_api_key_dict={},
             cache=None,
             data=data_dict,

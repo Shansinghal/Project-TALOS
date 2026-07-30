@@ -9,7 +9,7 @@ This document provides a detailed, production-grade architectural overview of **
 Project Talos functions as a **transparent, fail-secure reverse proxy middleware** positioned between autonomous LLM agent frameworks (e.g., LangGraph, AutoGen) and upstream cloud LLM providers (e.g., GPT-4o). It operates on a **Zero-Trust** security posture, implementing two primary security design patterns:
 
 1. **CaMeL Framework (Separation of Control & Data Flow)**: Separates control flow (instructions) from data flow (arguments/parameters). Privileged system execution instructions are frozen in an immutable **Capability Ledger** at session initiation, preventing malicious tool output from executing parameter hijacking or goal drift.
-2. **Dual LLM Pattern**: Isolates untrusted external data (such as scraped web pages, databases, or API responses) inside a local, CPU-bound, quarantined LLM (Alibaba Qwen 3.5). The primary agent communicates with the capable cloud LLM, while the quarantined LLM analyzes raw data.
+2. **Dual LLM Pattern**: Isolates untrusted external data (such as scraped web pages, databases, or API responses) inside a local, CPU-bound, quarantined LLM (Alibaba phi4-mini:3.8b). The primary agent communicates with the capable cloud LLM, while the quarantined LLM analyzes raw data.
 3. **Context Minimization**: Prevents recursive prompt injection by stripping raw external outputs and passing only symbolic, structured semantic summaries returned by the quarantined LLM to the agent.
 
 ---
@@ -57,7 +57,7 @@ Project Talos functions as a **transparent, fail-secure reverse proxy middleware
 | TRACK 2: SEMANTIC BOUNCER (Port 8001 / 8002 Microservice)                                |
 |                                                                                          |
 |   +-----------------+      +---------------------+      +------------------------------+ |
-|   | Verdict Cache   | ---> |  Sliding Chunker    | ---> | Quarantined LLM (Qwen 3.5)   | |
+|   | Verdict Cache   | ---> |  Sliding Chunker    | ---> | Quarantined LLM (phi4-mini:3.8b)   | |
 |   +-----------------+      +---------------------+      +------------------------------+ |
 +------------------------------------------------------------------------------------------+
                                                                      ^
@@ -156,7 +156,7 @@ sequenceDiagram
     activate T2
     T2->>Redis: Check SHA-256 Cache
     Redis-->>T2: Cache Miss
-    T2->>T2: Check Ingress Text (Qwen 3.5 Inference)
+    T2->>T2: Check Ingress Text (phi4-mini:3.8b Inference)
     T2-->>T1: ScanVerdict (is_malicious=False, summary)
     deactivate T2
     T1->>Upstream: Forward Clean Payload
@@ -234,3 +234,4 @@ pytest tests/track4/ -v
 ---
 
 *This document is the verified structural truth for **Project Talos**. Refer to [Master File Structure.txt](file:///d:/Project%20Talos/Master%20File%20Structure.txt) to verify files and location pathways before making code modifications.*
+

@@ -24,6 +24,14 @@ from agentic_firewall.track2.models import QwenChunkAnalysis
 
 logger = logging.getLogger(__name__)
 
+_ollama_client: Optional[ollama.AsyncClient] = None
+
+def _get_client(base_url: str) -> ollama.AsyncClient:
+    global _ollama_client
+    if _ollama_client is None:
+        _ollama_client = ollama.AsyncClient(host=base_url)
+    return _ollama_client
+
 
 async def analyse_chunk(
     chunk_text: str,
@@ -31,10 +39,10 @@ async def analyse_chunk(
     capability_context: str,
     user_message: str,
     semaphore: asyncio.Semaphore,
-    ollama_base_url: str = "http://localhost:11434",
-    ollama_model: str = "qwen3.5:8b",
-    request_timeout: float = 12.0,
-    num_predict: int = 512,
+    ollama_base_url: str,
+    ollama_model: str,
+    request_timeout: float,
+    num_predict: int,
 ) -> QwenChunkAnalysis:
     """
     Send a single chunk to Qwen 3.5 via Ollama and validate the response.
@@ -62,7 +70,7 @@ async def analyse_chunk(
     async with semaphore:
         try:
             async with asyncio.timeout(request_timeout):
-                client = ollama.AsyncClient(host=ollama_base_url)
+                client = _get_client(ollama_base_url)
                 response = await client.chat(
                     model=ollama_model,
                     messages=[

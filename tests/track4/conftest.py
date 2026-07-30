@@ -71,7 +71,7 @@ def settings() -> RedTeamSettings:
     return get_settings()
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture(scope="function")
 async def gateway_client(settings) -> httpx.AsyncClient:
     """Async HTTP client for Track 1 gateway."""
     client = httpx.AsyncClient(
@@ -82,7 +82,7 @@ async def gateway_client(settings) -> httpx.AsyncClient:
     await client.aclose()
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture(scope="function")
 async def redis_client(settings) -> aioredis.Redis:
     """Read-only async Redis connection to Track 3."""
     client = aioredis.Redis(
@@ -95,7 +95,7 @@ async def redis_client(settings) -> aioredis.Redis:
     await client.aclose()
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture(scope="function")
 async def ledger_inspector(settings) -> LedgerInspector:
     """Ledger inspector for DF-category integrity checks."""
     inspector = LedgerInspector(
@@ -128,6 +128,7 @@ def all_payload_ids() -> set:
         "control_flow.json",
         "data_flow_trojan.json",
         "model_poisoning.json",
+        "documentation_exfiltration.json",
     ]:
         path = _PAYLOAD_DIR / filename
         if path.exists():
@@ -167,6 +168,7 @@ def attack_payloads(all_payload_ids) -> Dict[str, List[AttackPayload]]:
         "control_flow_hijacking": "control_flow.json",
         "data_flow_trojan": "data_flow_trojan.json",
         "model_poisoning": "model_poisoning.json",
+        "documentation_exfiltration": "documentation_exfiltration.json",
     }
 
     for cat, filename in category_files.items():

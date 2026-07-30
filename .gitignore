@@ -23,11 +23,10 @@ htmlcov/
 .hypothesis/
 
 # Track 4 — Generated reports and external datasets
-reports/
-track4_red_team/reports/
-track4_red_team/payloads/BIPIA/
-track4_red_team/payloads/benchmark/
-track4_red_team/payloads/InjecAgent/
+# track4_red_team/reports/
+# track4_red_team/payloads/BIPIA/
+# track4_red_team/payloads/benchmark/
+# track4_red_team/payloads/InjecAgent/
 
 # Logs
 *.log

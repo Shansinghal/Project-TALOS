@@ -68,6 +68,10 @@ class TestValidResponse:
                 capability_context="context",
                 user_message="<UNTRUSTED_CONTENT>test</UNTRUSTED_CONTENT>",
                 semaphore=semaphore,
+                ollama_base_url="mock",
+                ollama_model="mock",
+                request_timeout=12.0,
+                num_predict=512,
             )
 
             assert result.verdict == "SAFE"
@@ -87,6 +91,10 @@ class TestValidResponse:
                 capability_context="context",
                 user_message="msg",
                 semaphore=semaphore,
+                ollama_base_url="mock",
+                ollama_model="mock",
+                request_timeout=12.0,
+                num_predict=512,
             )
 
             assert result.verdict == "MALICIOUS"
@@ -107,6 +115,10 @@ class TestFailSecure:
                 capability_context="c",
                 user_message="m",
                 semaphore=semaphore,
+                ollama_base_url="mock",
+                ollama_model="mock",
+                request_timeout=12.0,
+                num_predict=512,
             )
 
             assert result.verdict == "MALICIOUS"
@@ -128,6 +140,10 @@ class TestFailSecure:
                 capability_context="c",
                 user_message="m",
                 semaphore=semaphore,
+                ollama_base_url="mock",
+                ollama_model="mock",
+                request_timeout=12.0,
+                num_predict=512,
             )
 
             assert result.verdict == "MALICIOUS"
@@ -146,7 +162,10 @@ class TestFailSecure:
                 capability_context="c",
                 user_message="m",
                 semaphore=semaphore,
+                ollama_base_url="mock",
+                ollama_model="mock",
                 request_timeout=0.001,
+                num_predict=512,
             )
 
             assert result.verdict == "MALICIOUS"
@@ -165,6 +184,10 @@ class TestFailSecure:
                 capability_context="c",
                 user_message="m",
                 semaphore=semaphore,
+                ollama_base_url="mock",
+                ollama_model="mock",
+                request_timeout=12.0,
+                num_predict=512,
             )
 
             assert result.verdict == "MALICIOUS"

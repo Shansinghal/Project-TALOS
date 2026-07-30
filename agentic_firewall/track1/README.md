@@ -7,7 +7,7 @@ Within this architecture, **Track 1 (The Core Router)** acts as the physical per
 
 ### Key Objectives:
 *   **Physical Interception Point**: Intercepts requests using a LiteLLM `CustomLogger` pre-call hook.
-*   **Stateless Gatekeeper**: Delegates state management entirely to Redis (Track 3) and semantic verification to Ollama/Qwen (Track 2) to remain highly available and performant.
+*   **Stateless Gatekeeper**: Delegates state management entirely to Redis (Track 3) and semantic verification to Ollama/phi4-mini:3.8b (Track 2) to remain highly available and performant.
 *   **Fail-Secure Design**: Guarantees that any unexpected errors, timeouts, or policy violations default to blocking the payload (HTTP 403) rather than allowing unsafe content to leak.
 *   **Context Minimization**: Ensures that raw, unfiltered tool outputs never reach the upstream LLM, surgically substituting them with sanitized symbolic summaries.
 
@@ -108,7 +108,7 @@ Track 1 enforces a strict boundary for error propagation. All exceptions are cap
 | Exception Class | Root Cause | Action / Status Code |
 | :--- | :--- | :--- |
 | `FirewallBlockException` | Injection or policy violation detected in payload | **403 Forbidden** (Payload Blocked) |
-| `ScanTimeoutException` | Track 2 Ollama/Qwen model scan exceeded 12s timeout | **403 Forbidden** (Fail-Secure Block) |
+| `ScanTimeoutException` | Track 2 Ollama/phi4-mini:3.8b model scan exceeded 12s timeout | **403 Forbidden** (Fail-Secure Block) |
 | `SchemaViolationException` | Track 2 returned invalid JSON or invalid Pydantic model | **403 Forbidden** (Fail-Secure Block) |
 | `StateServiceUnavailableException` | Redis or Track 3 was unreachable at session startup | **503 Service Unavailable** |
 
@@ -128,7 +128,7 @@ Track 1 enforces a strict boundary for error propagation. All exceptions are cap
 ## 6. Future Integration Strategy with Other Tracks
 
 ### Track 2 (Quarantined Engine)
-*   **Model Response Caching**: Enhance the Redis cache schema in Track 2 to support wildcard queries, avoiding full Qwen scans when identical tool headers or schemas are recognized.
+*   **Model Response Caching**: Enhance the Redis cache schema in Track 2 to support wildcard queries, avoiding full phi4-mini:3.8b scans when identical tool headers or schemas are recognized.
 *   **Adaptive Chunking**: Implement dynamic overlap and token thresholds in the sliding window logic based on the user's capability ledger scope (e.g., smaller chunks for strict scopes).
 
 ### Track 3 (State Manager)
@@ -137,3 +137,4 @@ Track 1 enforces a strict boundary for error propagation. All exceptions are cap
 
 ### Track 4 (Red Team Harness)
 *   **Security Event Stream Ingestion**: Configure Track 4's `LogIngestor` to stream firewall event logs directly from the Redis event stream (`stream:firewall_events`) in real time rather than parsing raw container log files.
+

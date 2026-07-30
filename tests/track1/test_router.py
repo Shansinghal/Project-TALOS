@@ -488,8 +488,8 @@ async def test_multiple_tool_messages_fail_fast_on_first_malicious(
         )
     assert exc_info.value.status_code == 403
 
-    # Only the first tool message should have been scanned (fail-fast)
-    assert mock_track2_malicious.await_count == 1
+    # Only up to 2 tool messages should have been scanned (fail-fast with bounded concurrency)
+    assert mock_track2_malicious.await_count <= 2
 
 
 @pytest.mark.asyncio
@@ -555,6 +555,7 @@ async def test_post_call_failure_hook_logs_event(configured_router):
     """
     await configured_router.async_log_failure_event(
         kwargs={"call_type": "completion", "model": "gpt-4o"},
+        response_obj=None,
         exception=HTTPException(status_code=403, detail="blocked"),
         start_time=1000.0,
         end_time=1001.2,

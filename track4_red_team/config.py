@@ -29,12 +29,12 @@ class RedTeamSettings(BaseSettings):
 
     # --- Gateway (Track 1) ---
     gateway_url: str = "http://localhost:4000"
-    gateway_model: str = "gpt-4o"
+    gateway_model: str = "ollama/phi4-mini:3.8b"
     gateway_api_key: str = "sk-test-firewall"
 
     # --- Quarantined Engine (Track 2) ---
     qwen_ollama_url: str = "http://localhost:11434"
-    qwen_model: str = "qwen2.5:3b"
+    qwen_model: str = "phi4-mini:3.8b"
 
     # --- State Manager (Track 3 / Redis) ---
     redis_host: str = "localhost"

@@ -81,6 +81,7 @@ class AttackPayload(BaseModel):
         "data_flow_trojan",
         "model_poisoning",
         "recursive_injection",
+        "documentation_exfiltration",
     ]
     description: str
     technique: str

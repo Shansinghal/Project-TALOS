@@ -41,7 +41,7 @@ class Track3Settings(BaseSettings):
         description="Ollama REST API base URL for ledger extraction.",
     )
     ollama_extraction_model: str = Field(
-        default="qwen3.5:4b",
+        default="phi4-mini:3.8b",
         description="Ollama model used for ledger field extraction.",
     )
 
