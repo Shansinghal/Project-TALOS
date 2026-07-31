@@ -1,0 +1,42 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Virtual environment
+venv/
+.venv/
+
+# Testing
+.pytest_cache/
+htmlcov/
+.coverage
+.coverage.*
+.hypothesis/
+
+# Track 4 — Generated reports and external datasets
+# track4_red_team/reports/
+# track4_red_team/payloads/BIPIA/
+# track4_red_team/payloads/benchmark/
+# track4_red_team/payloads/InjecAgent/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store

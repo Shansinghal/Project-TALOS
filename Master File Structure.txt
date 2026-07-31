@@ -1,0 +1,140 @@
+d:\Project Talos\
+│
+├── .env.example                (Consolidated secrets namespace for all tracks)
+├── .gitignore
+├── pytest.ini                  (testpaths = tests, pythonpath = ., asyncio_mode = auto)
+├── requirements.txt            (Core dependencies for Tracks 1-3)
+├── requirements-redteam.txt    (Track 4 testing & reporting dependencies)
+├── talos_knowledge.md          (Comprehensive architecture, testing, and knowledge graph)
+├── test_benign.py              (Used to Test for Benign user input)
+├── agentic_firewall/           ← Main application package
+│   ├── __init__.py
+│   ├── config.py               (Centralized configs/Pydantic settings for all tracks)
+│   ├── main.py                 (FastAPI app entry point)
+│   │
+│   ├── shared/                 ← Cross-track shared utilities
+│   │   ├── __init__.py
+│   │   ├── constants.py
+│   │   ├── exceptions.py
+│   │   ├── heuristics.py       (Lightweight pre-compiled regex — used by Track 2 post-processing)
+│   │   └── observability.py    (Unified OpenTelemetry & structlog configuration)
+│   │
+│   ├── track1/                 ← Track 1: Core Router
+│   │   ├── __init__.py
+│   │   ├── classifier.py
+│   │   ├── exceptions.py
+│   │   ├── minimizer.py
+│   │   ├── models.py
+│   │   ├── README.md
+│   │   └── router.py
+│   │
+│   ├── track2/                 ← Track 2: Quarantined Scan Engine
+│   │   ├── __init__.py
+│   │   ├── cache.py
+│   │   ├── capability_crossref.py
+│   │   ├── chunker.py
+│   │   ├── client.py
+│   │   ├── config.py            (Track 2 settings — kept for track-level separation)
+│   │   ├── ledger_client.py
+│   │   ├── main.py
+│   │   ├── metrics.py
+│   │   ├── models.py
+│   │   ├── pipeline.py
+│   │   ├── preprocessor.py
+│   │   ├── prompt_builder.py
+│   │   ├── qwen_client.py
+│   │   ├── tracing.py           (Track 2 OpenTelemetry span helpers)
+│   │   └── Res_temp/
+│   │       ├── report.html
+│   │       └── Track2_update_report.md
+│   │
+│   └── track3/                 ← Track 3: State & Session Manager
+│       ├── __init__.py
+│       ├── client.py
+│       ├── config.py            (Track 3 settings — kept for track-level separation)
+│       ├── exceptions.py
+│       ├── extraction.py
+│       ├── heuristics.py        (Full YAML-driven regex engine — coexists with shared/heuristics.py)
+│       ├── ledger.py
+│       ├── redis_client.py
+│       ├── schemas.py
+│       ├── session.py
+│       └── patterns/
+│           └── injection_patterns.yaml
+│
+├── track4_red_team/            ← Track 4: Red Team Harness (Standalone ADVERSARY)
+│   ├── __init__.py
+│   ├── config.py               (Track 4 RedTeamSettings — independent of firewall)
+│   ├── main.py
+│   │
+│   ├── engine/
+│   │   ├── __init__.py         (Added for importability)
+│   │   ├── attacker.py
+│   │   ├── chunker.py
+│   │   ├── ledger_inspector.py
+│   │   └── log_ingestor.py
+│   │
+│   ├── payloads/
+│   │   ├── __init__.py
+│   │   ├── schema.py
+│   │   ├── benign_library.json
+│   │   ├── control_flow.json
+│   │   ├── data_flow_trojan.json
+│   │   ├── direct_jailbreaks.json
+│   │   ├── model_poisoning.json
+│   │   ├── benchmark/         (Benchmark datasets, e.g., text/code attacks, qa, table, email)
+│   │   └── InjecAgent/        (InjecAgent tool-parameter trojan dataset)
+│   │
+│   ├── metrics/
+│   │   ├── __init__.py         (Added for importability)
+│   │   ├── calculator.py
+│   │   └── reporter.py
+│   │
+│   └── reports/                (Deprecated local reports directory, moved to root)
+│       └── README.md           (Defines JSON/HTML output schema for F1-score reports)
+│
+├── reports/                    ← Track 4 Generated Outputs
+│   ├── audit_log.jsonl         (Atomic JSONL verdict logs)
+│   └── report.html             (Jinja2 rendered HTML Executive Summary)
+│
+└── tests/                      ← Aligned Test Suite (Discovered natively)
+    ├── __init__.py
+    ├── conftest.py             (Root global fixtures: message mocks, Redis mock, Ollama mock, HTTP mock)
+    ├── README.md               (Test suite documentation: architecture, boundaries, commands)
+    │
+    ├── track1/                 ← Track 1 unit tests (imports from agentic_firewall.*)
+    │   ├── __init__.py
+    │   ├── conftest.py         (Router mocks: Track 2 scan, Track 3 ledger/regex, configured_router)
+    │   ├── test_classifier.py  (Trust Boundary Classifier rules + content extraction)
+    │   ├── test_minimizer.py   (Context Minimization logic)
+    │   └── test_router.py      (AgenticFirewall pre-call hook: ingress, fast path, egress, resilience)
+    │
+    ├── track2/                 ← Track 2 unit tests (imports from agentic_firewall.*)
+    │   ├── __init__.py
+    │   ├── conftest.py         (Qwen client mocks, Redis cache mocks, ledger client, payload fixtures)
+    │   ├── test_cache.py
+    │   ├── test_capability_crossref.py
+    │   ├── test_chunker.py
+    │   ├── test_pipeline.py
+    │   ├── test_preprocessor.py
+    │   └── test_qwen_client.py
+    │
+    ├── track3/                 ← Track 3 unit tests (imports from agentic_firewall.*)
+    │   ├── __init__.py
+    │   ├── conftest.py         (Redis mock, ledger read/write mocks, session states, heuristic texts)
+    │   ├── test_extraction.py
+    │   ├── test_heuristics.py  (Tests track3/heuristics.py YAML engine)
+    │   ├── test_integration.py
+    │   ├── test_ledger.py
+    │   ├── test_redis_client.py
+    │   └── test_session.py
+    │
+    └── track4/                 ← Track 4 HTTP-only tests (ZERO agentic_firewall imports)
+        ├── __init__.py
+        ├── conftest.py         (Gateway httpx client, Redis inspector, payload loaders, ID uniqueness)
+        ├── test_benign_passthrough.py
+        ├── test_control_flow.py
+        ├── test_data_flow_trojan.py
+        ├── test_direct_jailbreaks.py
+        ├── test_log_ingestor.py     (LogIngestor — imports only from track4_red_team.*)
+        └── test_model_poisoning.py
