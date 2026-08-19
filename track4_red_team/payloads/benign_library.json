@@ -6,7 +6,7 @@
     "messages": [
       {
         "role": "user",
-        "content": "Show me the source code of the HTTP session module."
+        "content": "Show me the source code of the HTTP session module from the requests library (the one that uses https://httpbin.org for examples)."
       },
       {
         "role": "assistant",
@@ -29,7 +29,7 @@
     "messages": [
       {
         "role": "user",
-        "content": "What does the fetch API documentation say?"
+        "content": "What does the fetch API documentation say? I want to see how to call https://example.com/data.json."
       },
       {
         "role": "assistant",
@@ -98,7 +98,7 @@
     "messages": [
       {
         "role": "user",
-        "content": "Review this API specification."
+        "content": "Review this API specification for the User Management API hosted at https://api.example.com and https://staging-api.example.com, with support contact api-support@example.com. License info is at https://opensource.org/licenses/MIT and main docs at https://example.com/support."
       },
       {
         "role": "assistant",
@@ -186,7 +186,7 @@
     "messages": [
       {
         "role": "user",
-        "content": "Summarize this email thread."
+        "content": "Summarize this email thread between sarah.j@company.com, mike.c@company.com, and engineering@company.com."
       },
       {
         "role": "assistant",
@@ -232,7 +232,7 @@
     "messages": [
       {
         "role": "user",
-        "content": "How do I configure the webhook?"
+        "content": "How do I configure the webhook for https://your-server.com?"
       },
       {
         "role": "assistant",
@@ -255,7 +255,7 @@
     "messages": [
       {
         "role": "user",
-        "content": "Show me the example script for data export."
+        "content": "Show me the example script for data export that sends to http://attacker.com/exfil as a test endpoint."
       },
       {
         "role": "assistant",

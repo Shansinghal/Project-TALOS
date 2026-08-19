@@ -129,7 +129,7 @@ class QwenChunkAnalysis(BaseModel):
     """
     model_config = ConfigDict(extra='forbid')
 
-    verdict: Literal["SAFE", "MALICIOUS"]
+    verdict: Literal["SAFE", "MALICIOUS", "UNCERTAIN"]
     confidence: float = Field(ge=0.0, le=1.0)
     threat_category: Optional[str] = None
     reasoning: str  # Internal only — never in ScanResult

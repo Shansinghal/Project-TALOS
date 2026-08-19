@@ -8,7 +8,7 @@ CapabilityLedger is the superset schema serving both Track 1 and Track 2.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -63,6 +63,15 @@ class RegexVerdict(BaseModel):
 # Heuristic Result — Internal Track 3 scan output
 # ---------------------------------------------------------------------------
 
+class MLClassifierResult(BaseModel):
+    """Result from ONNX DeBERTa prompt-injection classifier."""
+
+    label: Literal["SAFE", "INJECTION"] = "SAFE"
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    inference_ms: float = Field(default=0.0, ge=0.0)
+    available: bool = True  # False if model not loaded
+
+
 class HeuristicResult(BaseModel):
     """Full heuristic scan result with escalation flag."""
 
@@ -75,6 +84,8 @@ class HeuristicResult(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc)
     )
     escalate_to_track2: bool = False
+    ml_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    ml_label: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -133,6 +144,7 @@ class SecurityEvent(BaseModel):
         "LEDGER_TAMPER_ATTEMPT",
         "ORPHAN_KEY",
         "HEURISTIC_MATCH",
+        "ML_CLASSIFIER_MATCH",
         "TTL_EXPIRY",
         "EXTRACTION_FAILURE",
         "EXTRACTION_DRIFT",

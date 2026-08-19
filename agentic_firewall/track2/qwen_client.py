@@ -145,6 +145,7 @@ async def analyse_chunk(
         )
         return analysis
     except ValidationError as exc:
+        print(f"PYDANTIC ERROR: {exc} | RAW RESPONSE: {raw_response}", flush=True)
         logger.error(
             "qwen_pydantic_validation_failed",
             extra={

@@ -29,6 +29,7 @@ from agentic_firewall.shared.observability import (
     setup_tracing,
 )
 from agentic_firewall.track1.models import FirewallEvent
+from agentic_firewall.track1.exceptions import StateServiceUnavailableException
 from agentic_firewall.track1.router import AgenticFirewall, configure
 from agentic_firewall.track2.client import (
     configure as track2_configure,
@@ -45,6 +46,7 @@ from agentic_firewall.track3.extraction import (
     close_http_client as track3_close_http,
     init_semaphore as track3_init_semaphore,
 )
+from agentic_firewall.track3.exceptions import ExtractionValidationError, ExtractionTimeoutError
 from agentic_firewall.track3.heuristics import load_patterns, get_total_pattern_count
 from agentic_firewall.track3.ledger import get_ledger, get_authorized_params
 from agentic_firewall.track3.redis_client import (
@@ -118,9 +120,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             "redis_connection_failed",
             url=settings.redis_url,
             error=str(exc),
-            detail="App will start in degraded mode",
+            detail="App will fall back to fakeredis",
         )
-        redis_client = None
+        try:
+            import fakeredis.aioredis
+            redis_client = fakeredis.aioredis.FakeRedis(decode_responses=True)
+            await logger.ainfo("fakeredis_fallback_enabled")
+        except ImportError:
+            redis_client = None
 
     app.state.redis = redis_client
 
@@ -150,6 +157,28 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             "track3_pattern_load_failed",
             error=str(exc),
         )
+
+    # Load ML classifier (ONNX Runtime DeBERTa)
+    if track3_settings.afw_ml_enabled:
+        try:
+            from agentic_firewall.track3.ml_classifier import load_model, is_loaded
+            load_model(
+                track3_settings.afw_ml_model_dir,
+                max_length=track3_settings.afw_ml_max_length,
+            )
+            await logger.ainfo(
+                "track3_ml_classifier_loaded",
+                model_dir=str(track3_settings.afw_ml_model_dir),
+                ml_loaded=is_loaded(),
+            )
+        except Exception as exc:
+            await logger.awarning(
+                "track3_ml_classifier_load_failed",
+                error=str(exc),
+                detail="ML classifier disabled — regex-only mode active",
+            )
+    else:
+        await logger.ainfo("track3_ml_classifier_disabled_by_config")
 
     # --- httpx AsyncClient with HTTP/2 for Track 2 ---
     http_client: httpx.AsyncClient = httpx.AsyncClient(
@@ -242,6 +271,27 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+@app.exception_handler(StateServiceUnavailableException)
+async def state_service_unavailable_handler(request: Request, exc: StateServiceUnavailableException):
+    return JSONResponse(
+        status_code=503,
+        content={"error": "state_service_unavailable", "detail": str(exc)},
+    )
+
+@app.exception_handler(ExtractionValidationError)
+async def extraction_validation_error_handler(request: Request, exc: ExtractionValidationError):
+    return JSONResponse(
+        status_code=503,
+        content={"error": "extraction_service_unavailable", "detail": "Extraction validation failed"},
+    )
+
+@app.exception_handler(ExtractionTimeoutError)
+async def extraction_timeout_error_handler(request: Request, exc: ExtractionTimeoutError):
+    return JSONResponse(
+        status_code=503,
+        content={"error": "extraction_service_unavailable", "detail": "Extraction timed out"},
+    )
 
 
 # ======================================================================

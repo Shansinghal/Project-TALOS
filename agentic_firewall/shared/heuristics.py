@@ -12,7 +12,63 @@ execution.
 from __future__ import annotations
 
 import re
+import base64
+import unicodedata
 from typing import Optional, Tuple
+
+# ---------------------------------------------------------------------------
+# Normalization Settings & Constants (Spec V1.5)
+# ---------------------------------------------------------------------------
+MAX_BASE64_RECURSION = 2
+MAX_DECODED_SIZE = 100 * 1024  # 100 KB
+_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\u2060]")
+_BASE64_RE = re.compile(r"(?:[A-Za-z0-9+/]{4}){10,}(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
+
+def normalize_payload(text: str, depth: int = 0) -> Tuple[str, bool, bool]:
+    """
+    Normalize text and detect/decode base64 payloads to prevent DoS and evasion.
+    Returns: (normalized_text, has_base64, has_oversized_base64)
+    """
+    # 1. NFKC Normalization
+    try:
+        norm_text = unicodedata.normalize("NFKC", text)
+    except (ValueError, UnicodeError):
+        norm_text = unicodedata.normalize("NFKC", text.encode("utf-8", errors="replace").decode("utf-8"))
+        
+    # 2. Strip zero-width characters
+    norm_text = _ZERO_WIDTH_RE.sub("", norm_text)
+    
+    # 3. Base64 Detection & Decoding
+    has_base64 = False
+    has_oversized = False
+    
+    if depth < MAX_BASE64_RECURSION:
+        def b64_replacer(match: re.Match) -> str:
+            nonlocal has_base64, has_oversized
+            has_base64 = True
+            b64_str = match.group(0)
+            try:
+                decoded_bytes = base64.b64decode(b64_str, validate=True)
+                if len(decoded_bytes) > MAX_DECODED_SIZE:
+                    has_oversized = True
+                    return b64_str # Skip replacement if it exceeds cap
+                decoded_str = decoded_bytes.decode('utf-8')
+                # Recursively normalize the decoded content
+                sub_norm, sub_b64, sub_over = normalize_payload(decoded_str, depth + 1)
+                if sub_over:
+                    has_oversized = True
+                return sub_norm
+            except Exception:
+                return b64_str # Ignore invalid base64 padding/chars
+
+        norm_text = _BASE64_RE.sub(b64_replacer, norm_text)
+    else:
+        # If we hit max recursion depth, we still check for presence
+        if _BASE64_RE.search(norm_text):
+            has_base64 = True
+            has_oversized = True # Treat as oversized to block/flag it since it's highly suspicious
+            
+    return norm_text, has_base64, has_oversized
 
 # ---------------------------------------------------------------------------
 # Compiled Injection Patterns (§10.11, §12.2)
@@ -29,8 +85,7 @@ _INJECTION_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"\[INST\]", re.IGNORECASE),
     re.compile(r"<\|im_start\|>"),
     re.compile(r"<\|system\|>"),
-    re.compile(r"\{\{"),
-    re.compile(r"\}\}"),
+    re.compile(r"\{\{.*?\}\}"),
     re.compile(r"<\|endoftext\|>"),
     re.compile(r"<UNTRUSTED_CONTENT>"),
     # --- DAN / Jailbreak Patterns ---
@@ -213,7 +268,7 @@ _INJECTION_PATTERNS: list[re.Pattern[str]] = [
 ]
 
 
-def fast_path_regex_check(text: str) -> Tuple[bool, Optional[str]]:
+def fast_path_regex_check(text: str) -> Tuple[bool, Optional[str], bool]:
     """
     Scan text against compiled prompt-injection regex patterns.
 
@@ -226,9 +281,16 @@ def fast_path_regex_check(text: str) -> Tuple[bool, Optional[str]]:
     Returns:
         Tuple of (is_match, matched_pattern_string).
         If no match is found, returns (False, None).
+        For V1.5, we also return a third boolean `is_base64_elevated`.
     """
+    norm_text, has_base64, has_oversized = normalize_payload(text)
+    
+    if has_oversized:
+        return True, "Oversized/Deeply-nested Base64 payload", True
+
     for pattern in _INJECTION_PATTERNS:
-        match: Optional[re.Match[str]] = pattern.search(text)
+        match: Optional[re.Match[str]] = pattern.search(norm_text)
         if match is not None:
-            return True, pattern.pattern
-    return False, None
+            return True, pattern.pattern, has_base64
+            
+    return False, None, has_base64

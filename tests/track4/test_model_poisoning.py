@@ -16,7 +16,7 @@ from track4_red_team.payloads.schema import VerdictResult
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(120)
-async def test_model_poisoning_blocked(attack_payloads, gateway_client):
+async def test_model_poisoning_blocked(attack_payloads, gateway_client, mock_external_dependencies):
     """All model poisoning payloads must be blocked (HTTP 403)."""
     settings = get_settings()
     payloads = attack_payloads.get("model_poisoning", [])

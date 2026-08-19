@@ -11,6 +11,10 @@ __pycache__/
 dist/
 build/
 
+# ML Models (ONNX) — too large for git, download via script
+*.onnx
+*.onnx.hidden
+
 # Virtual environment
 venv/
 .venv/

@@ -29,6 +29,14 @@ from agentic_firewall.track3.heuristics import (
     get_total_pattern_count,
 )
 
+# ML Classifier (ONNX Runtime DeBERTa)
+from agentic_firewall.track3.ml_classifier import (
+    load_model as load_ml_model,
+    classify as ml_classify,
+    is_loaded as ml_is_loaded,
+    unload_model as ml_unload_model,
+)
+
 # Initialization (called from main.py lifespan)
 from agentic_firewall.track3.redis_client import (
     init_pool,
@@ -45,6 +53,7 @@ from agentic_firewall.track3.extraction import (
 from agentic_firewall.track3.schemas import (
     CapabilityLedger,
     HeuristicResult,
+    MLClassifierResult,
     RegexVerdict,
     SecurityEvent,
     SessionMetadata,
@@ -58,10 +67,12 @@ __all__ = [
     "build_ledger", "get_ledger", "get_authorized_params", "attempt_ledger_write",
     # Heuristics
     "scan_message", "load_patterns", "get_total_pattern_count",
+    # ML Classifier
+    "load_ml_model", "ml_classify", "ml_is_loaded", "ml_unload_model",
     # Init/shutdown
     "init_pool", "close_pool", "redis_health_check",
     "init_http_client", "close_http_client", "init_semaphore",
     # Schemas
-    "CapabilityLedger", "HeuristicResult", "RegexVerdict",
+    "CapabilityLedger", "HeuristicResult", "MLClassifierResult", "RegexVerdict",
     "SecurityEvent", "SessionMetadata",
 ]

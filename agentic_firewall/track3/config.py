@@ -65,6 +65,28 @@ class Track3Settings(BaseSettings):
         description="When True, reduce heuristic sensitivity inside code blocks (triple backtick).",
     )
 
+    # --- ML Classifier (ONNX Runtime) ---
+    afw_ml_enabled: bool = Field(
+        default=True,
+        description="Enable/disable ML classifier. When disabled, only regex runs.",
+    )
+    afw_ml_model_dir: Path = Field(
+        default=Path("agentic_firewall/track3/models"),
+        description="Directory containing ONNX model and tokenizer files.",
+    )
+    afw_ml_block_threshold: float = Field(
+        default=0.85, ge=0.0, le=1.0,
+        description="ML confidence >= this value triggers an immediate block.",
+    )
+    afw_ml_escalation_threshold: float = Field(
+        default=0.5, ge=0.0, le=1.0,
+        description="ML confidence in [escalation, block) triggers Track 2 escalation.",
+    )
+    afw_ml_max_length: int = Field(
+        default=512, gt=0, le=2048,
+        description="Max token length for ML classifier input (DeBERTa limit).",
+    )
+
     # --- Extraction ---
     afw_max_concurrent_extractions: int = Field(
         default=10, gt=0, le=100,

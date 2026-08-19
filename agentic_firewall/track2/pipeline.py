@@ -97,33 +97,36 @@ async def run_scan_pipeline(
         # LLM inference, preventing bypasses where the LLM classifies
         # malicious content as SAFE.
         # ===============================================================
-        with tracer.start_as_current_span("stage0_5_heuristic_prescan"):
-            is_prescan_match, prescan_pattern = fast_path_regex_check(
+        # --- Pre-scan: Fast path regex (0ms latency) ---
+        # Catch glaringly obvious injections before sending to LLM.
+        try:
+            is_prescan_match, prescan_pattern, _ = fast_path_regex_check(
                 prep.normalised_text
             )
-
-        if is_prescan_match:
-            slog.warning(
-                "heuristic_prescan_match",
-                pattern=prescan_pattern,
-                session_id=request.session_id,
-                request_id=request.request_id,
-            )
-            latency_ms = (time.monotonic() - start_time) * 1000
-            result = ScanResult(
-                request_id=request.request_id,
-                verdict="MALICIOUS",
-                confidence=1.0,
-                threat_category="HEURISTIC_MATCH",
-                threat_detail=f"Heuristic pre-scan match: {prescan_pattern}",
-                cache_hit=False,
-                chunks_analysed=0,
-                scan_latency_ms=latency_ms,
-            )
-            SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
-            SCAN_LATENCY.observe(latency_ms / 1000)
-            await _log_result(request, result)
-            return result
+            if is_prescan_match:
+                slog.warning(
+                    "heuristic_prescan_match",
+                    pattern=prescan_pattern,
+                    session_id=request.session_id,
+                    request_id=request.request_id,
+                )
+                latency_ms = (time.monotonic() - start_time) * 1000
+                result = ScanResult(
+                    request_id=request.request_id,
+                    verdict="MALICIOUS",
+                    confidence=1.0,
+                    threat_category="HEURISTIC_MATCH",
+                    threat_detail=f"Heuristic pre-scan match: {prescan_pattern}",
+                    cache_hit=False,
+                    chunks_analysed=0,
+                    scan_latency_ms=latency_ms,
+                )
+                SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
+                SCAN_LATENCY.observe(latency_ms / 1000)
+                await _log_result(request, result)
+                return result
+        except Exception:
+            pass
 
         # ===============================================================
         # STAGE 1 — Deterministic Cache Lookup
@@ -293,11 +296,86 @@ async def run_scan_pipeline(
         raw_summary: str = " ".join(summary_parts)
 
         # Trim to 512 tokens (enforced here, not in Pydantic)
-        sanitised_summary: str = trim_to_tokens(raw_summary, 512)
+        FINAL_PASS_BUDGET = 512
+        num_tokens = count_tokens(raw_summary)
+        
+        # §1.4: Strict token budget for final pass
+        if num_tokens > FINAL_PASS_BUDGET:
+            slog.warning(
+                "summary_exceeded_budget",
+                tokens=num_tokens,
+                budget=FINAL_PASS_BUDGET,
+                session_id=request.session_id,
+            )
+            
+        final_summary: str = trim_to_tokens(raw_summary, FINAL_PASS_BUDGET)
 
-        # Aggregate confidence = minimum across all chunks
+        # ===============================================================
+        # STAGE 5.5 — Final Reconstructed-Text Pass (V1.5 Spec)
+        # ===============================================================
+        with tracer.start_as_current_span("stage5_5_final_pass"):
+            final_user_msg = build_user_message(final_summary)
+            try:
+                final_result = await analyse_chunk(
+                    chunk_text=final_summary,
+                    system_prompt=SYSTEM_PROMPT,
+                    capability_context=capability_ctx,
+                    user_message=final_user_msg,
+                    semaphore=semaphore,
+                    ollama_base_url=settings.ollama_base_url,
+                    ollama_model=settings.ollama_model,
+                    request_timeout=settings.ollama_request_timeout,
+                    num_predict=settings.ollama_num_predict,
+                    num_ctx=settings.ollama_num_ctx,
+                )
+            except Exception as exc:
+                final_result = QwenChunkAnalysis(
+                    verdict="MALICIOUS",
+                    confidence=1.0,
+                    threat_category=UNKNOWN_THREAT,
+                    reasoning=f"Task error in final pass: {exc}",
+                    extracted_targets=[],
+                    sanitised_fragment="",
+                )
+            
+            # Enforce BLOCK on UNCERTAIN, low confidence (<0.7), or if it exceeded budget
+            is_malicious_verdict = final_result.verdict == "MALICIOUS"
+            is_uncertain_verdict = final_result.verdict == "UNCERTAIN"
+            is_low_confidence = final_result.confidence < 0.7
+            is_over_budget = num_tokens > FINAL_PASS_BUDGET
+            
+            if is_malicious_verdict or is_uncertain_verdict or is_low_confidence or is_over_budget:
+                latency_ms = (time.monotonic() - start_time) * 1000
+                verdict_to_log = "MALICIOUS"
+                
+                if is_over_budget:
+                    threat_detail = f"Final summary exceeded token budget ({num_tokens} > {FINAL_PASS_BUDGET})"
+                    threat_category = UNKNOWN_THREAT
+                elif is_uncertain_verdict or is_low_confidence:
+                    threat_detail = "Final pass returned UNCERTAIN or low confidence"
+                    threat_category = UNKNOWN_THREAT
+                else:
+                    threat_detail = final_result.reasoning
+                    threat_category = final_result.threat_category
+
+                result = ScanResult(
+                    request_id=request.request_id,
+                    verdict=verdict_to_log,
+                    confidence=final_result.confidence if not is_over_budget else 1.0,
+                    threat_category=threat_category,
+                    threat_detail=_sanitise_threat_detail(threat_detail),
+                    cache_hit=False,
+                    chunks_analysed=len(analyses) + 1,
+                    scan_latency_ms=latency_ms,
+                )
+                SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
+                SCAN_LATENCY.observe(latency_ms / 1000)
+                await _log_result(request, result, final_result.reasoning)
+                return result
+
+        # Aggregate confidence = minimum across all chunks and final result
         confidence: float = min(
-            (a.confidence for a in analyses), default=0.0
+            (a.confidence for a in analyses + [final_result]), default=0.0
         )
 
         # ===============================================================
@@ -325,8 +403,8 @@ async def run_scan_pipeline(
 
         # §10.11 — Post-processing re-injection check on sanitised summary
         with tracer.start_as_current_span("stage6_summary_reinjection"):
-            is_reinjection, matched_pattern = fast_path_regex_check(
-                sanitised_summary
+            is_reinjection, matched_pattern, _ = fast_path_regex_check(
+                final_summary
             )
         if is_reinjection:
             latency_ms = (time.monotonic() - start_time) * 1000
@@ -353,10 +431,10 @@ async def run_scan_pipeline(
         # LLM Output Tagging (§11): HMAC-SHA256 of sanitised summary
         # Proves Track 2 authorship; Track 1 verifies before using summary.
         llm_tag: Optional[str] = None
-        if sanitised_summary and settings.llm_tag_secret:
+        if final_summary and settings.llm_tag_secret:
             llm_tag = hmac.new(
                 key=settings.llm_tag_secret.encode(),
-                msg=sanitised_summary.encode(),
+                msg=final_summary.encode(),
                 digestmod=hashlib.sha256,
             ).hexdigest()[:16]  # Truncated to 16 hex chars for compactness
 
@@ -364,7 +442,7 @@ async def run_scan_pipeline(
             request_id=request.request_id,
             verdict="SAFE",
             confidence=confidence,
-            sanitised_summary=sanitised_summary,
+            sanitised_summary=final_summary,
             llm_tag=llm_tag,
             cache_hit=False,
             chunks_analysed=len(analyses),

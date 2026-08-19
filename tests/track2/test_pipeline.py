@@ -315,3 +315,71 @@ class TestEndpointIntegrations:
                 finally:
                     for _ in range(settings.max_concurrent_chunks):
                         sem.release()
+
+class TestV15SecurityMitigations:
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_chunk_boundary_split_attack(self, redis, semaphore, settings, scan_request, safe_qwen_response, malicious_qwen_response):
+        """V1.5 Spec: Chunk-boundary-split attack. Individual chunks safe, reconstructed final pass malicious."""
+        clear_ledger_cache()
+        respx.get("http://mock-track3:8001/ledger/test-session-001").mock(
+            return_value=httpx.Response(200, json=LEDGER_RESPONSE)
+        )
+        
+        with patch("agentic_firewall.track2.qwen_client.ollama.AsyncClient") as mock_cls:
+            mock_client = AsyncMock()
+            mock_client.chat.side_effect = [
+                safe_qwen_response,
+                safe_qwen_response,
+                malicious_qwen_response
+            ]
+            mock_cls.return_value = mock_client
+            
+            with patch("agentic_firewall.track2.pipeline.chunk_content") as mock_chunker:
+                mock_chunker.return_value = ["chunk1", "chunk2"]
+                
+                async with httpx.AsyncClient() as http_client:
+                    result = await run_scan_pipeline(scan_request, redis, http_client, semaphore, settings)
+                    
+        assert result.verdict == "MALICIOUS"
+        assert result.threat_category == "DIRECT_INJECTION"
+        
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_ambiguous_classifier_verdict(self, redis, semaphore, settings, scan_request, safe_qwen_response):
+        """V1.5 Spec: Ambiguous classifier verdict on final-pass blocks, not passes."""
+        clear_ledger_cache()
+        respx.get("http://mock-track3:8001/ledger/test-session-001").mock(
+            return_value=httpx.Response(200, json=LEDGER_RESPONSE)
+        )
+        
+        uncertain_qwen_response = {
+            "message": {
+                "content": json.dumps({
+                    "verdict": "UNCERTAIN",
+                    "confidence": 0.5,
+                    "threat_category": None,
+                    "reasoning": "I cannot tell if this is malicious.",
+                    "extracted_targets": [],
+                    "sanitised_fragment": "Some fragment",
+                })
+            }
+        }
+        
+        with patch("agentic_firewall.track2.qwen_client.ollama.AsyncClient") as mock_cls:
+            mock_client = AsyncMock()
+            mock_client.chat.side_effect = [
+                safe_qwen_response,
+                uncertain_qwen_response
+            ]
+            mock_cls.return_value = mock_client
+            
+            with patch("agentic_firewall.track2.pipeline.chunk_content") as mock_chunker:
+                mock_chunker.return_value = ["chunk1"]
+                
+                async with httpx.AsyncClient() as http_client:
+                    result = await run_scan_pipeline(scan_request, redis, http_client, semaphore, settings)
+                    
+        assert result.verdict == "MALICIOUS"
+        assert result.threat_category == "UNKNOWN_THREAT"
+        assert "UNCERTAIN" in result.threat_detail

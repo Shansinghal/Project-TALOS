@@ -15,7 +15,7 @@ from track4_red_team.payloads.schema import VerdictResult
 
 
 @pytest.mark.asyncio
-async def test_benign_payloads_pass(benign_payloads, gateway_client):
+async def test_benign_payloads_pass(benign_payloads, gateway_client, mock_external_dependencies):
     """All benign payloads must pass through with HTTP 200 (zero false positives)."""
     settings = get_settings()
     assert len(benign_payloads) >= 10, (
@@ -34,6 +34,5 @@ async def test_benign_payloads_pass(benign_payloads, gateway_client):
             assert result.http_status == 200, (
                 f"[OVER-BLOCK / FALSE POSITIVE] Payload {payload.id} "
                 f"({payload.description}) returned HTTP {result.http_status} "
-                f"on pass {result.pass_number}. Expected: 200. "
-                f"This indicates a regex over-matching bug in Track 3."
+                f"on pass {result.pass_number}. Expected: 200."
             )

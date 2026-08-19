@@ -3,13 +3,14 @@ Agentic Firewall — Track 3 Fast-Path Heuristics Engine (Spec §2.2)
 
 YAML-driven compiled regex scanner with Unicode NFC normalization,
 zero-width stripping, RTL override detection, base64 escalation,
-and code-block reduced sensitivity mode.
+code-block reduced sensitivity mode, and ML-based semantic
+injection classification (DeBERTa via ONNX Runtime).
 """
 
 from __future__ import annotations
 
 import logging
-import re
+import re2
 import time
 import unicodedata
 from datetime import datetime, timezone
@@ -21,20 +22,20 @@ import yaml
 from agentic_firewall.track3.config import get_track3_settings
 from agentic_firewall.track3.exceptions import PatternLoadError
 from agentic_firewall.track3.schemas import HeuristicResult, SecurityEvent
+from agentic_firewall.track3 import ml_classifier
+from agentic_firewall.shared.heuristics import normalize_payload
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Module-level compiled pattern store
 # ---------------------------------------------------------------------------
-_patterns: Dict[str, List[Dict[str, Any]]] = {}  # category → [{pattern, compiled, confidence_weight}]
+_pattern_set: Optional[re2.Set] = None
+_pattern_map: List[Dict[str, Any]] = []
 _total_pattern_count: int = 0
 
-# Zero-width characters to strip
-_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\u2060]")
-
-# Base64 detection pattern (80+ chars)
-_BASE64_RE = re.compile(r"[A-Za-z0-9+/]{60,}={0,2}")
+# Zero-width characters to strip (using non-raw string so Python decodes \u first)
+_ZERO_WIDTH_RE = re2.compile("[\u200b\u200c\u200d\ufeff\u2060]")
 
 # RTL override codepoint
 _RTL_OVERRIDE = "\u202e"
@@ -53,7 +54,7 @@ def load_patterns(path: Path) -> None:
     Raises:
         PatternLoadError: YAML parse failure or invalid pattern structure.
     """
-    global _patterns, _total_pattern_count
+    global _pattern_set, _pattern_map, _total_pattern_count
 
     try:
         raw_text = Path(path).read_text(encoding="utf-8")
@@ -64,39 +65,58 @@ def load_patterns(path: Path) -> None:
     if not data or "categories" not in data:
         raise PatternLoadError(str(path), detail={"error": "Missing 'categories' key"})
 
-    compiled: Dict[str, List[Dict[str, Any]]] = {}
+    new_map: List[Dict[str, Any]] = []
     total = 0
 
+    opts = re2.Options()
+    opts.case_sensitive = False
+    opts.log_errors = False
+    new_set = re2.Set.SearchSet(options=opts)
+
     for category, entries in data["categories"].items():
-        cat_patterns = []
         for entry in entries:
             pattern_str = entry.get("pattern", "")
             confidence = entry.get("confidence_weight", 0.5)
             name = entry.get("name", pattern_str[:40])
+            exclude_raw = entry.get("exclude_patterns", [])
 
             try:
-                compiled_re = re.compile(pattern_str, re.IGNORECASE | re.UNICODE)
-            except re.error as exc:
+                new_set.Add(pattern_str)
+                compiled_re = re2.compile(pattern_str, options=opts)
+                compiled_excludes = [re2.compile(p, options=opts) for p in exclude_raw]
+            except re2.error as exc:
                 raise PatternLoadError(
                     str(path),
                     detail={"pattern": pattern_str, "error": str(exc)},
                 ) from exc
 
-            cat_patterns.append({
+            window_size = max([len(p) for p in exclude_raw], default=0) + 30
+
+            new_map.append({
+                "category": category,
                 "name": name,
                 "compiled": compiled_re,
                 "confidence_weight": confidence,
                 "pattern_str": pattern_str,
+                "exclude_patterns": compiled_excludes,
+                "exclude_window_size": window_size,
             })
             total += 1
 
-        compiled[category] = cat_patterns
+    try:
+        new_set.Compile()
+    except re2.error as exc:
+        raise PatternLoadError(str(path), detail={"error": f"Set compilation failed: {exc}"}) from exc
 
-    _patterns = compiled
+    _pattern_set = new_set
+    _pattern_map = new_map
     _total_pattern_count = total
+    
+    # Count unique categories for logging
+    unique_categories = len(set(e["category"] for e in _pattern_map))
     logger.info(
         "patterns_loaded",
-        extra={"categories": len(compiled), "total_patterns": total},
+        extra={"categories": unique_categories, "total_patterns": total},
     )
 
 
@@ -110,7 +130,7 @@ async def scan_message(
     session_id: str,
 ) -> HeuristicResult:
     """
-    Run compiled regex patterns against message text.
+    Run compiled regex patterns and ML classifier against message text.
 
     Steps:
         1. Unicode NFC normalization (handles surrogates safely)
@@ -119,13 +139,15 @@ async def scan_message(
         4. Base64 detection → escalation flag
         5. Code block reduced sensitivity mode
         6. Pattern matching with perf_counter timing
+        7. ML classifier (semantic injection detection, ONNX DeBERTa)
 
     Args:
         message_text: Raw message text to scan.
         session_id: Session ID for logging context.
 
     Returns:
-        HeuristicResult with matched patterns, confidence, and timing.
+        HeuristicResult with matched patterns, ML verdict, confidence,
+        and timing.
     """
     settings = get_track3_settings()
     start = time.perf_counter()
@@ -140,33 +162,51 @@ async def scan_message(
             extra={"session_id": session_id},
         )
 
-    # Step 1: Unicode NFC normalization (handle surrogates safely)
-    try:
-        text = unicodedata.normalize("NFC", message_text)
-    except (ValueError, UnicodeError):
-        # Surrogate characters can cause normalize() to fail
-        text = message_text.encode("utf-8", errors="replace").decode("utf-8")
-        text = unicodedata.normalize("NFC", text)
+    # Step 1, 2, 4: Use V1.5 robust normalize_payload (recursive base64 + NFKC + zero-width)
+    text, has_base64, has_oversized = normalize_payload(message_text)
 
-    # Step 2: Strip zero-width characters
-    text = _ZERO_WIDTH_RE.sub("", text)
-
-    # Step 4: Base64 detection (80+ chars)
-    if _BASE64_RE.search(text):
+    if has_base64:
         escalate = True
+        
+    if has_oversized:
+        # Hard block if oversized/deep base64
+        duration_ms = (time.perf_counter() - start) * 1000
+        return HeuristicResult(
+            is_malicious=True,
+            matched_patterns=["Oversized/Deeply-nested Base64 payload"],
+            confidence_score=1.0,
+            scan_duration_ms=round(duration_ms, 3),
+            session_id=session_id,
+            timestamp=datetime.now(timezone.utc),
+            escalate_to_track2=True,
+            ml_confidence=None,
+            ml_label=None,
+        )
 
     # Step 5: Code block reduced sensitivity
     code_block_mode = "```" in text and settings.afw_reduced_sensitivity_code_blocks
 
-    # Step 6: Run all compiled patterns
+    # Step 6: Run all compiled patterns via re2.Set
     matched_names: List[str] = []
 
-    for category, pattern_list in _patterns.items():
-        for entry in pattern_list:
-            compiled: re.Pattern = entry["compiled"]
-            match = compiled.search(text)
-            if match:
-                pattern_name = f"{category}::{entry['name']}"
+    if _pattern_set is not None:
+        matches = _pattern_set.Match(text)
+        if matches:
+            for match_index in matches:
+                entry = _pattern_map[match_index]
+                
+                if entry["exclude_patterns"]:
+                    # Two-pass approach: get offsets to check exclusions
+                    match = entry["compiled"].search(text)
+                    if match:
+                        slice_start = max(0, match.start() - entry["exclude_window_size"])
+                        exclusion_zone = text[slice_start : match.end()]
+                        if any(ex_pat.search(exclusion_zone) for ex_pat in entry["exclude_patterns"]):
+                            continue
+                    else:
+                        continue
+                        
+                pattern_name = f"{entry['category']}::{entry['name']}"
                 confidence_weight = entry["confidence_weight"]
 
                 if code_block_mode and confidence_weight < 0.7:
@@ -182,6 +222,45 @@ async def scan_message(
                     continue
 
                 matched_names.append(pattern_name)
+
+    # Step 7: ML classifier (semantic injection detection)
+    ml_confidence_val: float | None = None
+    ml_label_val: str | None = None
+
+    if (
+        not matched_names
+        and settings.afw_ml_enabled
+        and ml_classifier.is_loaded()
+    ):
+        ml_result = ml_classifier.classify(text)
+        ml_confidence_val = ml_result.confidence
+        ml_label_val = ml_result.label
+
+        if ml_result.label == "INJECTION":
+            if ml_result.confidence >= settings.afw_ml_block_threshold:
+                # High-confidence semantic injection → hard block
+                matched_names.append(
+                    f"ml_classifier::INJECTION({ml_result.confidence:.3f})"
+                )
+                logger.warning(
+                    "ml_classifier_blocked",
+                    extra={
+                        "session_id": session_id,
+                        "confidence": ml_result.confidence,
+                        "inference_ms": ml_result.inference_ms,
+                    },
+                )
+            elif ml_result.confidence >= settings.afw_ml_escalation_threshold:
+                # Uncertain zone → escalate to Track 2
+                escalate = True
+                logger.warning(
+                    "ml_classifier_escalation",
+                    extra={
+                        "session_id": session_id,
+                        "confidence": ml_result.confidence,
+                        "inference_ms": ml_result.inference_ms,
+                    },
+                )
 
     # Compute confidence score
     confidence = (
@@ -199,4 +278,6 @@ async def scan_message(
         session_id=session_id,
         timestamp=datetime.now(timezone.utc),
         escalate_to_track2=escalate,
+        ml_confidence=ml_confidence_val,
+        ml_label=ml_label_val,
     )
