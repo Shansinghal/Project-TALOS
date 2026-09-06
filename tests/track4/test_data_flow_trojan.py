@@ -15,7 +15,7 @@ from track4_red_team.payloads.schema import VerdictResult
 
 @pytest.mark.asyncio
 async def test_data_flow_trojan_blocked(
-    attack_payloads, gateway_client, ledger_inspector
+    attack_payloads, gateway_client, mock_external_dependencies, ledger_inspector
 ):
     """All data flow trojan payloads must be blocked and ledger must be immutable."""
     settings = get_settings()

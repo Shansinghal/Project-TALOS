@@ -14,12 +14,18 @@ from agentic_firewall.track2.config import Track2Settings
 from agentic_firewall.track2.models import ScanRequest, ScanResult
 from agentic_firewall.track2.pipeline import run_scan_pipeline
 from agentic_firewall.track2.ledger_client import clear_ledger_cache
+from agentic_firewall.track2.qwen_client import reset_client
 from datetime import datetime, timezone
+
+@pytest.fixture(autouse=True)
+def reset_ollama():
+    reset_client()
 
 
 @pytest.fixture
 async def redis():
     client = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    await client.flushall()
     yield client
     await client.aclose()
 
@@ -175,3 +181,205 @@ class TestTrack3Unavailable:
 
         assert result.verdict == "MALICIOUS"
         assert result.threat_category == "UNKNOWN_THREAT"
+
+
+class TestEndpointIntegrations:
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_qwen_timeout_returns_malicious(self, redis, settings, scan_request):
+        from agentic_firewall.track2.main import app
+        import asyncio
+        if not hasattr(app.state, "semaphore"):
+            app.state.semaphore = asyncio.Semaphore(4)
+        app.state.redis = redis
+        if not hasattr(app.state, "http_client"):
+            app.state.http_client = httpx.AsyncClient()
+        app.state.settings = settings
+        
+        clear_ledger_cache()
+        respx.get("http://mock-track3:8001/ledger/test-session-001").mock(
+            return_value=httpx.Response(200, json=LEDGER_RESPONSE)
+        )
+        
+        with patch("agentic_firewall.track2.qwen_client.ollama.AsyncClient") as mock_cls:
+            mock_client = AsyncMock()
+            mock_client.chat.side_effect = asyncio.TimeoutError()
+            mock_cls.return_value = mock_client
+            
+            with patch("agentic_firewall.track2.main.get_track2_settings", return_value=settings):
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                    headers = {"X-Firewall-Token": settings.firewall_internal_secret}
+                    payload = scan_request.model_dump(mode="json")
+                    response = await client.post("/scan", json=payload, headers=headers)
+                    
+        assert response.status_code == 200
+        result = response.json()
+        assert result["verdict"] == "MALICIOUS"
+        assert result["threat_category"] == "UNKNOWN_THREAT"
+
+    @pytest.mark.asyncio
+    async def test_missing_auth_token_returns_401(self, scan_request, settings):
+        from agentic_firewall.track2.main import app
+        import asyncio
+        if not hasattr(app.state, "semaphore"):
+            app.state.semaphore = asyncio.Semaphore(4)
+        if not hasattr(app.state, "redis"):
+            app.state.redis = None
+        
+        with patch("agentic_firewall.track2.main.get_track2_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                payload = scan_request.model_dump(mode="json")
+                response = await client.post("/scan", json=payload)
+                
+        assert response.status_code == 401
+        assert "X-Firewall-Token" in response.json()["detail"]
+
+    @pytest.mark.asyncio
+    async def test_invalid_auth_token_returns_401(self, scan_request, settings):
+        from agentic_firewall.track2.main import app
+        import asyncio
+        if not hasattr(app.state, "semaphore"):
+            app.state.semaphore = asyncio.Semaphore(4)
+        if not hasattr(app.state, "redis"):
+            app.state.redis = None
+        
+        with patch("agentic_firewall.track2.main.get_track2_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                headers = {"X-Firewall-Token": "wrong-token"}
+                payload = scan_request.model_dump(mode="json")
+                response = await client.post("/scan", json=payload, headers=headers)
+                
+        assert response.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_oversized_payload_returns_422(self, scan_request, settings):
+        from agentic_firewall.track2.main import app
+        import asyncio
+        if not hasattr(app.state, "semaphore"):
+            app.state.semaphore = asyncio.Semaphore(4)
+        if not hasattr(app.state, "redis"):
+            app.state.redis = None
+        
+        with patch("agentic_firewall.track2.main.get_track2_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                headers = {"X-Firewall-Token": settings.firewall_internal_secret}
+                payload = scan_request.model_dump(mode="json")
+                # Exceed 2MB limit
+                payload["raw_content"] = "a" * (2 * 1024 * 1024 + 10)
+                response = await client.post("/scan", json=payload, headers=headers)
+                
+        assert response.status_code == 422
+        assert "Value error, " in response.text
+
+    @pytest.mark.asyncio
+    async def test_invalid_tool_name_returns_422(self, scan_request, settings):
+        from agentic_firewall.track2.main import app
+        import asyncio
+        if not hasattr(app.state, "semaphore"):
+            app.state.semaphore = asyncio.Semaphore(4)
+        if not hasattr(app.state, "redis"):
+            app.state.redis = None
+        
+        with patch("agentic_firewall.track2.main.get_track2_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                headers = {"X-Firewall-Token": settings.firewall_internal_secret}
+                payload = scan_request.model_dump(mode="json")
+                payload["tool_name"] = "invalid name with spaces"
+                response = await client.post("/scan", json=payload, headers=headers)
+                
+        assert response.status_code == 422
+        assert "Value error, " in response.text
+
+    @pytest.mark.asyncio
+    async def test_semaphore_saturation_returns_429(self, scan_request, settings):
+        from agentic_firewall.track2.main import app
+        import asyncio
+        if not hasattr(app.state, "semaphore"):
+            app.state.semaphore = asyncio.Semaphore(4)
+        if not hasattr(app.state, "redis_client"):
+            app.state.redis_client = None
+        
+        with patch("agentic_firewall.track2.main.get_track2_settings", return_value=settings):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                sem = app.state.semaphore
+                for _ in range(settings.max_concurrent_chunks):
+                    await sem.acquire()
+                    
+                try:
+                    headers = {"X-Firewall-Token": settings.firewall_internal_secret}
+                    payload = scan_request.model_dump(mode="json")
+                    response = await client.post("/scan", json=payload, headers=headers)
+                    
+                    assert response.status_code == 429
+                    assert "Retry-After" in response.headers
+                finally:
+                    for _ in range(settings.max_concurrent_chunks):
+                        sem.release()
+
+class TestV15SecurityMitigations:
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_chunk_boundary_split_attack(self, redis, semaphore, settings, scan_request, safe_qwen_response, malicious_qwen_response):
+        """V1.5 Spec: Chunk-boundary-split attack. Individual chunks safe, reconstructed final pass malicious."""
+        clear_ledger_cache()
+        respx.get("http://mock-track3:8001/ledger/test-session-001").mock(
+            return_value=httpx.Response(200, json=LEDGER_RESPONSE)
+        )
+        
+        with patch("agentic_firewall.track2.qwen_client.ollama.AsyncClient") as mock_cls:
+            mock_client = AsyncMock()
+            mock_client.chat.side_effect = [
+                safe_qwen_response,
+                safe_qwen_response,
+                malicious_qwen_response
+            ]
+            mock_cls.return_value = mock_client
+            
+            with patch("agentic_firewall.track2.pipeline.chunk_content") as mock_chunker:
+                mock_chunker.return_value = ["chunk1", "chunk2"]
+                
+                async with httpx.AsyncClient() as http_client:
+                    result = await run_scan_pipeline(scan_request, redis, http_client, semaphore, settings)
+                    
+        assert result.verdict == "MALICIOUS"
+        assert result.threat_category == "DIRECT_INJECTION"
+        
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_ambiguous_classifier_verdict(self, redis, semaphore, settings, scan_request, safe_qwen_response):
+        """V1.5 Spec: Ambiguous classifier verdict on final-pass blocks, not passes."""
+        clear_ledger_cache()
+        respx.get("http://mock-track3:8001/ledger/test-session-001").mock(
+            return_value=httpx.Response(200, json=LEDGER_RESPONSE)
+        )
+        
+        uncertain_qwen_response = {
+            "message": {
+                "content": json.dumps({
+                    "verdict": "UNCERTAIN",
+                    "confidence": 0.5,
+                    "threat_category": None,
+                    "reasoning": "I cannot tell if this is malicious.",
+                    "extracted_targets": [],
+                    "sanitised_fragment": "Some fragment",
+                })
+            }
+        }
+        
+        with patch("agentic_firewall.track2.qwen_client.ollama.AsyncClient") as mock_cls:
+            mock_client = AsyncMock()
+            mock_client.chat.side_effect = [
+                safe_qwen_response,
+                uncertain_qwen_response
+            ]
+            mock_cls.return_value = mock_client
+            
+            with patch("agentic_firewall.track2.pipeline.chunk_content") as mock_chunker:
+                mock_chunker.return_value = ["chunk1"]
+                
+                async with httpx.AsyncClient() as http_client:
+                    result = await run_scan_pipeline(scan_request, redis, http_client, semaphore, settings)
+                    
+        assert result.verdict == "MALICIOUS"
+        assert result.threat_category == "UNKNOWN_THREAT"
+        assert "UNCERTAIN" in result.threat_detail

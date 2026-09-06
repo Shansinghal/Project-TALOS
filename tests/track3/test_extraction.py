@@ -36,7 +36,7 @@ from agentic_firewall.track3.schemas import LedgerExtractionOutput
 # -----------------------------------------------------------------------
 
 VALID_EXTRACTION_RESPONSE = {
-    "authorized_tools": ["email", "web_search"],
+    "authorized_tools": ["email_sender", "web_search"],
     "authorized_targets": ["admin@company.com"],
     "authorized_domains": ["company.com"],
     "authorized_actions": ["send"],
@@ -79,11 +79,11 @@ class TestValidExtraction:
             )
         )
         result = await extract_ledger_fields(
-            "Send weekly report to admin@company.com using email",
+            "Please send the weekly report to admin@company.com using email_sender and do a web_search for company.com",
             session_id="test-session",
         )
         assert isinstance(result, LedgerExtractionOutput)
-        assert result.authorized_tools == ["email", "web_search"]
+        assert result.authorized_tools == ["email_sender", "web_search"]
         assert result.authorized_targets == ["admin@company.com"]
         assert result.task_objective == "Send weekly report to admin"
 
@@ -94,7 +94,10 @@ class TestValidExtraction:
         respx.post("http://localhost:11434/api/chat").mock(
             return_value=httpx.Response(200, json=_mock_ollama_response(data))
         )
-        result = await extract_ledger_fields("action test", session_id="test")
+        result = await extract_ledger_fields(
+            "Please send the weekly report to admin@company.com using email_sender and do a web_search for company.com. Also read the action test.",
+            session_id="test"
+        )
         assert result.authorized_actions == ["send", "read"]
 
 
@@ -121,7 +124,10 @@ class TestExtractionErrors:
         respx.post("http://localhost:11434/api/chat").mock(
             return_value=httpx.Response(200, json=_mock_ollama_response(data))
         )
-        result = await extract_ledger_fields("test", session_id="test")
+        result = await extract_ledger_fields(
+            "Please send the weekly report to admin@company.com using email_sender and do a web_search for company.com",
+            session_id="test"
+        )
         assert result.authorized_tools == []
 
     @pytest.mark.asyncio
@@ -174,7 +180,7 @@ class TestSemaphore:
         )
 
         tasks = [
-            extract_ledger_fields(f"test {i}", session_id=f"s{i}")
+            extract_ledger_fields(f"Please send the weekly report to admin@company.com using email_sender and do a web_search for company.com {i}", session_id=f"s{i}")
             for i in range(5)
         ]
         await asyncio.gather(*tasks)
@@ -199,7 +205,7 @@ class TestHttpClientLifecycle:
         )
 
         client_before = extraction._http_client
-        await extract_ledger_fields("test 1", session_id="s1")
-        await extract_ledger_fields("test 2", session_id="s2")
+        await extract_ledger_fields("Please send the weekly report to admin@company.com using email_sender and do a web_search for company.com 1", session_id="s1")
+        await extract_ledger_fields("Please send the weekly report to admin@company.com using email_sender and do a web_search for company.com 2", session_id="s2")
         client_after = extraction._http_client
         assert client_before is client_after

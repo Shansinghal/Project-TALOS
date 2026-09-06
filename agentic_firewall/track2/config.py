@@ -32,6 +32,7 @@ class Track2Settings(BaseSettings):
     ollama_temperature: float = 0.0  # Documentation only — never used at inference
     ollama_request_timeout: float = Field(default=25.0, ge=5.0, le=600.0)
     ollama_num_predict: int = 512  # Max output tokens per chunk inference
+    ollama_num_ctx: int = Field(default=4096, ge=2048, le=131072)
 
     # --- Chunking ---
     chunk_token_size: int = Field(default=1800, ge=512, le=32000)

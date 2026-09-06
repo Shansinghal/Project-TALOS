@@ -39,7 +39,6 @@ def classify_trust_boundary(
     Args:
         messages: The ``messages`` array from the LLM request payload.
         is_new_session: Whether a Capability Ledger exists for this session.
-                        Resolved by the router via Redis ``EXISTS`` check.
 
     Returns:
         ExecutionPath enum indicating which handler the router should invoke.
@@ -48,6 +47,12 @@ def classify_trust_boundary(
         1. EGRESS_SCAN — if ANY message has role == "tool" (highest priority)
         2. SESSION_INGRESS — exactly 1 message, role == "user", new session
         3. FAST_PATH — default for user/assistant/system messages
+
+    Note (V1.5): Ledger amendment (mid-session permission changes) is
+    explicitly out of scope. The ledger is fully immutable for the session
+    duration. Amendment support is deferred to V2, requiring: real request
+    authentication (signed token / mTLS), a fixed provenance enum, and a
+    proper handler implementation.
     """
     if not messages:
         # Empty payload — default to FAST_PATH (no content = no threat)

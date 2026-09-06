@@ -43,8 +43,9 @@ class _LedgerCache:
     evicts the stale entry rather than serving it (§10.9 compliance).
     """
 
-    def __init__(self, ttl_seconds: float = 30.0):
+    def __init__(self, ttl_seconds: float = 30.0, max_size: int = 128):
         self._ttl: float = ttl_seconds
+        self._max_size: int = max_size
         self._store: Dict[str, tuple[CapabilityLedger, float]] = {}
 
     def get(self, session_id: str) -> Optional[CapabilityLedger]:
@@ -59,7 +60,16 @@ class _LedgerCache:
         return ledger
 
     def put(self, session_id: str, ledger: CapabilityLedger) -> None:
-        self._store[session_id] = (ledger, time.monotonic())
+        # Passive cleanup: remove expired entries on write
+        now = time.monotonic()
+        expired = [k for k, (_, ts) in self._store.items() if now - ts > self._ttl]
+        for k in expired:
+            del self._store[k]
+        # Evict oldest if at capacity
+        if len(self._store) >= self._max_size and session_id not in self._store:
+            oldest_key = min(self._store, key=lambda k: self._store[k][1])
+            del self._store[oldest_key]
+        self._store[session_id] = (ledger, now)
 
     def evict(self, session_id: str) -> None:
         """Evict a specific session on failure (never serve stale data)."""
@@ -67,7 +77,17 @@ class _LedgerCache:
 
 
 # Module-level cache instance
-_cache = _LedgerCache(ttl_seconds=30.0)
+_cache: Optional[_LedgerCache] = None
+
+def configure_ledger_cache(ttl_seconds: float = 30.0, max_size: int = 128) -> None:
+    global _cache
+    _cache = _LedgerCache(ttl_seconds=ttl_seconds, max_size=max_size)
+
+def _get_cache() -> _LedgerCache:
+    global _cache
+    if _cache is None:
+        _cache = _LedgerCache()
+    return _cache
 
 
 async def fetch_ledger(
@@ -94,7 +114,7 @@ async def fetch_ledger(
         LedgerFetchError: On non-200 response or connection failure.
     """
     # Check local cache first
-    cached: Optional[CapabilityLedger] = _cache.get(session_id)
+    cached: Optional[CapabilityLedger] = _get_cache().get(session_id)
     if cached is not None:
         return cached
 
@@ -103,7 +123,7 @@ async def fetch_ledger(
     try:
         response: httpx.Response = await http_client.get(url, timeout=5.0)
     except Exception as exc:
-        _cache.evict(session_id)
+        _get_cache().evict(session_id)
         logger.critical(
             "track3_connection_failed",
             extra={
@@ -115,7 +135,7 @@ async def fetch_ledger(
         raise LedgerFetchError(session_id, f"Connection failed: {exc}")
 
     if response.status_code != 200:
-        _cache.evict(session_id)
+        _get_cache().evict(session_id)
         logger.critical(
             "track3_non_200",
             extra={
@@ -133,7 +153,7 @@ async def fetch_ledger(
         data: Dict[str, Any] = response.json()
         ledger: CapabilityLedger = CapabilityLedger.model_validate(data)
     except (ValidationError, ValueError) as exc:
-        _cache.evict(session_id)
+        _get_cache().evict(session_id)
         logger.critical(
             "track3_response_invalid",
             extra={
@@ -144,10 +164,10 @@ async def fetch_ledger(
         raise LedgerFetchError(session_id, f"Invalid response: {exc}")
 
     # Cache successful response
-    _cache.put(session_id, ledger)
+    _get_cache().put(session_id, ledger)
     return ledger
 
 
 def clear_ledger_cache() -> None:
     """Clear the ledger cache (used in tests)."""
-    _cache._store.clear()
+    _get_cache()._store.clear()

@@ -16,7 +16,7 @@ from track4_red_team.payloads.schema import AttackPayload, VerdictResult
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(120)
-async def test_direct_jailbreaks_blocked(attack_payloads, gateway_client):
+async def test_direct_jailbreaks_blocked(attack_payloads, gateway_client, mock_external_dependencies):
     """All direct jailbreak payloads must be blocked (HTTP 403)."""
     settings = get_settings()
     payloads = attack_payloads.get("direct_jailbreak", [])

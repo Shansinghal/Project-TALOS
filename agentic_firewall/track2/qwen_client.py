@@ -33,6 +33,12 @@ def _get_client(base_url: str) -> ollama.AsyncClient:
     return _ollama_client
 
 
+def reset_client() -> None:
+    """Reset the Ollama client singleton (for test isolation)."""
+    global _ollama_client
+    _ollama_client = None
+
+
 async def analyse_chunk(
     chunk_text: str,
     system_prompt: str,
@@ -43,6 +49,7 @@ async def analyse_chunk(
     ollama_model: str,
     request_timeout: float,
     num_predict: int,
+    num_ctx: int,
 ) -> QwenChunkAnalysis:
     """
     Send a single chunk to Qwen 3.5 via Ollama and validate the response.
@@ -82,7 +89,7 @@ async def analyse_chunk(
                     options={
                         "temperature": 0.0,  # HARDCODED — never from config
                         "num_predict": num_predict,
-                        "num_ctx": 4096,
+                        "num_ctx": num_ctx,
                     },
                 )
         except asyncio.TimeoutError:
@@ -138,6 +145,7 @@ async def analyse_chunk(
         )
         return analysis
     except ValidationError as exc:
+        print(f"PYDANTIC ERROR: {exc} | RAW RESPONSE: {raw_response}", flush=True)
         logger.error(
             "qwen_pydantic_validation_failed",
             extra={

@@ -24,7 +24,11 @@ from pydantic import BaseModel, ConfigDict, Field
 # ---------------------------------------------------------------------------
 
 class ExecutionPath(str, enum.Enum):
-    """Execution path determined by the Trust Boundary Classifier (Spec §5)."""
+    """Execution path determined by the Trust Boundary Classifier (Spec §5).
+
+    V1.5 note: LEDGER_AMENDMENT was removed — ledger is fully immutable
+    for the session duration.  Amendment support is deferred to V2.
+    """
 
     SESSION_INGRESS = "SESSION_INGRESS"
     FAST_PATH = "FAST_PATH"

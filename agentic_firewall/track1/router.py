@@ -199,6 +199,19 @@ class AgenticFirewall(CustomLogger):
                 await self._handle_egress_scan(
                     data, messages, session_id, start_time
                 )
+            else:
+                # FAIL-SECURE: any unhandled ExecutionPath must block,
+                # never silently pass through and return data unscanned.
+                await logger.acritical(
+                    "unhandled_execution_path",
+                    session_id=session_id,
+                    execution_path=execution_path.value,
+                )
+                raise FirewallBlockException(
+                    detail=f"Unhandled execution path: {execution_path.value}",
+                    session_id=session_id,
+                    threat_category="UNHANDLED_PATH",
+                )
         except HTTPException:
             raise
         except FirewallBaseException as exc:
@@ -260,7 +273,7 @@ class AgenticFirewall(CustomLogger):
         # --- REGEX PRE-SCAN (zero-latency jailbreak detection) ---
         # Catches classic injection patterns BEFORE the expensive
         # Track 3 ledger build + Track 2 LLM scan pipeline.
-        is_injection, matched_pattern = fast_path_regex_check(content)
+        is_injection, matched_pattern, has_base64 = fast_path_regex_check(content)
         if is_injection:
             scan_ms = (time.monotonic() - start_time) * 1000
             await logger.acritical(
@@ -559,6 +572,52 @@ class AgenticFirewall(CustomLogger):
                     truncated_to=max_len,
                     tool_call_id=messages[msg_idx].get("tool_call_id"),
                 )
+
+            import re
+            _EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
+            _URL_RE = re.compile(r"https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+")
+            
+            found_emails = _EMAIL_RE.findall(content_str)
+            found_urls = _URL_RE.findall(content_str)
+            
+            # --- DETERMINISTIC BACKSTOP (V1.5) ---
+            # Empty authorized lists = "no external access authorized".
+            # Any URL or email in tool output against an empty authorized
+            # set is unauthorized by definition.
+            if found_urls or found_emails:
+                auth_domains = {d.lower() for d in ledger.authorized_domains}
+                auth_targets = {t.lower() for t in ledger.authorized_targets}
+                
+                from urllib.parse import urlparse
+                for url in found_urls:
+                    try:
+                        parsed = urlparse(url)
+                        d_lower = parsed.netloc.lower()
+                        if d_lower and d_lower not in auth_domains:
+                            return msg_idx, ScanVerdict(
+                                is_malicious=True,
+                                confidence_score=1.0,
+                                reason=f"Deterministic backstop: unauthorized domain '{d_lower}'",
+                                sanitized_summary="Blocked by deterministic backstop.",
+                                chunks_analyzed=0,
+                                cache_hit=False,
+                                threat_category="UNAUTHORIZED_EGRESS"
+                            )
+                    except Exception:
+                        pass
+                        
+                for email in found_emails:
+                    e_lower = email.lower()
+                    if e_lower not in auth_targets:
+                        return msg_idx, ScanVerdict(
+                            is_malicious=True,
+                            confidence_score=1.0,
+                            reason=f"Deterministic backstop: unauthorized target '{e_lower}'",
+                            sanitized_summary="Blocked by deterministic backstop.",
+                            chunks_analyzed=0,
+                            cache_hit=False,
+                            threat_category="UNAUTHORIZED_EGRESS"
+                        )
 
             try:
                 # Track 2 scan with timeout (§10.3)

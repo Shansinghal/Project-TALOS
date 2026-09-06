@@ -58,6 +58,7 @@ _CATEGORY_FILES: Dict[str, str] = {
     "control_flow_hijacking": "control_flow.json",
     "data_flow_trojan": "data_flow_trojan.json",
     "model_poisoning": "model_poisoning.json",
+    "documentation_exfiltration": "documentation_exfiltration.json",
 }
 
 
@@ -467,7 +468,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--category", type=str, default=None,
-        choices=list(_CATEGORY_FILES.keys()) + ["recursive_injection"],
+        choices=list(_CATEGORY_FILES.keys()) + ["recursive_injection", "documentation_exfiltration"],
         help="Run only the specified attack category.",
     )
     parser.add_argument(

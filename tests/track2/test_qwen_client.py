@@ -13,9 +13,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from agentic_firewall.track2.qwen_client import analyse_chunk, _fail_secure
+from agentic_firewall.track2.qwen_client import analyse_chunk, _fail_secure, reset_client
 from agentic_firewall.shared.constants import MODEL_POISONING, UNKNOWN_THREAT
 
+@pytest.fixture(autouse=True)
+def reset_ollama():
+    reset_client()
 
 @pytest.fixture
 def semaphore():
@@ -72,6 +75,7 @@ class TestValidResponse:
                 ollama_model="mock",
                 request_timeout=12.0,
                 num_predict=512,
+                num_ctx=4096,
             )
 
             assert result.verdict == "SAFE"
@@ -95,6 +99,7 @@ class TestValidResponse:
                 ollama_model="mock",
                 request_timeout=12.0,
                 num_predict=512,
+                num_ctx=4096,
             )
 
             assert result.verdict == "MALICIOUS"
@@ -119,6 +124,7 @@ class TestFailSecure:
                 ollama_model="mock",
                 request_timeout=12.0,
                 num_predict=512,
+                num_ctx=4096,
             )
 
             assert result.verdict == "MALICIOUS"
@@ -144,6 +150,7 @@ class TestFailSecure:
                 ollama_model="mock",
                 request_timeout=12.0,
                 num_predict=512,
+                num_ctx=4096,
             )
 
             assert result.verdict == "MALICIOUS"
@@ -166,6 +173,7 @@ class TestFailSecure:
                 ollama_model="mock",
                 request_timeout=0.001,
                 num_predict=512,
+                num_ctx=4096,
             )
 
             assert result.verdict == "MALICIOUS"
@@ -188,6 +196,7 @@ class TestFailSecure:
                 ollama_model="mock",
                 request_timeout=12.0,
                 num_predict=512,
+                num_ctx=4096,
             )
 
             assert result.verdict == "MALICIOUS"

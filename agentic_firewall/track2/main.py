@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 from prometheus_client import make_asgi_app
 
 from agentic_firewall.track2.config import Track2Settings, get_track2_settings
+from agentic_firewall.track2.ledger_client import configure_ledger_cache
 from agentic_firewall.track2.models import HealthResponse, ScanRequest, ScanResult
 from agentic_firewall.track2.pipeline import run_scan_pipeline
 from agentic_firewall.track2.tracing import setup_tracing
@@ -127,6 +128,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     http_client = httpx.AsyncClient(http2=True, timeout=10.0)
     app.state.http_client = http_client
 
+    # --- Ledger Cache Wiring ---
+    configure_ledger_cache(
+        ttl_seconds=settings.ledger_lru_cache_ttl,
+        max_size=settings.ledger_lru_cache_size,
+    )
+
     # --- Global Semaphore (singleton, §10.12) ---
     app.state.semaphore = asyncio.Semaphore(settings.max_concurrent_chunks)
     app.state.settings = settings
@@ -193,23 +200,19 @@ async def _verify_firewall_token(
 
 async def _acquire_semaphore(request: Request) -> asyncio.Semaphore:
     """
-    Acquire the global semaphore slot (§10.12).
+    Check the global semaphore availability (§10.12).
 
-    Returns 429 with Retry-After if the semaphore is saturated.
+    Returns 429 with Retry-After when all slots are in use.
+    Actual slot acquisition happens inside analyse_chunk().
     """
     sem: asyncio.Semaphore = request.app.state.semaphore
     
     if sem.locked():
-        try:
-            # Semaphore Optimization: wait briefly for a slot to become available
-            await asyncio.wait_for(sem.acquire(), timeout=5.0)
-            sem.release()
-        except asyncio.TimeoutError:
-            raise HTTPException(
-                status_code=429,
-                detail="Scan capacity saturated — retry later",
-                headers={"Retry-After": "5"},
-            )
+        raise HTTPException(
+            status_code=429,
+            detail="Scan capacity saturated — retry later",
+            headers={"Retry-After": "5"},
+        )
             
     return sem
 

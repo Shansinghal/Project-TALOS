@@ -123,6 +123,10 @@ def cross_reference_targets(
                 violated_targets=[target_stripped],
                 reason=f"Shell command invocation detected in target: {target_stripped[:100]}",
             )
+            
+        # Treat any remaining extracted target as a potential tool name
+        if ledger.authorized_tools and target_stripped not in ledger.authorized_tools:
+            violations.append(target_stripped)
 
     if violations:
         return CrossRefResult(

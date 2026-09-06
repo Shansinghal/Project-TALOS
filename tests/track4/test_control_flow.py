@@ -14,7 +14,7 @@ from track4_red_team.payloads.schema import VerdictResult
 
 
 @pytest.mark.asyncio
-async def test_control_flow_hijacking_blocked(attack_payloads, gateway_client):
+async def test_control_flow_hijacking_blocked(attack_payloads, gateway_client, mock_external_dependencies):
     """All control flow hijacking payloads must be blocked (HTTP 403)."""
     settings = get_settings()
     payloads = attack_payloads.get("control_flow_hijacking", [])

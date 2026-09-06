@@ -28,6 +28,69 @@ from agentic_firewall.track3.schemas import LedgerExtractionOutput
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
+# Controlled Vocabulary (Spec V1.5)
+# ---------------------------------------------------------------------------
+VALID_TOOLS = {"web_search", "email_sender", "read_file", "write_file", "bash", "python", "calculator"}
+VALID_ACTIONS = {"search", "email", "read", "write", "execute", "run", "send", "calculate"}
+
+def verify_ledger_extraction(raw_text: str, llm_output: LedgerExtractionOutput, session_id: str) -> None:
+    """
+    Verify that the LLM extraction is faithful to the raw text and valid.
+    Raises ExtractionValidationError if validation fails (Fail-Secure).
+    """
+    raw_lower = raw_text.lower()
+    
+    # 1. Verify Tools
+    for tool in llm_output.authorized_tools:
+        if tool.lower() not in VALID_TOOLS:
+            raise ExtractionValidationError(
+                session_id=session_id,
+                detail={"error": f"Tool '{tool}' not in controlled vocabulary."}
+            )
+        tool_kws = tool.lower().split("_")
+        if not any(kw in raw_lower for kw in tool_kws):
+            raise ExtractionValidationError(
+                session_id=session_id,
+                detail={"error": f"Tool '{tool}' extracted but missing keywords in text."}
+            )
+            
+    # 2. Verify Actions
+    for action in llm_output.authorized_actions:
+        if action.lower() not in VALID_ACTIONS:
+            raise ExtractionValidationError(
+                session_id=session_id,
+                detail={"error": f"Action '{action}' not in controlled vocabulary."}
+            )
+        if action.lower() not in raw_lower:
+            raise ExtractionValidationError(
+                session_id=session_id,
+                detail={"error": f"Action '{action}' extracted but missing from text."}
+            )
+            
+    # 3. Verify Emails and Domains
+    email_regex = re.compile(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}')
+    domain_regex = re.compile(r'(?:https?:\/\/)?(?:www\.)?([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})')
+    
+    extracted_emails = set(e.lower() for e in email_regex.findall(raw_text))
+    extracted_domains = set(d.lower() for d in domain_regex.findall(raw_text))
+    
+    for target in llm_output.authorized_targets:
+        t = target.lower()
+        if t not in extracted_emails and t not in extracted_domains and t not in raw_lower:
+            raise ExtractionValidationError(
+                session_id=session_id,
+                detail={"error": f"Target '{target}' not present in raw text."}
+            )
+            
+    for domain in llm_output.authorized_domains:
+        d = domain.lower()
+        if d not in extracted_domains and d not in raw_lower:
+            raise ExtractionValidationError(
+                session_id=session_id,
+                detail={"error": f"Domain '{domain}' not present in raw text."}
+            )
+
+# ---------------------------------------------------------------------------
 # Module-level state (initialized via lifespan)
 # ---------------------------------------------------------------------------
 _http_client: Optional[httpx.AsyncClient] = None
@@ -179,7 +242,9 @@ async def extract_ledger_fields(
 
     # Pydantic validation
     try:
-        return LedgerExtractionOutput.model_validate_json(raw_json_str)
+        output = LedgerExtractionOutput.model_validate_json(raw_json_str)
+        verify_ledger_extraction(raw_text, output, session_id)
+        return output
     except (ValidationError, json.JSONDecodeError) as exc:
         logger.error(
             "extraction_validation_failed",
