@@ -137,3 +137,65 @@ def cross_reference_targets(
         )
 
     return CrossRefResult()
+
+
+def cross_reference_targets_from_raw(
+    raw_targets: "RawTextTargets",
+    ledger: CapabilityLedger,
+) -> CrossRefResult:
+    """
+    Cross-reference extracted raw-text targets against the Capability Ledger.
+
+    This is the bypass-path equivalent of cross_reference_targets() — it
+    works with regex-extracted targets instead of Qwen-extracted targets.
+    Same security logic, same authorized-target matching.
+
+    Used when CONTEXT_MINIMIZATION_MODE=tiered and the payload bypasses
+    phi4-mini summarization (§5.7).
+    """
+    from urllib.parse import urlparse
+
+    from agentic_firewall.track2.tiered_gate import RawTextTargets
+
+    # Shell commands are always flagged
+    if raw_targets.shell_commands:
+        return CrossRefResult(
+            is_malicious=True,
+            threat_category=RECURSIVE_INJECTION,
+            violated_targets=raw_targets.shell_commands[:5],
+            reason=f"Shell command detected in raw text: {raw_targets.shell_commands[0][:100]}",
+        )
+
+    has_target_constraints = bool(ledger.authorized_targets) or bool(getattr(ledger, 'authorized_domains', None))
+    if not has_target_constraints:
+        # No constraints → nothing to violate (same logic as existing crossref)
+        return CrossRefResult()
+
+    authorized_targets_set: Set[str] = set(ledger.authorized_targets)
+    authorized_domains: Set[str] = set(getattr(ledger, "authorized_domains", []))
+
+    violations: List[str] = []
+
+    # Check emails
+    for email in raw_targets.emails:
+        if email not in authorized_targets_set:
+            violations.append(email)
+
+    # Check URLs
+    for url in raw_targets.urls:
+        try:
+            domain = urlparse(url).netloc.lower()
+        except Exception:
+            domain = ""
+        if not domain or (domain not in authorized_domains and url not in authorized_targets_set):
+            violations.append(url)
+
+    if violations:
+        return CrossRefResult(
+            is_malicious=True,
+            threat_category=TROJAN_PARAMETER,
+            violated_targets=violations[:5],
+            reason=f"Unauthorised targets in raw text: {', '.join(violations[:5])}",
+        )
+
+    return CrossRefResult()

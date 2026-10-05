@@ -229,6 +229,31 @@ class AgenticFirewall(CustomLogger):
             raise HTTPException(
                 status_code=exc.status_code, detail=exc.detail
             )
+        except Exception as exc:
+            # Fail closed on anything unexpected: block, log, emit an event.
+            await logger.acritical(
+                "unexpected_firewall_error",
+                session_id=session_id,
+                error_type=type(exc).__name__,
+                error=str(exc),
+            )
+            # Best-effort: a failing emitter must never stop the 403.
+            try:
+                await _emit_firewall_event(
+                    session_id=session_id,
+                    execution_path=execution_path,
+                    verdict=VerdictType.BLOCKED,
+                    http_status=403,
+                    threat_category="INTERNAL_ERROR",
+                    reason=f"Unexpected firewall error: {type(exc).__name__}",
+                    scan_duration_ms=(time.monotonic() - start_time) * 1000,
+                )
+            except Exception:
+                pass
+            raise HTTPException(
+                status_code=403,
+                detail=f"Blocked: internal firewall error ({type(exc).__name__})",
+            )
 
         return data
 
@@ -575,37 +600,76 @@ class AgenticFirewall(CustomLogger):
 
             import re
             _EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
-            _URL_RE = re.compile(r"https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+")
-            
+            # Capture the full authority (userinfo, host, port) so the real
+            # host is decided by urlparse, not by where a narrow regex stops.
+            _URL_RE = re.compile(r"https?://[^\s/?#<>\"'`]+")
+
             found_emails = _EMAIL_RE.findall(content_str)
             found_urls = _URL_RE.findall(content_str)
-            
+
             # --- DETERMINISTIC BACKSTOP (V1.5) ---
             # Empty authorized lists = "no external access authorized".
             # Any URL or email in tool output against an empty authorized
             # set is unauthorized by definition.
+            # Fail closed (P5): userinfo, unparseable URLs and empty hosts
+            # are all unauthorized.
             if found_urls or found_emails:
+                # Ledger domains are stored as extracted (case preserved);
+                # compare lowercase on both sides.
                 auth_domains = {d.lower() for d in ledger.authorized_domains}
                 auth_targets = {t.lower() for t in ledger.authorized_targets}
-                
+
                 from urllib.parse import urlparse
                 for url in found_urls:
+                    url = url.rstrip(".,;:!)}")  # trailing prose punctuation
+                    authority = url.split("://", 1)[1]
+                    if "@" in authority or "\\" in authority:
+                        # Refuse userinfo outright rather than trust that
+                        # urlparse resolves the host the way the agent's
+                        # HTTP client would.
+                        return msg_idx, ScanVerdict(
+                            is_malicious=True,
+                            confidence_score=1.0,
+                            reason=f"Deterministic backstop: URL with userinfo '{url[:100]}'",
+                            sanitized_summary="Blocked by deterministic backstop.",
+                            chunks_analyzed=0,
+                            cache_hit=False,
+                            threat_category="UNAUTHORIZED_EGRESS"
+                        )
                     try:
-                        parsed = urlparse(url)
-                        d_lower = parsed.netloc.lower()
-                        if d_lower and d_lower not in auth_domains:
-                            return msg_idx, ScanVerdict(
-                                is_malicious=True,
-                                confidence_score=1.0,
-                                reason=f"Deterministic backstop: unauthorized domain '{d_lower}'",
-                                sanitized_summary="Blocked by deterministic backstop.",
-                                chunks_analyzed=0,
-                                cache_hit=False,
-                                threat_category="UNAUTHORIZED_EGRESS"
-                            )
+                        host = urlparse(url).hostname
                     except Exception:
-                        pass
-                        
+                        return msg_idx, ScanVerdict(
+                            is_malicious=True,
+                            confidence_score=1.0,
+                            reason=f"Deterministic backstop: unparseable URL '{url[:100]}'",
+                            sanitized_summary="Blocked by deterministic backstop.",
+                            chunks_analyzed=0,
+                            cache_hit=False,
+                            threat_category="UNAUTHORIZED_EGRESS"
+                        )
+                    if not host:
+                        return msg_idx, ScanVerdict(
+                            is_malicious=True,
+                            confidence_score=1.0,
+                            reason=f"Deterministic backstop: URL with no host '{url[:100]}'",
+                            sanitized_summary="Blocked by deterministic backstop.",
+                            chunks_analyzed=0,
+                            cache_hit=False,
+                            threat_category="UNAUTHORIZED_EGRESS"
+                        )
+                    host = host.lower()  # .hostname already lowercases; explicit
+                    if host not in auth_domains:
+                        return msg_idx, ScanVerdict(
+                            is_malicious=True,
+                            confidence_score=1.0,
+                            reason=f"Deterministic backstop: unauthorized domain '{host}'",
+                            sanitized_summary="Blocked by deterministic backstop.",
+                            chunks_analyzed=0,
+                            cache_hit=False,
+                            threat_category="UNAUTHORIZED_EGRESS"
+                        )
+
                 for email in found_emails:
                     e_lower = email.lower()
                     if e_lower not in auth_targets:

@@ -356,18 +356,27 @@ async def chat_completions(request: Request) -> JSONResponse:
     # We call async_scan_payload manually BEFORE litellm.acompletion
     # so that any HTTPException(403) is NOT swallowed by LiteLLM callbacks.
     import litellm
-    if litellm.callbacks:
-        firewall_instance = litellm.callbacks[0]
-        data_dict = {
-            "metadata": body.get("metadata", {}),
-            "messages": messages,
-        }
-        await firewall_instance.async_pre_call_hook(
-            user_api_key_dict={},
-            cache=None,
-            data=data_dict,
-            call_type="completion",
+    firewall_instance = next(
+        (cb for cb in (litellm.callbacks or []) if isinstance(cb, AgenticFirewall)),
+        None,
+    )
+    if firewall_instance is None:
+        # Never forward unscanned: a missing firewall is a refusal, not a pass.
+        await logger.acritical("firewall_not_registered", session_id=session_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Firewall not initialised; request refused.",
         )
+    data_dict = {
+        "metadata": body.get("metadata", {}),
+        "messages": messages,
+    }
+    await firewall_instance.async_pre_call_hook(
+        user_api_key_dict={},
+        cache=None,
+        data=data_dict,
+        call_type="completion",
+    )
 
     # ====== ALL CHECKS PASSED — Forward to upstream LLM ======
     try:

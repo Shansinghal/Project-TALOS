@@ -1,0 +1,13 @@
+# Trusted domains whose tool output may bypass phi4-mini summarization
+# when the DeBERTa classifier also reports high-confidence SAFE.
+# Adding a domain here does NOT skip the ledger cross-reference —
+# it only skips the LLM rewrite step.
+domains:
+  - "api.github.com"
+  - "raw.githubusercontent.com"
+  - "registry.npmjs.org"
+  - "pypi.org"
+  - "docs.python.org"
+  - "developer.mozilla.org"
+  - "stackoverflow.com"
+  # Add project-specific trusted domains below

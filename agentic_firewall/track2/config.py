@@ -7,6 +7,7 @@ All Track 2 settings loaded from environment variables via pydantic-settings.
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from dotenv import find_dotenv, load_dotenv
 from pydantic import Field
@@ -67,6 +68,27 @@ class Track2Settings(BaseSettings):
     # --- Observability ---
     log_level: str = "INFO"
     otel_endpoint: str = "http://localhost:4317"
+
+    # --- Tiered Context Minimization (§5.7) ---
+    context_minimization_mode: Literal["always_summarize", "tiered"] = "always_summarize"
+
+    # DeBERTa confidence threshold: payloads with SAFE confidence >= this
+    # AND on the domain allowlist are routed to the bypass path.
+    # Conservative default: 0.92 (only very-high-confidence benign bypasses).
+    tiered_bypass_confidence_threshold: float = Field(
+        default=0.92, ge=0.5, le=1.0
+    )
+
+    # Maximum payload size (in classifier tokens) eligible for bypass.
+    # Payloads longer than this are always routed to the full pipeline,
+    # because the classifier truncates at 512 tokens and would score
+    # only a prefix — an injection past the window would go unscored.
+    # Default 480 leaves margin for special tokens ([CLS], [SEP]).
+    tiered_max_bypass_tokens: int = Field(default=480, ge=64, le=512)
+
+    # Path to YAML file defining the domain allowlist for tiered bypass.
+    # Format: list of domain strings, one per line.
+    domain_allowlist_path: str = "agentic_firewall/track2/domain_allowlist.yaml"
 
 
 @lru_cache(maxsize=1)

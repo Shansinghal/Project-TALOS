@@ -1,9 +1,12 @@
 # AGENTS.md — Project Talos Operating Rules
 
 ## Source of truth
-`implementation_plan_latency_v2.md` is the spec. Follow it exactly. Do not
-reinterpret, reorder, or "improve" beyond what it states. If it's unclear,
-ask — don't assume.
+- `PROJECT_TALOS_CONTEXT.md` — current spec (tiered context minimization:
+  §6.2 design decisions, §8 tasks, §8a residual items, §8b tasks P0–P4).
+- `implementation_plan_latency_v2.md` — predecessor plan; its open items are
+  tracked in PROJECT_TALOS_CONTEXT.md §8a/§8b.
+Follow them exactly. Do not reinterpret, reorder, or "improve" beyond what
+they state. If they conflict or are unclear, ask — don't assume.
 
 ## Hard rules (no exceptions)
 1. **No code/config/file change without explicit approval for that specific
@@ -21,11 +24,12 @@ ask — don't assume.
    passes. Gates are blocking, not advisory.
 
 ## Execution order (don't reorder without asking)
-1. §2.0 — diagnostic batch test (root-cause the FPR before touching Rule #4)
-2. §2.1.1 — Finding E fix (timeout fallback bug) — top-priority code fix
-3. §2.1.2–2.1.3, §2.2 — concurrency changes
-4. §2.4 — prompt changes (gated per rule 5 above)
-5. Remaining items, in plan order
+1. Verification of §8a + size-gate redesign — done 2026-09-29.
+2. P0, then P1.
+3. §8 Tasks 1–6, in order.
+4. P4 (source_domain provenance design — user reviews the design before
+   implementation), then P2, then P3 (including latency plan §4.3/§4.4).
+5. §8 Task 7 and the full post-fix Track 4 rerun.
 
 ## Context economy
 Don't re-read files already summarized in the plan unless asked to

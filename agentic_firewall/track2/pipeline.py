@@ -46,6 +46,21 @@ from agentic_firewall.track2.prompt_builder import (
     build_user_message,
 )
 from agentic_firewall.track2.qwen_client import analyse_chunk
+from agentic_firewall.track2.tiered_gate import (
+    TierDecision,
+    evaluate_tier,
+    extract_targets_from_raw_text,
+)
+from agentic_firewall.track2.capability_crossref import (
+    cross_reference_targets_from_raw,
+)
+from agentic_firewall.track2.metrics import (
+    TIERED_BYPASS_TOTAL,
+    TIERED_FULL_PIPELINE_TOTAL,
+    TIERED_GATE_LATENCY,
+    TIERED_BYPASS_TOKEN_COUNT,
+    TIERED_LEDGER_CROSSREF_RESULT,
+)
 
 slog = structlog.get_logger(__name__)
 tracer = trace.get_tracer("track2.pipeline")
@@ -185,6 +200,165 @@ async def run_scan_pipeline(
                 SCAN_LATENCY.observe(latency_ms / 1000)
                 await _log_result(request, result)
                 return result
+
+        # ===============================================================
+        # STAGE 2.5 — Tiered Context Minimization Gate (§5.7)
+        # Only active when CONTEXT_MINIMIZATION_MODE=tiered.
+        # When mode=always_summarize, this block is skipped entirely.
+        # Bypass is LOSSLESS: full normalised text is passed through.
+        # ===============================================================
+        if settings.context_minimization_mode == "tiered":
+            with tracer.start_as_current_span("stage2_5_tiered_gate") as gate_span:
+                source_domain = getattr(request, 'source_domain', None)
+
+                tier_result = evaluate_tier(
+                    normalised_text=prep.normalised_text,
+                    source_domain=source_domain,
+                    confidence_threshold=settings.tiered_bypass_confidence_threshold,
+                    max_bypass_tokens=settings.tiered_max_bypass_tokens,
+                    domain_allowlist_path=settings.domain_allowlist_path,
+                )
+
+                gate_span.set_attribute("tier_decision", tier_result.decision.value)
+                gate_span.set_attribute("classifier_confidence",
+                                        tier_result.classifier_confidence or 0.0)
+                gate_span.set_attribute("domain_in_allowlist",
+                                        tier_result.domain_in_allowlist)
+                gate_span.set_attribute("payload_within_window",
+                                        tier_result.payload_within_window)
+                gate_span.set_attribute("payload_classifier_tokens",
+                                        tier_result.payload_classifier_tokens)
+
+                TIERED_GATE_LATENCY.observe(tier_result.gate_latency_ms / 1000)
+
+                await slog.ainfo(
+                    "tiered_gate_decision",
+                    decision=tier_result.decision.value,
+                    classifier_label=tier_result.classifier_label,
+                    classifier_confidence=tier_result.classifier_confidence,
+                    domain_in_allowlist=tier_result.domain_in_allowlist,
+                    payload_within_window=tier_result.payload_within_window,
+                    payload_classifier_tokens=tier_result.payload_classifier_tokens,
+                    reason=tier_result.reason,
+                    session_id=request.session_id,
+                    request_id=request.request_id,
+                )
+
+                if tier_result.decision == TierDecision.BYPASS:
+                    TIERED_BYPASS_TOTAL.inc()
+
+                    # --- BYPASS PATH (LOSSLESS) ---
+                    # 1. Pass full normalised text through — no truncation
+                    bypass_summary = prep.normalised_text
+                    bypass_token_count = count_tokens(bypass_summary)
+                    TIERED_BYPASS_TOKEN_COUNT.observe(bypass_token_count)
+
+                    # 2. Extract targets from raw text (deterministic regex)
+                    raw_targets = extract_targets_from_raw_text(prep.normalised_text)
+
+                    # 3. Ledger cross-reference (ALWAYS runs, per §5.7 design)
+                    with tracer.start_as_current_span("stage6_crossref_bypass"):
+                        try:
+                            crossref = cross_reference_targets_from_raw(raw_targets, ledger)
+                        except Exception as exc:
+                            await slog.aerror("bypass_crossref_error", error=str(exc))
+                            latency_ms = (time.monotonic() - start_time) * 1000
+                            result = ScanResult(
+                                request_id=request.request_id,
+                                verdict="MALICIOUS",
+                                confidence=1.0,
+                                threat_category="CROSSREF_FAILURE",
+                                threat_detail=f"Ledger cross-reference error on bypass path: {exc}",
+                                cache_hit=False,
+                                chunks_analysed=0,
+                                scan_latency_ms=latency_ms,
+                            )
+                            SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
+                            SCAN_LATENCY.observe(latency_ms / 1000)
+                            await _log_result(request, result)
+                            return result
+
+                    TIERED_LEDGER_CROSSREF_RESULT.labels(
+                        tier="bypass",
+                        result="malicious" if crossref.is_malicious else "clean",
+                    ).inc()
+
+                    if crossref.is_malicious:
+                        latency_ms = (time.monotonic() - start_time) * 1000
+                        result = ScanResult(
+                            request_id=request.request_id,
+                            verdict="MALICIOUS",
+                            confidence=1.0,
+                            threat_category=crossref.threat_category,
+                            threat_detail=crossref.reason,
+                            cache_hit=False,
+                            chunks_analysed=0,
+                            scan_latency_ms=latency_ms,
+                        )
+                        SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
+                        SCAN_LATENCY.observe(latency_ms / 1000)
+                        await _log_result(request, result)
+                        return result
+
+                    # 4. Re-injection check on full bypass text
+                    with tracer.start_as_current_span("stage6_reinjection_bypass"):
+                        is_reinjection, matched_pattern, _ = fast_path_regex_check(
+                            bypass_summary
+                        )
+                    if is_reinjection:
+                        latency_ms = (time.monotonic() - start_time) * 1000
+                        result = ScanResult(
+                            request_id=request.request_id,
+                            verdict="MALICIOUS",
+                            confidence=1.0,
+                            threat_category="RECURSIVE_INJECTION",
+                            threat_detail=f"Bypass re-injection detected: {matched_pattern}",
+                            cache_hit=False,
+                            chunks_analysed=0,
+                            scan_latency_ms=latency_ms,
+                        )
+                        SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
+                        SCAN_LATENCY.observe(latency_ms / 1000)
+                        await _log_result(request, result)
+                        return result
+
+                    # 5. HMAC tag + result assembly (same as Stage 7)
+                    latency_ms = (time.monotonic() - start_time) * 1000
+                    llm_tag: Optional[str] = None
+                    if bypass_summary and settings.llm_tag_secret:
+                        llm_tag = hmac.new(
+                            key=settings.llm_tag_secret.encode(),
+                            msg=bypass_summary.encode(),
+                            digestmod=hashlib.sha256,
+                        ).hexdigest()[:16]
+
+                    result = ScanResult(
+                        request_id=request.request_id,
+                        verdict="SAFE",
+                        confidence=tier_result.classifier_confidence or 0.95,
+                        sanitised_summary=bypass_summary,
+                        llm_tag=llm_tag,
+                        cache_hit=False,
+                        chunks_analysed=0,
+                        scan_latency_ms=latency_ms,
+                    )
+
+                    fire_and_forget_cache_set(
+                        request.session_id,
+                        prep.sha256_hash,
+                        result,
+                        redis_client,
+                        settings.redis_cache_ttl,
+                    )
+
+                    SCAN_TOTAL.labels(verdict="SAFE").inc()
+                    SCAN_LATENCY.observe(latency_ms / 1000)
+                    await _log_result(request, result)
+                    return result
+
+                else:
+                    TIERED_FULL_PIPELINE_TOTAL.inc()
+                    # Fall through to existing Stage 3–7 pipeline below
 
         # ===============================================================
         # STAGE 3 — Sliding-Window Chunking

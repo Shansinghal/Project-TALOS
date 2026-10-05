@@ -26,7 +26,8 @@ logger = logging.getLogger(__name__)
 # Module-level singletons (loaded once at startup)
 # ---------------------------------------------------------------------------
 _session: Optional[object] = None  # onnxruntime.InferenceSession
-_tokenizer: Optional[object] = None  # tokenizers.Tokenizer
+_tokenizer: Optional[object] = None  # tokenizers.Tokenizer (padded/truncated to 512 for ONNX)
+_counting_tokenizer: Optional[object] = None  # tokenizers.Tokenizer (unpadded/untruncated for size gating)
 _max_length: int = 512
 _model_loaded: bool = False
 
@@ -46,7 +47,7 @@ def load_model(model_dir: Path, max_length: int = 512) -> None:
         FileNotFoundError: If model or tokenizer files are missing.
         RuntimeError: If ONNX Runtime fails to create a session.
     """
-    global _session, _tokenizer, _max_length, _model_loaded
+    global _session, _tokenizer, _counting_tokenizer, _max_length, _model_loaded
 
     if _model_loaded:
         logger.info("ml_classifier_already_loaded")
@@ -86,6 +87,11 @@ def load_model(model_dir: Path, max_length: int = 512) -> None:
     _tokenizer = Tokenizer.from_file(str(tokenizer_path))
     _tokenizer.enable_truncation(max_length=max_length)
     _tokenizer.enable_padding(length=max_length)
+
+    _counting_tokenizer = Tokenizer.from_file(str(tokenizer_path))
+    _counting_tokenizer.no_truncation()
+    _counting_tokenizer.no_padding()
+
     _max_length = max_length
     _model_loaded = True
 
@@ -107,6 +113,21 @@ def load_model(model_dir: Path, max_length: int = 512) -> None:
 def is_loaded() -> bool:
     """Check if the ML classifier model is loaded and ready."""
     return _model_loaded
+
+
+def count_tokens(text: str) -> int:
+    """
+    Count tokens using the classifier's own tokenizer without truncation or padding.
+
+    This MUST be used for the tiered gate size check so the token count
+    matches the true length relative to the classifier's 512-token window.
+    Returns 0 if the tokenizer is not loaded (caller should treat
+    unknown length as too-long → full pipeline).
+    """
+    if _counting_tokenizer is None:
+        return 0
+    encoding = _counting_tokenizer.encode(text)
+    return len(encoding.ids)
 
 
 def classify(text: str) -> MLClassifierResult:

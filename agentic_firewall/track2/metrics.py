@@ -63,3 +63,34 @@ CHUNK_COUNT = Histogram(
     buckets=[1, 2, 3, 4, 5, 8, 10, 15, 20],
 )
 
+# ---------------------------------------------------------------------------
+# Tiered Context Minimization Metrics (§5.7)
+# ---------------------------------------------------------------------------
+
+TIERED_BYPASS_TOTAL = Counter(
+    "track2_tiered_bypass_total",
+    "Payloads routed to bypass path (skip phi4-mini)",
+)
+
+TIERED_FULL_PIPELINE_TOTAL = Counter(
+    "track2_tiered_full_pipeline_total",
+    "Payloads routed to full pipeline despite tiered mode being active",
+)
+
+TIERED_GATE_LATENCY = Histogram(
+    "track2_tiered_gate_latency_seconds",
+    "Latency of the tiered gate decision (DeBERTa + allowlist check)",
+    buckets=[0.001, 0.005, 0.01, 0.05, 0.1, 0.5],
+)
+
+TIERED_BYPASS_TOKEN_COUNT = Histogram(
+    "track2_tiered_bypass_token_count",
+    "Token count of bypass-path summaries",
+    buckets=[5, 10, 15, 20, 30, 50, 80, 100],
+)
+
+TIERED_LEDGER_CROSSREF_RESULT = Counter(
+    "track2_tiered_ledger_crossref_result",
+    "Ledger cross-reference results by tier and outcome",
+    ["tier", "result"],  # tier=bypass|full_pipeline, result=malicious|clean
+)

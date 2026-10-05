@@ -52,6 +52,14 @@ class ScanRequest(BaseModel):
     request_id: str
     timestamp_utc: datetime
 
+    # Domain the tool output originated from. MUST be derived from the
+    # verified TLS/connection-level hostname of the actual HTTP fetch that
+    # produced this content (e.g., response.url after redirects), never
+    # from a string parsed out of conversation history or agent-generated
+    # text. If Track 1 cannot establish this domain from a verified
+    # network-level source, it MUST pass None — never a best-guess parse.
+    source_domain: Optional[str] = None
+
     @field_validator("tool_name")
     @classmethod
     def validate_tool_name(cls, v: str) -> str:
