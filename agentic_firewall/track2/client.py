@@ -27,6 +27,13 @@ logger = structlog.get_logger(__name__)
 _http_client: Optional[httpx.AsyncClient] = None
 
 
+def _telemetry_ms(value: Any) -> Optional[float]:
+    """Return a non-negative float for a timing field, else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if value >= 0 else None
+
+
 def configure(http_client: httpx.AsyncClient) -> None:
     """Inject the shared httpx.AsyncClient created during app lifespan.
 
@@ -108,6 +115,7 @@ async def semantic_scan(
             reason=f"Track 2 unreachable: {exc}",
             chunks_analyzed=0,
             cache_hit=False,
+            track2_request_id=request_id,
         )
     except Exception as exc:
         await logger.acritical(
@@ -123,6 +131,7 @@ async def semantic_scan(
             reason=f"Track 2 error: {exc}",
             chunks_analyzed=0,
             cache_hit=False,
+            track2_request_id=request_id,
         )
     finally:
         if close_after and client is not None:
@@ -142,6 +151,7 @@ async def semantic_scan(
             reason=f"Track 2 returned HTTP {response.status_code}",
             chunks_analyzed=0,
             cache_hit=False,
+            track2_request_id=request_id,
         )
 
     # Parse ScanResult and map to ScanVerdict
@@ -155,6 +165,14 @@ async def semantic_scan(
             sanitized_summary=data.get("sanitised_summary"),
             chunks_analyzed=data.get("chunks_analysed", 0),
             cache_hit=data.get("cache_hit", False),
+            # Telemetry only: a bad value becomes None, never a verdict change.
+            track2_request_id=request_id,
+            track2_scan_latency_ms=_telemetry_ms(data.get("scan_latency_ms")),
+            track2_queue_wait_ms=_telemetry_ms(data.get("queue_wait_ms")),
+            track2_chunk_inference_ms=_telemetry_ms(data.get("chunk_inference_ms")),
+            track2_final_pass_inference_ms=_telemetry_ms(
+                data.get("final_pass_inference_ms")
+            ),
         )
     except (KeyError, TypeError, ValueError) as exc:
         await logger.acritical(
@@ -169,4 +187,5 @@ async def semantic_scan(
             reason=f"Track 2 response parsing failed: {exc}",
             chunks_analyzed=0,
             cache_hit=False,
+            track2_request_id=request_id,
         )

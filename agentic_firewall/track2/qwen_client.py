@@ -14,15 +14,35 @@ import asyncio
 import json
 import logging
 import re
+import time
+from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 import ollama
 from pydantic import ValidationError
 
 from agentic_firewall.shared.constants import MODEL_POISONING, UNKNOWN_THREAT
+from agentic_firewall.track2.metrics import (
+    CHUNK_INFERENCE_LATENCY,
+    CHUNK_QUEUE_WAIT,
+    SEMAPHORE_QUEUE_DEPTH,
+)
 from agentic_firewall.track2.models import QwenChunkAnalysis
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ScanTiming:
+    """Per-scan timing totals filled by analyse_chunk (telemetry only).
+
+    Kept outside QwenChunkAnalysis on purpose: that model is validated
+    from the LLM's own JSON, so the model must not be able to set timings.
+    """
+
+    queue_wait_ms: float = 0.0
+    chunk_inference_ms: float = 0.0
+    final_pass_inference_ms: float = 0.0
 
 _ollama_client: Optional[ollama.AsyncClient] = None
 
@@ -50,6 +70,8 @@ async def analyse_chunk(
     request_timeout: float,
     num_predict: int,
     num_ctx: int,
+    phase: str = "chunk",
+    timing: Optional[ScanTiming] = None,
 ) -> QwenChunkAnalysis:
     """
     Send a single chunk to Qwen 3.5 via Ollama and validate the response.
@@ -69,44 +91,72 @@ async def analyse_chunk(
         ollama_base_url: Ollama daemon URL.
         ollama_model: Model name (e.g. "qwen3.5:8b").
         request_timeout: Hard timeout in seconds per chunk.
+        phase: Metric label, "chunk" or "final_pass".
+        timing: Optional per-scan accumulator for queue wait and inference time.
 
     Returns:
         QwenChunkAnalysis — validated if Qwen responded correctly,
         or a fail-secure MALICIOUS verdict on any error.
     """
-    async with semaphore:
-        try:
-            async with asyncio.timeout(request_timeout):
-                client = _get_client(ollama_base_url)
-                response = await client.chat(
-                    model=ollama_model,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "system", "content": capability_context},
-                        {"role": "user", "content": user_message},
-                    ],
-                    format="json",
-                    options={
-                        "temperature": 0.0,  # HARDCODED — never from config
-                        "num_predict": num_predict,
-                        "num_ctx": num_ctx,
+    # Queue wait is measured separately from inference. The per-chunk
+    # timeout still starts only after the slot is acquired (unchanged).
+    wait_start: float = time.monotonic()
+    SEMAPHORE_QUEUE_DEPTH.inc()
+    waiting: bool = True
+    try:
+        async with semaphore:
+            SEMAPHORE_QUEUE_DEPTH.dec()
+            waiting = False
+            wait_s: float = time.monotonic() - wait_start
+            CHUNK_QUEUE_WAIT.labels(phase=phase).observe(wait_s)
+            if timing is not None:
+                timing.queue_wait_ms += wait_s * 1000
+
+            infer_start: float = time.monotonic()
+            try:
+                async with asyncio.timeout(request_timeout):
+                    client = _get_client(ollama_base_url)
+                    response = await client.chat(
+                        model=ollama_model,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "system", "content": capability_context},
+                            {"role": "user", "content": user_message},
+                        ],
+                        format="json",
+                        options={
+                            "temperature": 0.0,  # HARDCODED — never from config
+                            "num_predict": num_predict,
+                            "num_ctx": num_ctx,
+                        },
+                    )
+            except asyncio.TimeoutError:
+                logger.critical(
+                    "qwen_inference_timeout",
+                    extra={
+                        "timeout_seconds": request_timeout,
+                        "chunk_length": len(chunk_text),
                     },
                 )
-        except asyncio.TimeoutError:
-            logger.critical(
-                "qwen_inference_timeout",
-                extra={
-                    "timeout_seconds": request_timeout,
-                    "chunk_length": len(chunk_text),
-                },
-            )
-            return _fail_secure(UNKNOWN_THREAT, "Inference timeout")
-        except Exception as exc:
-            logger.error(
-                "qwen_inference_error",
-                extra={"error": str(exc), "chunk_length": len(chunk_text)},
-            )
-            return _fail_secure(UNKNOWN_THREAT, f"Inference error: {exc}")
+                return _fail_secure(UNKNOWN_THREAT, "Inference timeout")
+            except Exception as exc:
+                logger.error(
+                    "qwen_inference_error",
+                    extra={"error": str(exc), "chunk_length": len(chunk_text)},
+                )
+                return _fail_secure(UNKNOWN_THREAT, f"Inference error: {exc}")
+            finally:
+                infer_s: float = time.monotonic() - infer_start
+                CHUNK_INFERENCE_LATENCY.labels(phase=phase).observe(infer_s)
+                if timing is not None:
+                    if phase == "final_pass":
+                        timing.final_pass_inference_ms += infer_s * 1000
+                    else:
+                        timing.chunk_inference_ms += infer_s * 1000
+    finally:
+        # Still waiting (e.g. cancelled before a slot freed): undo the inc.
+        if waiting:
+            SEMAPHORE_QUEUE_DEPTH.dec()
 
     # Extract response content
     raw_response: str = ""

@@ -225,6 +225,7 @@ class AgenticFirewall(CustomLogger):
                 threat_category=exc.threat_category,
                 reason=exc.detail,
                 scan_duration_ms=scan_ms,
+                t1_queue_wait_ms=exc.t1_queue_wait_ms,
             )
             raise HTTPException(
                 status_code=exc.status_code, detail=exc.detail
@@ -394,6 +395,7 @@ class AgenticFirewall(CustomLogger):
                 reason=verdict.reason,
                 scan_duration_ms=scan_ms,
                 track2_cache_hit=verdict.cache_hit,
+                scan_verdicts=[verdict],
             )
             raise FirewallBlockException(
                 detail=verdict.reason,
@@ -408,6 +410,7 @@ class AgenticFirewall(CustomLogger):
             http_status=200,
             scan_duration_ms=scan_ms,
             track2_cache_hit=verdict.cache_hit,
+            scan_verdicts=[verdict],
         )
 
     # ------------------------------------------------------------------
@@ -700,6 +703,7 @@ class AgenticFirewall(CustomLogger):
                     sanitized_summary="Scan failed",
                     chunks_analyzed=0,
                     cache_hit=False,
+                    t1_queue_wait_ms=getattr(exc, "t1_queue_wait_ms", None),
                 )
 
         pending = set()
@@ -741,6 +745,7 @@ class AgenticFirewall(CustomLogger):
                         reason=verdict.reason,
                         scan_duration_ms=scan_ms,
                         track2_cache_hit=verdict.cache_hit,
+                        scan_verdicts=[verdict],
                     )
                     # Note: we raise immediately. Any already-in-flight task
                     # in 'pending' will continue to natural completion in the
@@ -771,6 +776,7 @@ class AgenticFirewall(CustomLogger):
             original_content_length=metrics.total_original_length,
             sanitized_content_length=metrics.total_sanitized_length,
             track2_cache_hit=any(v.cache_hit for v in verdicts.values()),
+            scan_verdicts=[verdicts[i] for i in sorted(verdicts)],
         )
 
     # ------------------------------------------------------------------
@@ -825,8 +831,13 @@ async def _scan_with_timeout(
             "Cannot safely default timeout budget without settings."
         )
     timeout_s: float = _settings.track2_scan_timeout_seconds
+    # Queue wait is measured separately. The timeout still starts only
+    # after the slot is acquired (unchanged; finding B4).
+    wait_start: float = time.monotonic()
+    t1_queue_wait_ms: Optional[float] = None
     try:
         async with _scan_semaphore:
+            t1_queue_wait_ms = (time.monotonic() - wait_start) * 1000
             async with asyncio.timeout(timeout_s):
                 result = await _track2_scan(content=content, ledger=ledger)
     except asyncio.TimeoutError:
@@ -834,25 +845,32 @@ async def _scan_with_timeout(
             "track2_scan_timeout",
             session_id=session_id,
             timeout_seconds=timeout_s,
+            t1_queue_wait_ms=t1_queue_wait_ms,
         )
-        raise ScanTimeoutException(session_id=session_id)
+        timeout_exc = ScanTimeoutException(session_id=session_id)
+        timeout_exc.t1_queue_wait_ms = t1_queue_wait_ms
+        raise timeout_exc
     except ValidationError as exc:
         await logger.acritical(
             "track2_schema_violation",
             session_id=session_id,
             raw_error=str(exc),
         )
-        raise SchemaViolationException(session_id=session_id)
+        schema_exc = SchemaViolationException(session_id=session_id)
+        schema_exc.t1_queue_wait_ms = t1_queue_wait_ms
+        raise schema_exc
     except Exception as exc:
         await logger.acritical(
             "track2_unexpected_error",
             session_id=session_id,
             error=str(exc),
         )
-        raise SchemaViolationException(
+        unexpected_exc = SchemaViolationException(
             detail=f"UNEXPECTED_ERROR: {exc}",
             session_id=session_id,
         )
+        unexpected_exc.t1_queue_wait_ms = t1_queue_wait_ms
+        raise unexpected_exc
 
     # Validate the returned object is a proper ScanVerdict
     if not isinstance(result, ScanVerdict):
@@ -864,9 +882,26 @@ async def _scan_with_timeout(
                 session_id=session_id,
                 raw_error=str(exc),
             )
-            raise SchemaViolationException(session_id=session_id)
+            invalid_exc = SchemaViolationException(session_id=session_id)
+            invalid_exc.t1_queue_wait_ms = t1_queue_wait_ms
+            raise invalid_exc
 
+    # Type-safe: attach the wait only to a real ScanVerdict. Any other
+    # object is returned unchanged, so telemetry can never alter the
+    # verdict path (finding B9, third shape).
+    if isinstance(result, ScanVerdict):
+        return result.model_copy(update={"t1_queue_wait_ms": t1_queue_wait_ms})
     return result
+
+
+def _total_inference_ms(verdict: ScanVerdict) -> Optional[float]:
+    """Chunk + final-pass LLM time reported by Track 2, or None if absent."""
+    parts = [
+        getattr(verdict, "track2_chunk_inference_ms", None),
+        getattr(verdict, "track2_final_pass_inference_ms", None),
+    ]
+    reported = [p for p in parts if p is not None]
+    return sum(reported) if reported else None
 
 
 async def _emit_firewall_event(
@@ -880,9 +915,34 @@ async def _emit_firewall_event(
     original_content_length: Optional[int] = None,
     sanitized_content_length: Optional[int] = None,
     track2_cache_hit: Optional[bool] = None,
+    scan_verdicts: Optional[List[ScanVerdict]] = None,
+    t1_queue_wait_ms: Optional[float] = None,
 ) -> None:
-    """Build a FirewallEvent and emit via the configured emitter."""
+    """Build a FirewallEvent and emit via the configured emitter.
+
+    ``scan_verdicts`` fills the per-scan telemetry lists (join keys and
+    timings). ``t1_queue_wait_ms`` is used only when there is no verdict,
+    e.g. an ingress scan that timed out.
+    """
+    # getattr throughout: telemetry must never break the block path, even
+    # for verdict objects that lack these fields (finding B9).
+    verdicts: List[ScanVerdict] = scan_verdicts or []
+    t1_waits: List[Optional[float]] = [
+        getattr(v, "t1_queue_wait_ms", None) for v in verdicts
+    ]
+    if not verdicts and t1_queue_wait_ms is not None:
+        t1_waits = [t1_queue_wait_ms]
     event = FirewallEvent(
+        track2_request_ids=[getattr(v, "track2_request_id", None) for v in verdicts],
+        track2_scan_latency_ms=[
+            getattr(v, "track2_scan_latency_ms", None) for v in verdicts
+        ],
+        track2_chunks_analysed=[getattr(v, "chunks_analyzed", None) for v in verdicts],
+        track2_queue_wait_ms=[
+            getattr(v, "track2_queue_wait_ms", None) for v in verdicts
+        ],
+        track2_inference_ms=[_total_inference_ms(v) for v in verdicts],
+        t1_queue_wait_ms=t1_waits,
         session_id=session_id,
         execution_path=execution_path.value,
         verdict=verdict.value,

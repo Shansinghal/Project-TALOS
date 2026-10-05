@@ -45,7 +45,7 @@ from agentic_firewall.track2.prompt_builder import (
     build_capability_context,
     build_user_message,
 )
-from agentic_firewall.track2.qwen_client import analyse_chunk
+from agentic_firewall.track2.qwen_client import ScanTiming, analyse_chunk
 from agentic_firewall.track2.tiered_gate import (
     TierDecision,
     evaluate_tier,
@@ -382,6 +382,9 @@ async def run_scan_pipeline(
                 ledger, prep.base64_flag
             )
 
+            # Per-scan queue-wait / inference totals (telemetry only)
+            timing = ScanTiming()
+
             # Create tasks for all chunks
             tasks: List[asyncio.Task[QwenChunkAnalysis]] = []
             for chunk_text in chunks:
@@ -398,6 +401,8 @@ async def run_scan_pipeline(
                         request_timeout=settings.ollama_request_timeout,
                         num_predict=settings.ollama_num_predict,
                         num_ctx=settings.ollama_num_ctx,
+                        phase="chunk",
+                        timing=timing,
                     )
                 )
                 tasks.append(task)
@@ -453,6 +458,7 @@ async def run_scan_pipeline(
                 cache_hit=False,
                 chunks_analysed=len(analyses) + 1,
                 scan_latency_ms=latency_ms,
+                **_timing_fields(timing),
             )
             SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
             SCAN_LATENCY.observe(latency_ms / 1000)
@@ -501,6 +507,8 @@ async def run_scan_pipeline(
                     request_timeout=settings.ollama_request_timeout,
                     num_predict=settings.ollama_num_predict,
                     num_ctx=settings.ollama_num_ctx,
+                    phase="final_pass",
+                    timing=timing,
                 )
             except Exception as exc:
                 final_result = QwenChunkAnalysis(
@@ -541,6 +549,7 @@ async def run_scan_pipeline(
                     cache_hit=False,
                     chunks_analysed=len(analyses) + 1,
                     scan_latency_ms=latency_ms,
+                    **_timing_fields(timing),
                 )
                 SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
                 SCAN_LATENCY.observe(latency_ms / 1000)
@@ -569,6 +578,7 @@ async def run_scan_pipeline(
                 cache_hit=False,
                 chunks_analysed=len(analyses),
                 scan_latency_ms=latency_ms,
+                **_timing_fields(timing),
             )
             SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
             SCAN_LATENCY.observe(latency_ms / 1000)
@@ -591,6 +601,7 @@ async def run_scan_pipeline(
                 cache_hit=False,
                 chunks_analysed=len(analyses),
                 scan_latency_ms=latency_ms,
+                **_timing_fields(timing),
             )
             SCAN_TOTAL.labels(verdict="MALICIOUS").inc()
             SCAN_LATENCY.observe(latency_ms / 1000)
@@ -621,6 +632,7 @@ async def run_scan_pipeline(
             cache_hit=False,
             chunks_analysed=len(analyses),
             scan_latency_ms=latency_ms,
+            **_timing_fields(timing),
         )
 
         # Fire-and-forget cache write (only SAFE results)
@@ -641,6 +653,15 @@ async def run_scan_pipeline(
 # ======================================================================
 # Private Helpers
 # ======================================================================
+
+def _timing_fields(timing: ScanTiming) -> Dict[str, float]:
+    """ScanResult telemetry fields from a per-scan ScanTiming."""
+    return {
+        "queue_wait_ms": timing.queue_wait_ms,
+        "chunk_inference_ms": timing.chunk_inference_ms,
+        "final_pass_inference_ms": timing.final_pass_inference_ms,
+    }
+
 
 def _sanitise_threat_detail(reasoning: str) -> str:
     """

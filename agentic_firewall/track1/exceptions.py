@@ -26,7 +26,11 @@ class FirewallBaseException(Exception):
         detail: Human-readable description sent in the HTTP response body.
         session_id: Session that triggered the exception.
         threat_category: Threat classification string, if applicable.
+        t1_queue_wait_ms: Wait for Track 1's scan slot, when the exception
+            came from a Track 2 scan (telemetry; set by the router).
     """
+
+    t1_queue_wait_ms: Optional[float] = None
 
     def __init__(
         self,

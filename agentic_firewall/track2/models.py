@@ -106,6 +106,9 @@ class ScanResult(BaseModel):
         cache_hit: Whether result was served from Redis cache.
         chunks_analysed: Number of chunks sent to Qwen (0 on cache hit).
         scan_latency_ms: Wall-clock latency of the full pipeline.
+        queue_wait_ms: Total wait for chunk semaphore slots (telemetry).
+        chunk_inference_ms: Total LLM time across chunks (telemetry).
+        final_pass_inference_ms: LLM time of the final pass (telemetry).
     """
 
     request_id: str
@@ -118,6 +121,9 @@ class ScanResult(BaseModel):
     cache_hit: bool = False
     chunks_analysed: int = Field(default=0, ge=0)
     scan_latency_ms: float = Field(default=0.0, ge=0.0)
+    queue_wait_ms: float = Field(default=0.0, ge=0.0)
+    chunk_inference_ms: float = Field(default=0.0, ge=0.0)
+    final_pass_inference_ms: float = Field(default=0.0, ge=0.0)
 
 
 # ---------------------------------------------------------------------------

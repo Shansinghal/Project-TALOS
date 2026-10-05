@@ -51,10 +51,27 @@ SEMAPHORE_QUEUE_DEPTH = Gauge(
 # Histograms
 # ---------------------------------------------------------------------------
 
+# Covers real scans (10–110 s+) up to past the 300 s Track 1 budget.
 SCAN_LATENCY = Histogram(
     "track2_scan_latency_seconds",
     "End-to-end scan pipeline latency",
-    buckets=[0.1, 0.5, 1.0, 3.0, 6.0, 12.0],
+    buckets=[0.1, 0.5, 1.0, 3.0, 6.0, 12.0, 30.0, 60.0, 120.0, 180.0, 240.0, 300.0, 400.0],
+)
+
+# Time spent waiting for the chunk semaphore, separate from inference.
+CHUNK_QUEUE_WAIT = Histogram(
+    "track2_chunk_queue_wait_seconds",
+    "Wait for a chunk semaphore slot before inference",
+    ["phase"],  # chunk | final_pass
+    buckets=[0.01, 0.1, 0.5, 1.0, 5.0, 10.0, 30.0, 60.0, 120.0, 180.0, 300.0],
+)
+
+# Time inside the LLM call only (bounded by OLLAMA_REQUEST_TIMEOUT).
+CHUNK_INFERENCE_LATENCY = Histogram(
+    "track2_chunk_inference_seconds",
+    "LLM inference time per chunk or final pass",
+    ["phase"],  # chunk | final_pass
+    buckets=[0.5, 1.0, 3.0, 6.0, 12.0, 30.0, 60.0, 90.0, 120.0, 150.0],
 )
 
 CHUNK_COUNT = Histogram(
@@ -80,7 +97,7 @@ TIERED_FULL_PIPELINE_TOTAL = Counter(
 TIERED_GATE_LATENCY = Histogram(
     "track2_tiered_gate_latency_seconds",
     "Latency of the tiered gate decision (DeBERTa + allowlist check)",
-    buckets=[0.001, 0.005, 0.01, 0.05, 0.1, 0.5],
+    buckets=[0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0],
 )
 
 TIERED_BYPASS_TOKEN_COUNT = Histogram(
