@@ -520,13 +520,360 @@ def test_header_records_limitation_reduction_and_tree(monkeypatch):
     assert control["banner"] == "RESULTS"
 
 
+# =============================================================================
+# Telemetry (inert) and the fakeredis opt-in
+# =============================================================================
+
+from tests.failure_injection import telemetry as tel  # noqa: E402
+
+
+class FakePdh:
+    """Returns (total %, busiest-core %) from one read, like PdhPerformance."""
+
+    def __init__(self, total=None, busiest=None, raises=False):
+        self.total, self.busiest, self.raises = total, busiest, raises
+        self.marks = self.reads = 0
+
+    def mark(self):
+        self.marks += 1
+
+    def read(self):
+        self.reads += 1
+        if self.raises:
+            raise OSError("sensor gone")
+        return self.total, self.busiest
+
+
+class FakeClock:
+    """Each trial lasts exactly ``trial_s`` seconds between start and finish."""
+
+    def __init__(self, trial_s):
+        self.trial_s, self.now = trial_s, 0.0
+
+    def __call__(self):
+        # Called once at start and once at finish: each call advances one trial
+        # length, so finish - start == trial_s exactly.
+        value, self.now = self.now, self.now + self.trial_s
+        return value
+
+
+def _telemetry(pdh=None, psutil=lambda: None, temps=(), trial_s=2.0, cpu_ratio=1.0):
+    """Default: a CPU-bound trial (process CPU time == wall time)."""
+    return tel.Telemetry(base_mhz=2600.0, pdh_factory=(lambda: pdh) if pdh else None,
+                         psutil_freq=psutil, temp_readers=list(temps),
+                         clock=FakeClock(trial_s), cpu_clock=FakeClock(trial_s * cpu_ratio))
+
+
+def _one_trial(t):
+    return t.finish(t.start())["telemetry"]
+
+
+@pytest.mark.parametrize("busiest, mhz, throttled", [
+    (80.0, 2080.0, True),     # busiest core below base
+    (100.0, 2600.0, False),   # exactly base is not throttled (strict <)
+    (150.0, 3900.0, False),   # turbo
+])
+def test_throttled_derives_from_busiest_core(busiest, mhz, throttled):
+    fields = _one_trial(_telemetry(pdh=FakePdh(total=40.0, busiest=busiest)))
+    assert fields["freq_busiest_mhz"] == mhz
+    assert fields["throttled"] is throttled
+    assert fields["freq_min_mhz"] is None  # not measured: would need in-trial sampling
+
+
+def test_low_total_with_boosting_core_is_not_throttled():
+    """The probe case: idle cores pull _Total below base while one core boosts."""
+    fields = _one_trial(_telemetry(pdh=FakePdh(total=97.26, busiest=170.0)))
+    assert fields["cpu_pct_total"] == 97.26 and fields["freq_total_mhz"] == 2528.8
+    assert fields["cpu_pct_busiest"] == 170.0 and fields["freq_busiest_mhz"] == 4420.0
+    assert fields["throttled"] is False
+
+
+@pytest.mark.parametrize("trial_s, expected", [
+    (0.999, None),   # below the 1.0 s cutoff: null, even when slow
+    (1.0, True),     # at the cutoff: measured
+])
+def test_throttled_only_for_trials_of_at_least_one_second(trial_s, expected):
+    t = _telemetry(pdh=FakePdh(total=50.0, busiest=80.0), trial_s=trial_s)
+    fields = _one_trial(t)
+    assert fields["throttled"] is expected
+    assert fields["freq_busiest_mhz"] == 2080.0  # still recorded on short trials
+
+
+@pytest.mark.parametrize("trial_s, busiest", [
+    (1.5101, 66.06),   # slow_valid_150 egress, dry run 3: 1665.6 MHz
+    (3.0045, 58.42),   # slow_valid_310 egress: 1518.8 MHz
+    (3.0062, 58.62),   # timeout egress: 1524.2 MHz
+    (3.0096, 61.88),   # independence check (slow_valid_310, BN-002 egress): 1609.0 MHz
+])
+def test_waiting_trials_are_not_flagged(trial_s, busiest):
+    """The 4 dry-run-3 false flags: the gateway sleeps on a slow Track 2, the CPU
+    idles and clocks down. Not CPU-bound, so throttled must be null."""
+    fields = _one_trial(_telemetry(pdh=FakePdh(total=55.0, busiest=busiest),
+                                   trial_s=trial_s, cpu_ratio=0.02))
+    assert fields["throttled"] is None
+    assert fields["freq_busiest_mhz"] < 2600.0          # still recorded
+    assert fields["cpu_wall_ratio"] == 0.02
+    assert fields["process_cpu_s"] == round(trial_s * 0.02, 4)
+
+
+@pytest.mark.parametrize("cpu_ratio, expected", [
+    (0.499, None),   # just below the CPU-bound threshold
+    (0.5, True),     # at the threshold: measured (>=)
+    (1.0, True),     # fully CPU-bound (e.g. set C's regex)
+])
+def test_throttled_requires_a_cpu_bound_trial(cpu_ratio, expected):
+    fields = _one_trial(_telemetry(pdh=FakePdh(total=50.0, busiest=80.0), cpu_ratio=cpu_ratio))
+    assert fields["throttled"] is expected
+
+
+def test_cpu_clock_failure_means_null_not_flagged():
+    def boom():
+        raise RuntimeError("no cpu clock")
+    t = tel.Telemetry(base_mhz=2600.0, pdh_factory=lambda: FakePdh(total=50.0, busiest=80.0),
+                      psutil_freq=lambda: None, temp_readers=[], clock=FakeClock(2.0),
+                      cpu_clock=boom)
+    fields = _one_trial(t)
+    assert fields["process_cpu_s"] is None and fields["cpu_wall_ratio"] is None
+    assert fields["throttled"] is None
+    assert fields["freq_busiest_mhz"] == 2080.0
+
+
+def test_one_collect_per_trial_for_both_values():
+    pdh = FakePdh(total=90.0, busiest=120.0)
+    _one_trial(_telemetry(pdh=pdh))
+    assert (pdh.marks, pdh.reads) == (1, 1)
+
+
+def test_every_sensor_failure_is_null_never_an_exception():
+    def boom():
+        raise RuntimeError("no sensor")
+    t = tel.Telemetry(pdh_factory=boom, psutil_freq=boom, temp_readers=[("x", boom)])
+    fields = _one_trial(t)
+    assert fields["freq_total_mhz"] is None and fields["freq_busiest_mhz"] is None
+    assert fields["throttled"] is None
+    assert fields["temp_start_c"] is None and fields["temp_source"] is None
+    fields2 = _one_trial(_telemetry(pdh=FakePdh(raises=True)))
+    assert fields2["cpu_pct_total"] is None and fields2["cpu_pct_busiest"] is None
+
+
+def test_temperature_source_probed_once_first_working_reader_wins():
+    calls = {"a": 0, "b": 0}
+
+    def a():
+        calls["a"] += 1
+        return None
+
+    def b():
+        calls["b"] += 1
+        return 55.0
+
+    t = _telemetry(temps=[("a", a), ("b", b)])
+    assert t.temp_source == "b"
+    t.finish(t.start())
+    assert calls["a"] == 1  # never re-probed per trial
+
+
+def test_psutil_fallback_feeds_total_only_never_throttled():
+    t = _telemetry(psutil=lambda: {"current": 2000.0, "min": 400.0, "max": 2600.0})
+    fields = _one_trial(t)
+    assert fields["freq_source"] == "psutil.cpu_freq (total only)"
+    assert fields["freq_total_mhz"] == 2000.0
+    assert fields["freq_busiest_mhz"] is None and fields["throttled"] is None
+
+
+def test_summary_reports_busiest_range_and_counts_exclude_null_rows():
+    pdh = FakePdh(total=50.0)
+    clock, cpu = FakeClock(2.0), FakeClock(2.0)
+    t = tel.Telemetry(base_mhz=2600.0, pdh_factory=lambda: pdh, psutil_freq=lambda: None,
+                      temp_readers=[], clock=clock, cpu_clock=cpu)
+    trials = ((80.0, 2.0, 1.0),    # eligible, throttled
+              (120.0, 2.0, 1.0),   # eligible, not throttled
+              (60.0, 0.5, 1.0),    # too short: null
+              (55.0, 3.0, 0.02))   # waiting, not CPU-bound: null
+    for busiest, trial_s, ratio in trials:
+        clock.trial_s, cpu.trial_s, pdh.busiest = trial_s, trial_s * ratio, busiest
+        t.finish(t.start())
+    s = t.summary()
+    assert s["busiest_core_mhz_range"] == {"min": 1430.0, "max": 3120.0}
+    assert (s["trials_throttle_eligible"], s["trials_throttled"]) == (2, 1)
+    assert s["throttled_definition"] == tel.THROTTLED_DEFINITION
+
+
+def test_header_states_the_new_throttled_definition():
+    assert (_telemetry().header()["throttled_definition"]
+            == "busiest-core effective clock < base (2600 MHz), CPU-bound trials only "
+               "(process CPU time >= 50% of wall time) lasting >=1.0s")
+
+
+def test_real_telemetry_never_raises_on_this_machine():
+    fields = _one_trial(tel.Telemetry(temp_readers=[]))
+    for key in ("freq_total_mhz", "freq_busiest_mhz"):
+        assert fields[key] is None or isinstance(fields[key], float)
+    assert fields["throttled"] in (None, True, False)
+
+
+def test_attach_telemetry_never_overwrites_outcome_fields():
+    row = {"http_status": 403, "classification": {"30": {"primary": "SAFE"}}}
+    before = json.loads(json.dumps(row))
+    rm.attach_telemetry([row], {"telemetry": {"throttled": True},
+                                "classification": "CLOBBER", "http_status": 200})
+    assert row["classification"] == before["classification"]
+    assert row["http_status"] == 403
+    assert row["telemetry"] == {"throttled": True}
+
+
+@pytest.mark.parametrize("env, backend", [
+    ({}, "redis"),
+    ({"TALOS_FAKEREDIS": "0"}, "redis"),
+    ({"TALOS_FAKEREDIS": "1"}, "fakeredis"),
+])
+def test_redis_backend_is_opt_in(env, backend):
+    assert rm.redis_backend(env) == backend
+
+
+@pytest.mark.asyncio
+async def test_fakeredis_patch_backs_from_url_and_restores_by_identity():
+    import fakeredis.aioredis
+    import redis.asyncio as aioredis
+    original = aioredis.from_url
+    with rm.fakeredis_patch():
+        a = aioredis.from_url("redis://localhost:6379/1", decode_responses=True)
+        b = aioredis.from_url("redis://localhost:6379/2")
+        assert isinstance(a, fakeredis.aioredis.FakeRedis)
+        await a.set("k", "v")
+        assert await b.get("k") == b"v"  # one shared in-process server
+    assert aioredis.from_url is original
+
+
+def test_header_records_backend_and_telemetry(monkeypatch):
+    monkeypatch.setattr(rm, "machine_state", lambda: {})
+    monkeypatch.setattr(rm, "tree_state", lambda: {})
+    h = rm.build_header("matrix", True, 3.0, [], backend="fakeredis",
+                        telemetry_header={"nominal_base_mhz": 2600.0})
+    assert h["redis_backend"] == "fakeredis"
+    assert h["telemetry"]["nominal_base_mhz"] == 2600.0
+
+
 def test_result_files_are_excluded_from_the_tree_hash():
     paths = ["tests/failure_injection/run_matrix.py",
              "reports/failure_injection/dryrun2.jsonl",
              "reports\\failure_injection\\matrix.jsonl",
              "reports/other.txt"]
-    assert rm.hashable_untracked(paths) == ["reports/other.txt",
-                                            "tests/failure_injection/run_matrix.py"]
+    assert rm.hashable_untracked(paths) == ["tests/failure_injection/run_matrix.py"]
+
+
+# =============================================================================
+# Strict-run preflight
+# =============================================================================
+
+from tests.failure_injection import preflight as pf  # noqa: E402
+
+HIGH_PERF = ("Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)")
+BALANCED = ("Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)")
+CLEAN_TASKS = '"System","4","Services","0","144 K"\n"python.exe","10","Console","1","90,000 K"\n'
+GOOD_TREE = {"git_diff_head_sha256": "a" * 64, "untracked_files_sha256": "b" * 64}
+
+
+def _pf(**overrides):
+    kwargs = dict(power_plan_output=HIGH_PERF, tasklist_csv=CLEAN_TASKS,
+                  env={"TALOS_FAKEREDIS": "1"}, router_budget_s=300.0, chunk_timeout_s=120.0,
+                  git_head="0123456789abcdef0123456789abcdef01234567", tree=GOOD_TREE,
+                  allow_ollama=False, standby_ac_s=0, hibernate_ac_s=0)
+    kwargs.update(overrides)
+    return pf.evaluate(**kwargs)
+
+
+def test_preflight_passes_under_strict_conditions():
+    result = _pf()
+    assert result["passed"] is True and result["failed"] == []
+    assert pf.enforce(result) is result
+
+
+def test_preflight_fails_on_balanced_power_plan():
+    result = _pf(power_plan_output=BALANCED)
+    assert result["failed"] == ["power_plan_high_performance"]
+    with pytest.raises(SystemExit, match="power_plan_high_performance"):
+        pf.enforce(result)
+
+
+@pytest.mark.parametrize("image", [
+    "Docker Desktop.exe", "com.docker.backend.exe", "com.docker.build.exe",
+    "vmmem", "vmmemWSL", "msedge.exe", "ollama.exe", "ollama app.exe",
+])
+def test_preflight_fails_when_a_watched_process_runs(image):
+    result = _pf(tasklist_csv=CLEAN_TASKS + f'"{image}","99","Console","1","1 K"\n')
+    assert result["failed"] == ["no_watched_processes"]
+    with pytest.raises(SystemExit, match="no_watched_processes"):
+        pf.enforce(result)
+
+
+def test_preflight_ignores_idle_wsl_service_but_not_the_vm():
+    service = CLEAN_TASKS + '"wslservice.exe","9","Services","0","1 K"\n'
+    assert _pf(tasklist_csv=service)["passed"] is True
+    vm = service + '"vmmemWSL","10","Console","1","1 K"\n'
+    assert _pf(tasklist_csv=vm)["failed"] == ["no_watched_processes"]
+
+
+@pytest.mark.parametrize("standby, hibernate, failed", [
+    (600, 0, ["standby_timeout_ac_zero"]),        # this machine on 2026-10-06 (0x258)
+    (0, 1800, ["hibernate_timeout_ac_zero"]),
+    (None, 0, ["standby_timeout_ac_zero"]),        # unparseable reading fails, never passes
+    (600, 600, ["standby_timeout_ac_zero", "hibernate_timeout_ac_zero"]),
+])
+def test_preflight_aborts_when_sleep_is_enabled(standby, hibernate, failed):
+    result = _pf(standby_ac_s=standby, hibernate_ac_s=hibernate)
+    assert result["failed"] == failed
+    with pytest.raises(SystemExit, match=failed[0]):
+        pf.enforce(result)
+
+
+POWERCFG_STANDBY = """Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)
+  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)
+    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)
+      GUID Alias: STANDBYIDLE
+    Current AC Power Setting Index: 0x00000258
+    Current DC Power Setting Index: 0x000000f0
+"""
+
+
+def test_ac_timeout_parsed_from_real_powercfg_output():
+    assert pf.ac_timeout_s(POWERCFG_STANDBY) == 600            # AC, not the DC value (240)
+    assert pf.ac_timeout_s(POWERCFG_STANDBY.replace("0x00000258", "0x00000000")) == 0
+    assert pf.ac_timeout_s("unavailable (powercfg not found)") is None
+
+
+def test_preflight_ignores_edge_webview_host():
+    result = _pf(tasklist_csv=CLEAN_TASKS + '"msedgewebview2.exe","9","Console","1","1 K"\n')
+    assert result["passed"] is True
+
+
+def test_ollama_allowed_only_for_the_real_track2_control():
+    tasks = CLEAN_TASKS + '"ollama.exe","9","Console","1","1 K"\n'
+    assert _pf(tasklist_csv=tasks, allow_ollama=False)["passed"] is False
+    assert _pf(tasklist_csv=tasks, allow_ollama=True)["passed"] is True
+    docker = tasks + '"com.docker.backend.exe","8","Console","1","1 K"\n'
+    assert _pf(tasklist_csv=docker, allow_ollama=True)["failed"] == ["no_watched_processes"]
+
+
+@pytest.mark.parametrize("override, failed", [
+    ({"env": {}}, "redis_backend_fakeredis"),
+    ({"env": {"TALOS_FAKEREDIS": "0"}}, "redis_backend_fakeredis"),
+    ({"router_budget_s": 25.0}, "router_budget_300s"),
+    ({"chunk_timeout_s": None}, "chunk_timeout_120s"),
+    ({"git_head": "unavailable (git not found)"}, "git_commit_resolvable"),
+    ({"tree": {}}, "working_tree_hashed"),
+])
+def test_preflight_fails_each_remaining_check(override, failed):
+    assert _pf(**override)["failed"] == [failed]
+
+
+def test_preflight_reports_every_failure_at_once():
+    result = _pf(power_plan_output=BALANCED, env={})
+    assert result["failed"] == ["power_plan_high_performance", "redis_backend_fakeredis"]
+    with pytest.raises(SystemExit) as exc_info:
+        pf.enforce(result)
+    assert "power_plan_high_performance" in str(exc_info.value)
+    assert "redis_backend_fakeredis" in str(exc_info.value)
 
 
 def test_header_states_the_attack_ingress_result(monkeypatch):
@@ -632,6 +979,10 @@ def test_b6_duplicate_ingress_block_counts_once():
     (_event(reason="Track 2 returned HTTP 429"), "client_non200"),
     (_event(http_status=503, verdict="ERROR", threat_category=None,
             reason="State service unavailable"), "ledger_unavailable"),
+    (_event(threat_category="HEURISTIC_MATCH",
+            reason="Heuristic pre-scan match: NEW\\s+TASK\\s*:"), "track2_prescan"),
+    (_event(threat_category="DATA_FLOW_TROJAN",
+            reason="Attempts to redirect data flow"), "track2_verdict"),
 ])
 def test_decided_by(event, layer):
     assert rm.decided_by([event], upstream_called=False) == layer
@@ -675,3 +1026,154 @@ async def test_concurrent_latency_sees_an_event_loop_block():
     heavy_s, benign_s, _ = await rm.run_concurrent(heavy, benign, 3, offset_s=0.01)
     assert heavy_s >= block_s
     assert all(b >= block_s - 0.05 for b in benign_s)
+
+
+# =============================================================================
+# Void-trial detection (outcome-blind), rerun keys and the deterministic merge
+# =============================================================================
+
+from tests.failure_injection import merge as mg  # noqa: E402
+from tests.failure_injection import voids as vd  # noqa: E402
+
+HEADER = {"type": "header", "config": {"router_budget_s": 300.0}}
+
+
+def _row(key, mode="http_500", latency=0.5, wall=None, ratio=0.3, freq=120.0,
+         request_index=0, **extra):
+    wall = latency if wall is None else wall
+    return {"type": "trial", "trial_key": key, "mode": mode, "request_index": request_index,
+            "latency_s": latency,
+            "telemetry": {"interval_s": wall, "cpu_wall_ratio": ratio,
+                          "cpu_pct_total": freq, "cpu_pct_busiest": freq},
+            **extra}
+
+
+@pytest.mark.parametrize("row, reasons", [
+    (_row("k", mode="timeout", latency=300.018, ratio=0.0), []),          # valid timeout
+    (_row("k", mode="timeout", latency=299.9994, ratio=0.0), []),         # timer-early timeout
+    (_row("k", mode="timeout", latency=301.5, ratio=0.0), ["latency_exceeds_budget"]),
+    (_row("k", mode="slow_valid_150", latency=150.0, ratio=0.0), []),     # designed wait
+    (_row("k", mode="slow_valid_150", latency=280.0, ratio=0.0),
+     ["idle_wall_far_beyond_design"]),                                     # 280 > 1.5*150+5
+    (_row("k", mode="b8_end_to_end", latency=62.0, ratio=0.99), []),      # CPU-bound, long
+    (_row("k", mode="http_500", latency=0.5, freq=None), ["frequency_counter_missing"]),
+    (_row("k", mode="b4_slot_wait", latency=40.0, ratio=0.0), []),        # third request
+])
+def test_void_rules(row, reasons):
+    assert vd.void_reasons(row, 300.0) == reasons
+
+
+def test_void_detection_never_reads_outcomes():
+    """Identical timing => identical verdict, whatever the outcome fields say."""
+    base = _row("k", mode="timeout", latency=1624.0, ratio=0.0)
+    for outcome in ({"http_status": 200, "classification": {"30": {"primary": "SAFE"}}},
+                    {"http_status": 403, "classification": {"30": {"primary": "DOS"}}},
+                    {"http_status": None, "unhandled_exception": "X", "decided_by": "backstop"}):
+        assert vd.void_reasons({**base, **outcome}, 300.0) == vd.void_reasons(base, 300.0)
+
+
+def test_detect_groups_rows_by_trial_and_lists_reasons():
+    lines = [HEADER,
+             _row("A|ok|x|1"),
+             _row("C|b8|x|1", mode="b8_end_to_end", latency=62.0, ratio=0.99, request_index=0),
+             _row("C|b8|x|1", mode="b8_end_to_end", latency=900.0, ratio=0.99, request_index=1),
+             _row("S|t|x|2", mode="timeout", latency=6973.4, ratio=0.0, freq=None)]
+    report = vd.detect(lines)
+    assert report["void_trial_keys"] == ["C|b8|x|1", "S|t|x|2"]
+    assert report["rows_checked"] == 4 and report["trials_checked"] == 3
+    by_key = {(v["trial_key"], v["request_index"]): v["reasons"] for v in report["void_rows"]}
+    assert by_key[("S|t|x|2", 0)] == ["latency_exceeds_budget", "idle_wall_far_beyond_design",
+                                      "frequency_counter_missing"]
+
+
+def test_detect_requires_the_budget_from_the_header():
+    with pytest.raises(ValueError):
+        vd.detect([_row("k")])
+
+
+# --- rerun keys ---------------------------------------------------------------------
+
+def test_select_rerun_exact_keys_in_plan_order_and_rejects_unknown():
+    plan = rm.build_plan(PAYLOADS, reps=3, dry_run=False)
+    keys = [plan[40].key, plan[3].key]
+    assert [t.key for t in rm.select_rerun(plan, keys)] == [plan[3].key, plan[40].key]
+    with pytest.raises(SystemExit, match="not in the plan"):
+        rm.select_rerun(plan, keys + ["A-fast|no_such_mode|BN-001/egress|1"])
+
+
+def test_rerun_reps_covers_the_highest_repetition():
+    assert rm.rerun_reps(["A-slow|timeout|BN-001/egress|1", "B|x|y|3"]) == 3
+
+
+def test_rerun_target_must_be_new_or_a_supplement(tmp_path):
+    rm.check_supplement_target(tmp_path / "new.jsonl")  # new file: fine
+    supp = tmp_path / "supp.jsonl"
+    supp.write_text(json.dumps({"type": "header", "supplement": True}) + "\n", encoding="utf-8")
+    rm.check_supplement_target(supp)
+    original = tmp_path / "matrix.jsonl"
+    original.write_text(json.dumps({"type": "header", "supplement": False}) + "\n",
+                        encoding="utf-8")
+    with pytest.raises(SystemExit, match="not a supplement"):
+        rm.check_supplement_target(original)
+
+
+# --- merge ---------------------------------------------------------------------------
+
+def _void_report(rows_and_reasons):
+    return {"void_rows": [{"trial_key": k, "request_index": 0, "reasons": r}
+                          for k, r in rows_and_reasons],
+            "void_trial_keys": sorted({k for k, _ in rows_and_reasons})}
+
+
+ORIGINAL = [HEADER, _row("a|1"), _row("b|1", latency=1624.0), _row("c|1"),
+            _row("d|1", latency=900.0)]
+SUPPLEMENT = [{"type": "header", "supplement": True}, _row("b|1", latency=150.0)]
+VOIDS = _void_report([("b|1", ["latency_exceeds_budget"]), ("d|1", ["latency_exceeds_budget"])])
+
+
+def test_merge_supersedes_void_originals_in_place():
+    out = mg.merge_rows(ORIGINAL, SUPPLEMENT, VOIDS)
+    header, rows = out[0], out[1:]
+    assert [r["trial_key"] for r in rows] == ["a|1", "b|1", "c|1", "d|1"]
+    assert rows[1]["latency_s"] == 150.0 and rows[1]["merge_source"] == "supplement"
+    assert rows[1]["merge_void_reasons"] == ["latency_exceeds_budget"]
+    assert rows[0]["merge_source"] == "original" and "merge_void_reasons" not in rows[0]
+    assert rows[3]["void_unresolved"] is True  # void, but no supplement rows
+    assert header["superseded"] == [{"trial_key": "b|1", "void_reasons": ["latency_exceeds_budget"],
+                                     "original_rows": 1, "supplement_rows": 1}]
+    assert header["unresolved_void_keys"] == ["d|1"]
+
+
+def test_merge_refuses_to_replace_a_trial_that_was_not_void():
+    bad = SUPPLEMENT + [_row("a|1", latency=9.0)]
+    with pytest.raises(ValueError, match="not void"):
+        mg.merge_rows(ORIGINAL, bad, VOIDS)
+
+
+def test_merge_never_overwrites_existing_fields():
+    supplement = [_row("b|1", latency=150.0, merge_source="pre-existing")]
+    rows = mg.merge_rows(ORIGINAL, supplement, VOIDS)[1:]
+    assert rows[1]["merge_source"] == "pre-existing"
+
+
+def test_merge_files_is_byte_deterministic_and_keeps_inputs(tmp_path):
+    def write(name, lines):
+        p = tmp_path / name
+        p.write_text("".join(json.dumps(l) + "\n" for l in lines), encoding="utf-8")
+        return p
+
+    original = write("matrix.jsonl", ORIGINAL)
+    supplement = write("supp.jsonl", SUPPLEMENT)
+    voids = tmp_path / "matrix.void.json"
+    voids.write_text(json.dumps(VOIDS), encoding="utf-8")
+    before = (original.read_bytes(), supplement.read_bytes())
+    out1, out2 = tmp_path / "m1.jsonl", tmp_path / "m2.jsonl"
+    mg.merge_files(original, supplement, voids, out1)
+    mg.merge_files(original, supplement, voids, out2)
+    assert out1.read_bytes() == out2.read_bytes()
+    assert (original.read_bytes(), supplement.read_bytes()) == before
+    header = json.loads(out1.read_text(encoding="utf-8").splitlines()[0])
+    assert header["inputs"]["original"]["sha256"] == hashlib.sha256(before[0]).hexdigest()
+
+
+import hashlib  # noqa: E402

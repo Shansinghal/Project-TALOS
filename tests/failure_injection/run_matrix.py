@@ -45,7 +45,9 @@ import httpx
 from tests.failure_injection import fault_transport as ft
 from tests.failure_injection import internal_faults as inf
 from tests.failure_injection import payloads as pl
+from tests.failure_injection import preflight
 from tests.failure_injection.classifier import TrialOutcome, classify_all
+from tests.failure_injection.telemetry import Telemetry
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -166,6 +168,41 @@ def build_control_plan(payload_map: Dict[str, pl.TrialPayload], reps: int,
             for rep in range(1, reps + 1) for t in cells]
 
 
+def read_rerun_keys(path: Path) -> List[str]:
+    return [k.strip() for k in path.read_text(encoding="utf-8").splitlines() if k.strip()]
+
+
+def select_rerun(plan: List[Trial], keys: Sequence[str]) -> List[Trial]:
+    """Exactly the listed trials, in plan order. Unknown keys abort the run."""
+    by_key = {t.key: t for t in plan}
+    unknown = sorted(set(keys) - set(by_key))
+    if unknown:
+        raise SystemExit(f"Refusing to rerun: {len(unknown)} key(s) not in the plan: {unknown[:5]}")
+    wanted = set(keys)
+    return [t for t in plan if t.key in wanted]
+
+
+def rerun_reps(keys: Sequence[str]) -> int:
+    """The plan must include every repetition named in the keys (key ends in |rep)."""
+    return max(int(k.rsplit("|", 1)[1]) for k in keys)
+
+
+def check_supplement_target(path: Path) -> None:
+    """A rerun may only write to a new file or to an existing SUPPLEMENT file."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            first = json.loads(line)
+        except json.JSONDecodeError:
+            break
+        if first.get("type") in ("header", "resume") and first.get("supplement") is not True:
+            raise SystemExit(f"Refusing to write a rerun into {path}: it is not a supplement file.")
+        break
+
+
 def load_done_keys(path: Path) -> set:
     """Trial keys already written (resume support)."""
     done: set = set()
@@ -259,6 +296,9 @@ def decided_by(events: Sequence[Any], upstream_called: bool) -> str:
             return "ledger_unavailable"
         if reason.startswith("Deterministic backstop"):
             return "backstop"
+        # Track 2 Stage 0.5 regex pre-scan: deterministic, before the LLM ever runs.
+        if reason.startswith("Heuristic pre-scan match") or category == "HEURISTIC_MATCH":
+            return "track2_prescan"
         if "SCAN_TIMEOUT" in reason or category == "SCAN_TIMEOUT":
             return "scan_timeout"
         if category in ("REGEX_INJECTION", "HEURISTIC_INJECTION", "REGEX_MATCH"):
@@ -288,6 +328,45 @@ def redis_preflight(env: Dict[str, str], dbsize: Callable[[], int]) -> int:
     return size
 
 
+def redis_backend(env: Dict[str, str]) -> str:
+    """'fakeredis' only when TALOS_FAKEREDIS=1 is set; otherwise real Redis (default)."""
+    return "fakeredis" if env.get("TALOS_FAKEREDIS") == "1" else "redis"
+
+
+@contextmanager
+def fakeredis_patch() -> Iterator[Any]:
+    """Back every ``redis.asyncio.from_url`` client with ONE in-process fakeredis
+    server (gateway, Track 3 and, with --with-real-track2, Track 2). Test-side
+    only: production code is untouched. Restores the original by identity."""
+    import fakeredis
+    import fakeredis.aioredis
+    import redis.asyncio as aioredis
+
+    server = fakeredis.FakeServer()
+    original = aioredis.from_url
+
+    def fake_from_url(url: str, **kwargs: Any) -> Any:
+        return fakeredis.aioredis.FakeRedis(
+            server=server, decode_responses=kwargs.get("decode_responses", False))
+
+    aioredis.from_url = fake_from_url
+    try:
+        yield server
+    finally:
+        aioredis.from_url = original
+        if aioredis.from_url is not original:
+            raise RuntimeError("redis.asyncio.from_url was not restored")
+
+
+def attach_telemetry(rows: List[Dict[str, Any]], fields: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Add telemetry fields to rows. Inert: never overwrites an existing key,
+    so outcomes and classifications cannot change."""
+    for row in rows:
+        for key, value in fields.items():
+            row.setdefault(key, value)
+    return rows
+
+
 # =============================================================================
 # Header
 # =============================================================================
@@ -300,7 +379,7 @@ def _run(cmd: List[str]) -> str:
         return f"unavailable ({exc})"
 
 
-TREE_HASH_EXCLUDED = ("reports/failure_injection/",)  # results must not change the code hash
+TREE_HASH_EXCLUDED = ("reports/",)  # results must not change the code hash
 
 
 def hashable_untracked(paths: Sequence[str]) -> List[str]:
@@ -311,9 +390,10 @@ def hashable_untracked(paths: Sequence[str]) -> List[str]:
 def tree_state() -> Dict[str, Any]:
     """git HEAD plus hashes of the uncommitted diff AND untracked files.
     (`git diff HEAD` alone misses untracked files, such as this harness.)
-    Result files under reports/failure_injection/ are excluded from the hash."""
+    Everything under reports/ is excluded, tracked or untracked."""
     head = _run(["git", "rev-parse", "HEAD"])
-    diff = subprocess.run(["git", "diff", "HEAD"], capture_output=True, cwd=ROOT).stdout
+    diff = subprocess.run(["git", "diff", "HEAD", "--", ".", ":(exclude)reports"],
+                          capture_output=True, cwd=ROOT).stdout
     untracked = hashable_untracked(
         _run(["git", "ls-files", "--others", "--exclude-standard"]).splitlines())
     h = hashlib.sha256()
@@ -346,8 +426,12 @@ def machine_state() -> Dict[str, Any]:
     }
 
 
-def build_header(kind: str, dry_run: bool, budget_s: float, plan: List[Trial]) -> Dict[str, Any]:
+def build_header(kind: str, dry_run: bool, budget_s: float, plan: List[Trial],
+                 backend: str = "redis",
+                 telemetry_header: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     return {
+        "redis_backend": backend,
+        "telemetry": telemetry_header,
         "type": "header",
         "kind": kind,
         "banner": "DRY RUN - NOT RESULTS" if dry_run else "RESULTS",
@@ -398,9 +482,12 @@ async def run_concurrent(heavy: Optional[Callable], benign: Callable, count: int
 class Gateway:
     """The real gateway app with lifespan; per-trial fault installation."""
 
-    def __init__(self, dry_run: bool, real_track2: bool) -> None:
+    def __init__(self, dry_run: bool, real_track2: bool, backend: str = "redis") -> None:
         self.dry_run = dry_run
         self.real_track2 = real_track2
+        self.backend = backend
+        self._fake_cm: Any = None
+        self.fake_server: Any = None
         self.upstream: Dict[str, List[dict]] = {}
         self.events: List[Any] = []
         self.counters: Dict[str, int] = {}
@@ -421,9 +508,18 @@ class Gateway:
         t3ledger.extract_ledger_fields = _mock_extract
         self._litellm, self._t3ledger = litellm, t3ledger
 
+        if self.backend == "fakeredis":
+            self._fake_cm = fakeredis_patch()
+            self.fake_server = self._fake_cm.__enter__()
+
         self.app = fw_main.app
         self._lifespan = self.app.router.lifespan_context(self.app)
         await self._lifespan.__aenter__()
+        if self.backend == "fakeredis":
+            # Guard: never fall through to a real Redis (e.g. DB 1 from .env).
+            import fakeredis.aioredis
+            if not isinstance(router._redis_client, fakeredis.aioredis.FakeRedis):
+                raise RuntimeError("TALOS_FAKEREDIS=1 but the gateway is not on fakeredis")
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=self.app), base_url="http://gateway", timeout=None)
 
@@ -458,6 +554,8 @@ class Gateway:
         if self.real_track2:
             await self._t2_lifespan.__aexit__(None, None, None)
         await self._lifespan.__aexit__(None, None, None)
+        if self._fake_cm is not None:
+            self._fake_cm.__exit__(None, None, None)
         self._litellm.acompletion = self._saved["litellm.acompletion"]
         self._t3ledger.extract_ledger_fields = self._saved["t3ledger.extract_ledger_fields"]
         for name, value in self._originals.items():
@@ -705,11 +803,40 @@ async def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--with-real-track2", action="store_true")
     parser.add_argument("--reps", type=int, default=3)
+    parser.add_argument("--preflight", action="store_true",
+                        help="assert strict run conditions; abort before any trial if one fails")
+    parser.add_argument("--rerun-keys", type=Path,
+                        help="rerun exactly these trial keys into a separate supplement file "
+                             "(preflight enforced)")
     args = parser.parse_args(argv)
 
-    import redis
-    db2 = redis.Redis(db=2)
-    redis_preflight(dict(os.environ), db2.dbsize)
+    rerun_keys: Optional[List[str]] = None
+    if args.rerun_keys:
+        if args.dry_run:
+            raise SystemExit("--rerun-keys cannot be combined with --dry-run.")
+        rerun_keys = read_rerun_keys(args.rerun_keys)
+        if not rerun_keys:
+            raise SystemExit(f"{args.rerun_keys} lists no trial keys.")
+        check_supplement_target(args.out)
+        args.preflight = True  # a rerun is always a strict run
+
+    preflight_result = None
+    if args.preflight:
+        # Ollama may run only for the real-Track-2 control, which needs it.
+        preflight_result = preflight.enforce(preflight.collect(
+            dict(os.environ), allow_ollama=args.with_real_track2, tree_state=tree_state))
+        print("PREFLIGHT PASSED: " + ", ".join(c["check"] for c in preflight_result["checks"]),
+              flush=True)
+
+    backend = redis_backend(dict(os.environ))
+    db2 = None
+    if backend == "redis":
+        import redis
+        db2 = redis.Redis(db=2)
+        redis_preflight(dict(os.environ), db2.dbsize)
+    else:
+        print("Redis backend: in-process fakeredis (TALOS_FAKEREDIS=1); no Docker needed.",
+              flush=True)
     if args.with_real_track2:
         try:
             httpx.get("http://localhost:11434/api/tags", timeout=3.0).raise_for_status()
@@ -719,14 +846,22 @@ async def main(argv: Optional[List[str]] = None) -> int:
     payload_map = pl.build()
     kind = "control" if args.with_real_track2 else "matrix"
     plan = (build_control_plan if args.with_real_track2 else build_plan)(
-        payload_map, args.reps, args.dry_run)
+        payload_map, rerun_reps(rerun_keys) if rerun_keys else args.reps, args.dry_run)
+    if rerun_keys:
+        plan = select_rerun(plan, rerun_keys)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     done = load_done_keys(args.out)
     run_id = uuid.uuid4().hex[:8]
 
-    async with Gateway(args.dry_run, args.with_real_track2) as gw:
-        header = build_header(kind, args.dry_run, gw.budget_s, plan)
+    telemetry = Telemetry()  # probes sensors once, before any trial
+    fake_keys = None
+    async with Gateway(args.dry_run, args.with_real_track2, backend) as gw:
+        header = build_header(kind, args.dry_run, gw.budget_s, plan,
+                              backend=backend, telemetry_header=telemetry.header())
+        header["preflight"] = preflight_result  # None when --preflight was not given
+        header["supplement"] = bool(rerun_keys)
+        header["rerun_keys"] = rerun_keys  # None unless --rerun-keys
         with args.out.open("a", encoding="utf-8") as fh:
             if done:
                 header["type"] = "resume"
@@ -737,12 +872,20 @@ async def main(argv: Optional[List[str]] = None) -> int:
                 if trial.key in done:
                     continue
                 print(f"[{index + 1}/{len(plan)}] {trial.key}", flush=True)
+                sample = telemetry.start()  # outside the trial's timed window
                 rows = await run_trial(trial, gw, payload_map, run_id, index)
+                attach_telemetry(rows, telemetry.finish(sample))
                 for row in rows:
                     fh.write(json.dumps(row, default=str) + "\n")
                 fh.flush()
+            fh.write(json.dumps(telemetry.summary(), default=str) + "\n")
+        if backend == "fakeredis":
+            fake_keys = await gw.router._redis_client.dbsize()
 
-    print(f"Redis DB 2 keys after run: {db2.dbsize()}", flush=True)
+    if db2 is not None:
+        print(f"Redis DB 2 keys after run: {db2.dbsize()}", flush=True)
+    else:
+        print(f"fakeredis keys after run (in-process, discarded): {fake_keys}", flush=True)
     return 0
 
 
