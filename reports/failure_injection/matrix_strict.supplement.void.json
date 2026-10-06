@@ -1,0 +1,13 @@
+{
+ "budget_s": 300.0,
+ "rows_checked": 21,
+ "rules": {
+  "budget_tolerance_s": 1.0,
+  "design_factor": 1.5,
+  "design_slack_s": 5.0,
+  "idle_cpu_ratio": 0.01
+ },
+ "trials_checked": 19,
+ "void_rows": [],
+ "void_trial_keys": []
+}

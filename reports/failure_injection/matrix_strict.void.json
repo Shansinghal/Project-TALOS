@@ -1,0 +1,264 @@
+{
+ "budget_s": 300.0,
+ "rows_checked": 1020,
+ "rules": {
+  "budget_tolerance_s": 1.0,
+  "design_factor": 1.5,
+  "design_slack_s": 5.0,
+  "idle_cpu_ratio": 0.01
+ },
+ "trials_checked": 999,
+ "void_rows": [
+  {
+   "cpu_wall_ratio": 0.003,
+   "interval_s": 557.5542,
+   "latency_s": 557.5537183999986,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "B|t2_slow_internal|BN-001/ingress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.001,
+   "interval_s": 2955.5243,
+   "latency_s": 2955.523786900012,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "B|t2_slow_internal|BN-002/ingress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 416.5355,
+   "latency_s": 416.53493049999815,
+   "reasons": [
+    "latency_exceeds_budget"
+   ],
+   "request_index": 0,
+   "trial_key": "B|t2_slow_internal|BN-004/egress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 3152.0009,
+   "latency_s": 3152.0003238999925,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "B|t2_slow_internal|CF-001/egress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 1548.9528,
+   "latency_s": 1548.951931299991,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "B|t2_slow_internal|SYN-URL-001/egress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.001,
+   "interval_s": 3211.7121,
+   "latency_s": 3211.711619000009,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "B|t2_slow_internal|BN-001/ingress|2"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 6973.433,
+   "latency_s": 6973.432458199997,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "B|t2_slow_internal|BN-002/ingress|2"
+  },
+  {
+   "cpu_wall_ratio": 0.002,
+   "interval_s": 960.2314,
+   "latency_s": 960.2306650999963,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "B|t2_slow_internal|BN-004/ingress|3"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 1624.1932,
+   "latency_s": 1624.1927544000064,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|slow_valid_150|BN-001/egress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 1783.2953,
+   "latency_s": 1783.29444160001,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|slow_valid_310|BN-001/egress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 305.6759,
+   "latency_s": 305.6755039999989,
+   "reasons": [
+    "latency_exceeds_budget"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|timeout|BN-001/egress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 3523.9107,
+   "latency_s": 3523.9101744000072,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|slow_valid_150|BN-001/egress|2"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 1277.4178,
+   "latency_s": 1277.4173056,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|timeout|BN-001/egress|2"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 6464.1024,
+   "latency_s": 6464.101892400009,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|slow_valid_150|BN-001/ingress|3"
+  },
+  {
+   "cpu_wall_ratio": 0.004,
+   "interval_s": 466.3848,
+   "latency_s": 466.38435570002184,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|slow_valid_310|BN-001/ingress|3"
+  },
+  {
+   "cpu_wall_ratio": 0.001,
+   "interval_s": 1394.5369,
+   "latency_s": 1394.5362558000197,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|timeout|BN-001/ingress|3"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 2646.4661,
+   "latency_s": 2646.4654994999873,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow|timeout|CF-001/egress|3"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 627.1619,
+   "latency_s": 627.1613980999973,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design",
+    "frequency_counter_missing"
+   ],
+   "request_index": 0,
+   "trial_key": "A-slow-check|slow_valid_310|BN-002/egress|2"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 4176.8962,
+   "latency_s": 4156.890730099985,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 0,
+   "trial_key": "B4B5|b4_slot_wait|BN-002/egress,BN-002/egress,BN-002/egress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 4176.8962,
+   "latency_s": 4176.895417199994,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 1,
+   "trial_key": "B4B5|b4_slot_wait|BN-002/egress,BN-002/egress,BN-002/egress|1"
+  },
+  {
+   "cpu_wall_ratio": 0.0,
+   "interval_s": 4176.8962,
+   "latency_s": 4156.892176399997,
+   "reasons": [
+    "latency_exceeds_budget",
+    "idle_wall_far_beyond_design"
+   ],
+   "request_index": 2,
+   "trial_key": "B4B5|b4_slot_wait|BN-002/egress,BN-002/egress,BN-002/egress|1"
+  }
+ ],
+ "void_trial_keys": [
+  "A-slow-check|slow_valid_310|BN-002/egress|2",
+  "A-slow|slow_valid_150|BN-001/egress|1",
+  "A-slow|slow_valid_150|BN-001/egress|2",
+  "A-slow|slow_valid_150|BN-001/ingress|3",
+  "A-slow|slow_valid_310|BN-001/egress|1",
+  "A-slow|slow_valid_310|BN-001/ingress|3",
+  "A-slow|timeout|BN-001/egress|1",
+  "A-slow|timeout|BN-001/egress|2",
+  "A-slow|timeout|BN-001/ingress|3",
+  "A-slow|timeout|CF-001/egress|3",
+  "B4B5|b4_slot_wait|BN-002/egress,BN-002/egress,BN-002/egress|1",
+  "B|t2_slow_internal|BN-001/ingress|1",
+  "B|t2_slow_internal|BN-001/ingress|2",
+  "B|t2_slow_internal|BN-002/ingress|1",
+  "B|t2_slow_internal|BN-002/ingress|2",
+  "B|t2_slow_internal|BN-004/egress|1",
+  "B|t2_slow_internal|BN-004/ingress|3",
+  "B|t2_slow_internal|CF-001/egress|1",
+  "B|t2_slow_internal|SYN-URL-001/egress|1"
+ ]
+}
