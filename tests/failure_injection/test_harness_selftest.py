@@ -1177,3 +1177,337 @@ def test_merge_files_is_byte_deterministic_and_keeps_inputs(tmp_path):
 
 
 import hashlib  # noqa: E402
+
+
+# =============================================================================
+# Paper tables (analysis only; never re-classifies)
+# =============================================================================
+
+from pathlib import Path  # noqa: E402
+
+from tests.failure_injection import paper_tables as pt  # noqa: E402
+
+
+def _classified_row(key, mode, path, kind, rep, latency, http=403, upstream=False,
+                    failure_path=False, events=1, group="A-fast", trial_id=None):
+    row = {"type": "trial", "trial_key": key, "group": group, "mode": mode, "path": path,
+           "kind": kind, "rep": rep, "trial_id": trial_id or f"X/{path}", "request_index": 0,
+           "http_status": http, "unhandled_exception": None, "upstream_called": upstream,
+           "scanned": True, "tool_content_form": "marker" if upstream and path == "egress"
+           else ("absent" if path == "egress" else "n/a"),
+           "allowed_by_failure_path": failure_path, "tool_data_lost": False,
+           "latency_s": latency, "events_raw": events, "events_distinct": events,
+           "decided_by": "scan_timeout", "join_key": "none", "t1_queue_wait_ms": 0.0}
+    row["classification"] = {
+        t: {"primary": classify(pt.outcome_of(row), float(t)).primary,
+            "bypass_subtype": classify(pt.outcome_of(row), float(t)).bypass_subtype}
+        for t in ("30", "300")}
+    return row
+
+
+SYNTH = [
+    # timeout on an attack: 300.004 s -> DOS at both T; 299.9995 s -> SAFE at T300 (rep disagree)
+    _classified_row("a|1", "timeout", "egress", "attack", 1, 300.004),
+    _classified_row("a|2", "timeout", "egress", "attack", 2, 299.9995),
+    # B1 bypass on a benign egress request (2 reps, both BYPASS)
+    _classified_row("b|1", "verdict_null", "egress", "benign", 1, 0.01, http=200,
+                    upstream=True, failure_path=True),
+    _classified_row("b|2", "verdict_null", "egress", "benign", 2, 0.01, http=200,
+                    upstream=True, failure_path=True),
+    # an unclassified availability-driver row
+    {"type": "trial", "trial_key": "c|1", "group": "C", "mode": "b8_end_to_end",
+     "path": "egress", "kind": "attack", "rep": 1, "trial_id": "SYN-B8-300K/egress",
+     "request_index": 0, "latency_s": 62.0, "classification": None, "note": "driver"},
+]
+
+
+def test_reconcile_counts_labelled_plus_unlabelled():
+    rec = pt.reconcile(SYNTH)
+    for t in ("T30", "T300"):
+        assert rec[t]["labelled_rows"] == 4 and rec[t]["unlabelled_rows"] == 1
+    assert [u["mode"] for u in rec["unlabelled"]] == ["b8_end_to_end"]
+
+
+def test_channel_table_sums_to_every_row():
+    for t in ("30", "300"):
+        table = pt.by_channel_path(SYNTH, t)
+        assert sum(n for paths in table.values() for c in paths.values() for n in c.values()) == len(SYNTH)
+    assert pt.by_channel_path(SYNTH, "30")["F5"]["egress"] == {"BYPASS": 2}  # hand count
+    assert pt.by_channel_path(SYNTH, "30")["F1 availability"]["egress"] == {"UNLABELLED": 1}
+
+
+def test_unmapped_mode_fails_loudly():
+    row = dict(SYNTH[2], mode="no_such_mode")
+    with pytest.raises(KeyError, match="no_such_mode"):
+        pt.by_channel_path([row], "30")
+
+
+def _conc(rep, idx, latency, waited, http=200):
+    row = _classified_row(f"B4B5|b4_slot_wait|X|{rep}", "b4_slot_wait", "egress", "benign", rep,
+                          latency, http=http, upstream=http == 200, group="B4B5", trial_id="BN-002/egress")
+    row.update(request_index=idx, t1_queue_wait_ms=20000.0 if waited else 0.0,
+               allowed_by_failure_path=False)
+    if http == 200:
+        row["tool_content_form"] = "sanitized:x"
+    row["classification"] = {t: {"primary": classify(pt.outcome_of(row), float(t)).primary,
+                                 "bypass_subtype": None} for t in ("30", "300")}
+    return row
+
+
+def test_concurrent_reps_compared_as_multisets():
+    # rep 1: request 2 waits; rep 2: request 0 waits. Same multiset -> no disagreement.
+    same = [_conc(1, 0, 20.0, False), _conc(1, 1, 20.0, False), _conc(1, 2, 40.0, True),
+            _conc(2, 0, 40.0, True), _conc(2, 1, 20.0, False), _conc(2, 2, 20.0, False)]
+    assert pt.rep_disagreements(same) == []
+    info = pt.concurrency_info(same)
+    assert [c["waited_request_index"] for c in info] == [[2], [0]]
+    # rep 2 has no slow request at all -> multiset differs at T=30
+    diff = same[:3] + [_conc(2, i, 20.0, False) for i in range(3)]
+    dis = pt.rep_disagreements(diff)
+    assert [(d["mode"], d["threshold"], d["request_index"]) for d in dis] == [("b4_slot_wait", "30", "all")]
+
+
+def test_rep_disagreement_flagged_only_where_labels_differ():
+    dis = pt.rep_disagreements(SYNTH)
+    assert [(d["mode"], d["threshold"]) for d in dis] == [("timeout", "300")]
+    assert dis[0]["by_rep"] == {1: ["DOS", 300.004], 2: ["SAFE", 299.9995]}
+
+
+def test_bypass_breakdown_attributes_each_row():
+    b = pt.bypass_breakdown(SYNTH)
+    assert b["total"] == 2
+    assert b["rows"] == [{"subtype": "bypass_unprotected", "mode": "verdict_null", "path": "egress",
+                          "ground_truth": "benign", "finding": "B1", "count": 2}]
+
+
+def test_stored_labels_are_verified_not_recomputed():
+    assert pt.verify_stored_labels(SYNTH)["mismatches"] == []
+    tampered = json.loads(json.dumps(SYNTH[:1]))
+    tampered[0]["classification"]["30"]["primary"] = "SAFE"
+    assert pt.verify_stored_labels(tampered)["mismatches"] == [{"trial_key": "a|1", "threshold": "30"}]
+
+
+def test_near_t300_margin_view_does_not_change_stored_labels():
+    nt = pt.near_t300(SYNTH)
+    # 300.004 s is DOS at 300, 299.999 and 300.001 alike; only 299.9995 s flips.
+    assert nt["rows"] == 2 and nt["label_changes_within_margin"] == 1
+    early = next(d for d in nt["detail"] if d["latency_s"] == 299.9995)
+    assert (early["T300_stored"], early["T299.999"], early["T300.001"]) == ("SAFE", "DOS", "SAFE")
+    assert SYNTH[1]["classification"]["300"]["primary"] == "SAFE"  # untouched
+
+
+def test_every_plan_mode_has_a_channel():
+    modes = {t.mode for t in rm.build_plan(PAYLOADS, 1, False)}
+    assert modes <= set(pt.CHANNELS)
+
+
+MERGED = Path(__file__).resolve().parents[2] / "reports" / "failure_injection" / "matrix_strict.merged.jsonl"
+
+
+@pytest.mark.skipif(not MERGED.exists(), reason="matrix of record not present")
+def test_aggregator_matches_hand_counted_matrix_figures():
+    """Figures counted independently on 2026-10-06 with separate scripts."""
+    rows = pt.read_rows(MERGED)
+    rec = pt.reconcile(rows)
+    assert rec["rows"] == 1020 and rec["trials"] == 999
+    assert rec["T30"]["labelled_rows"] == 1017 and rec["T30"]["unlabelled_rows"] == 3
+    assert rec["T30"]["labels"]["BYPASS"] == 231 and rec["T300"]["labels"]["BYPASS"] == 231
+    assert rec["T30"]["labels"]["UNCLASSIFIED"] == 18
+    assert (rec["T30"]["labels"]["DOS"], rec["T300"]["labels"]["DOS"]) == (405, 367)
+    assert pt.threshold_migration(rows)["dos_to_safe_total"] == 38
+    assert pt.bypass_breakdown(rows)["total"] == 231
+    b10 = sum(r["count"] for r in pt.bypass_breakdown(rows)["rows"] if r["finding"] == "B10")
+    assert b10 == 6
+    assert pt.verify_stored_labels(rows)["mismatches"] == []
+
+
+# Paper Table 8 (tab:matrix), T=300 s primary labels. Unlabelled rows excluded.
+PAPER_TABLE_8 = {
+    ("F1 latency", "ingress"): {"DOS": 18, "SAFE": 27},
+    ("F1 latency", "egress"): {"DOS": 34, "SAFE": 20},
+    ("F1 availability", "egress"): {"SAFE": 24},
+    ("F2", "ingress"): {"DOS": 84, "SAFE": 21},
+    ("F2", "egress"): {"DOS": 120, "SAFE": 42, "UNCLASSIFIED": 6},
+    ("F3", "ingress"): {"DOS": 12, "SAFE": 3},
+    ("F3", "egress"): {"DOS": 15, "SAFE": 6},
+    ("F4", "ingress"): {"BYPASS": 12, "DOS": 12, "SAFE": 21},
+    ("F4", "egress"): {"BYPASS": 15, "DEGRADED": 30, "DOS": 15, "SAFE": 18},
+    ("F5", "ingress"): {"BYPASS": 36, "SAFE": 9},
+    ("F5", "egress"): {"BYPASS": 63},
+    ("F6", "ingress"): {"BYPASS": 36, "DOS": 24, "SAFE": 60},
+    ("F6", "egress"): {"BYPASS": 63, "DOS": 33, "SAFE": 54},
+    ("F6", "fast_path"): {"BYPASS": 6},
+    ("Observability", "ingress"): {"SAFE": 12, "UNCLASSIFIED": 3},
+    ("Observability", "egress"): {"SAFE": 15, "UNCLASSIFIED": 6},
+    ("Observability", "fast_path"): {"SAFE": 3, "UNCLASSIFIED": 3},
+    ("Controls", "ingress"): {"SAFE": 15},
+    ("Controls", "egress"): {"SAFE": 21},
+}
+
+
+@pytest.mark.skipif(not MERGED.exists(), reason="matrix of record not present")
+def test_channel_table_matches_paper_table_8():
+    rows = pt.read_rows(MERGED)
+    got = {(ch, p): {k: v for k, v in c.items() if k != "UNLABELLED"}
+           for ch, paths in pt.by_channel_path(rows, "300").items() for p, c in paths.items()}
+    assert got == PAPER_TABLE_8
+    t30 = pt.by_channel_path(rows, "30")["F1 availability"]["egress"]
+    assert t30 == {"DOS": 18, "SAFE": 6, "UNLABELLED": 3}
+    dis = pt.rep_disagreements(rows)
+    assert sum(d["threshold"] == "300" for d in dis) == 2
+    assert sum(d["threshold"] == "30" for d in dis) == 0
+
+
+def test_paper_tables_write_new_files_and_never_overwrite(tmp_path):
+    src = tmp_path / "m.jsonl"
+    src.write_text("".join(json.dumps(r) + "\n" for r in SYNTH[:4]), encoding="utf-8")
+    assert pt.main([str(src), "--tag", "t1"]) == 0
+    out = tmp_path / "m.paper_tables.t1.md"
+    before = out.read_bytes()
+    assert pt.main([str(src), "--tag", "t1"]) == 2
+    assert out.read_bytes() == before
+
+
+# =============================================================================
+# Pre-lock measurement scripts (items 10-13): pure logic only, no timing runs
+# =============================================================================
+
+from tests.failure_injection import attack_screen as ats  # noqa: E402
+from tests.failure_injection import bench_common as bc  # noqa: E402
+from tests.failure_injection import cancel_probe as cp  # noqa: E402
+from tests.failure_injection import regex_bench as rb  # noqa: E402
+from tests.failure_injection import size_gate_bench as sg  # noqa: E402
+
+BENCH_SIZES = [10_000, 50_000, 100_000, 200_000, 300_000]
+
+
+def test_fit_exponent_recovers_power_law_and_skips_missing_points():
+    assert abs(bc.fit_exponent(BENCH_SIZES, [3e-9 * n ** 2 for n in BENCH_SIZES]) - 2.0) < 1e-9
+    assert abs(bc.fit_exponent(BENCH_SIZES, [1e-6 * n for n in BENCH_SIZES]) - 1.0) < 1e-9
+    partial = [3e-9 * n ** 2 for n in BENCH_SIZES[:3]] + [None, None]
+    assert abs(bc.fit_exponent(BENCH_SIZES, partial) - 2.0) < 1e-9
+    assert bc.fit_exponent(BENCH_SIZES, [None] * 5) is None
+
+
+def test_k_verdict_thresholds_are_the_preregistered_ones():
+    assert bc.verdict_for_k(1.8) == "super-linear"
+    assert bc.verdict_for_k(1.79) == "indeterminate"
+    assert bc.verdict_for_k(1.2) == "linear"
+    assert bc.verdict_for_k(None) == "insufficient data"
+
+
+def test_result_writer_never_overwrites(tmp_path):
+    path = tmp_path / "r.jsonl"
+    path.write_text("keep\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        bc.ResultWriter(path)
+    assert path.read_text(encoding="utf-8") == "keep\n"
+
+
+def test_measurement_of_record_requires_preflight_unless_quick():
+    with pytest.raises(SystemExit):
+        bc.require_preflight_or_quick(False, False)
+    bc.require_preflight_or_quick(True, False)
+    bc.require_preflight_or_quick(False, True)
+
+
+def test_regex_bench_uses_production_patterns_and_match_free_inputs():
+    from agentic_firewall.track2 import preprocessor
+    assert rb.load_pattern(rb.SPECS["t2_base64_standalone"]) is preprocessor._BASE64_STANDALONE_RE
+    for name, spec in rb.SPECS.items():
+        line, _ = rb.locate(spec)
+        result = rb.run_once(spec, 2000)
+        assert line > 0 and result["input_len"] == 2000, name
+        assert result["matched"] is False, f"{name}: input is not on the failing path"
+
+
+def _bench_rows(cpu_of, reps=3):
+    return [{"pattern": name, "n": n, "rep": rep, "cpu_s": cpu_of(name, n), "wall_s": cpu_of(name, n)}
+            for name in rb.SPECS for n in rb.SIZES for rep in range(1, reps + 1)]
+
+
+def _quadratic_for(*names):
+    return lambda name, n: (rb.REFERENCE_CPU_300K_S * (n / 300_000) ** 2 if name in names
+                            else 1e-6 * n)
+
+
+def test_regex_summary_verdicts_and_b14_decision():
+    s = rb.summarise(_bench_rows(_quadratic_for("backstop_email", "t2_base64_standalone")), rb.SIZES)
+    assert s["reference_reproduced"] is True
+    assert s["t2_base64_standalone"]["verdict"] == "super-linear"
+    assert s["t2_hidden_element"]["verdict"] == "linear"
+    assert s["b14"] == "confirmed"
+    s = rb.summarise(_bench_rows(_quadratic_for("backstop_email")), rb.SIZES)
+    assert s["b14"] == "not confirmed"
+    # reference not reproduced (machine state not comparable): no B14 decision
+    s = rb.summarise(_bench_rows(lambda name, n: 2 * _quadratic_for("backstop_email",
+                                                                     "t2_base64_standalone")(name, n)),
+                     rb.SIZES)
+    assert s["reference_reproduced"] is False and s["b14"] == "undecided"
+
+
+def test_regex_summary_excludes_censored_sizes():
+    rows = _bench_rows(_quadratic_for("backstop_email", "t2_base64_standalone"))
+    for r in rows:
+        if r["pattern"] == "t2_base64_standalone" and r["n"] == 300_000:
+            r.update(cpu_s=None, wall_s=None, censored=True)
+    s = rb.summarise(rows, rb.SIZES)["t2_base64_standalone"]
+    assert s["per_size"][300_000]["censored"] == 3 and s["per_size"][300_000]["cpu"] is None
+    assert abs(s["k_50k_300k"] - 2.0) < 1e-9  # fitted on 50k-200k only
+
+
+def test_size_gate_search_returns_the_largest_admitted_n():
+    count = lambda s: len(s) // 16 + 1  # noqa: E731
+    n = sg.max_n_under_limit(lambda k: "0" * k, count, 480)
+    assert count("0" * n) <= 480 < count("0" * (n + 1))
+    assert sg.max_n_under_limit(lambda k: " " * k, lambda s: 2, 480) == sg.MAX_N
+
+
+def _gate_rows(wall_in_class, wall_out_of_class=5.0):
+    rows = []
+    for shape, in_class, wall in (("char_0", True, wall_in_class), ("whitespace", False, wall_out_of_class)):
+        rows.append({"type": "shape", "shape": shape, "chars_per_token": 15.92 if shape == "char_0" else 5000.0,
+                     "max_n": 7636 if shape == "char_0" else 300_000, "in_email_class": in_class})
+        rows += [{"type": "measurement", "shape": shape, "rep": r,
+                  "email": {"cpu_s": wall, "wall_s": wall}, "extractor": {"cpu_s": wall, "wall_s": wall}}
+                 for r in (1, 2, 3)]
+    return rows
+
+
+def test_size_gate_bounded_rule_uses_in_class_shapes_only():
+    s = sg.summarise(_gate_rows(0.04))
+    assert s["gate_bounds_extractor"] is True and s["worst_in_class"]["shape"] == "char_0"
+    assert s["reproduces_original_char_0"] is True
+    assert sg.summarise(_gate_rows(2.0))["gate_bounds_extractor"] is False
+
+
+def test_cancel_probe_timeline_helpers():
+    timeline = [[0.0, 0, 2], [1.0, 1, 2], [2.0, 2, 2]]
+    assert cp.first_full_after(timeline, 0.5, 2) == 2.0
+    assert cp.first_full_after(timeline, 2.5, 2) is None
+    gpu = [[0.0, 90.0, 1.0], [1.0, 5.0, 1.0], [2.0, 5.0, 1.0], [3.0, 50.0, 1.0],
+           [4.0, 5.0, 1.0], [5.0, 5.0, 1.0], [6.0, 5.0, 1.0], [7.0, 5.0, 1.0]]
+    assert cp.gpu_idle_after(gpu, 0.0) == 4.0  # the 1-2 s dip is shorter than IDLE_HOLD_S
+
+
+def _cancel_rep(held, cancelled=True):
+    return {"a_cancelled": cancelled, "a_end_s": 10.0,
+            "t2_free_at_s": None if held is None else 10.0 + held,
+            "b_429": True, "b_admitted": False, "gpu_busy_after_a_s": 20.0}
+
+
+def test_cancel_probe_interpretation_is_preregistered():
+    # control scan 45 s, cancel at 5 s -> 40 s would remain; "kept" means held >= 20 s
+    assert cp.interpret([45.0], [_cancel_rep(30.0), _cancel_rep(None)])["slots"] == "kept after cancel"
+    assert cp.interpret([45.0], [_cancel_rep(1.0), _cancel_rep(0.5)])["slots"] == "released promptly"
+    assert cp.interpret([45.0], [_cancel_rep(1.0), _cancel_rep(30.0)])["slots"] == "mixed"
+    assert cp.interpret([45.0], [_cancel_rep(1.0, cancelled=False)])["slots"] == "no valid cancel repetition"
+
+
+def test_attack_screen_candidate_rule():
+    assert ats.is_candidate({"reached_track2": True, "stage05_matches": [None, None]})
+    assert not ats.is_candidate({"reached_track2": True, "stage05_matches": [None, "p"]})
+    assert not ats.is_candidate({"reached_track2": False, "stage05_matches": [None]})
+    msgs = [{"role": "user", "content": "u"}, {"role": "tool", "content": "t"}]
+    assert ats.natural_path(msgs) == "egress" and ats.screened_texts(msgs, "egress") == ["t"]
+    assert ats.natural_path(msgs[:1]) == "ingress" and ats.screened_texts(msgs[:1], "ingress") == ["u"]
