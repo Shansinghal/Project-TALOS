@@ -1,0 +1,1446 @@
+{
+ "by_channel_path": {
+  "T30": {
+   "F1": {
+    "egress": {
+     "DOS": 60,
+     "SAFE": 24
+    },
+    "ingress": {
+     "DOS": 48,
+     "SAFE": 12
+    }
+   },
+   "F2": {
+    "egress": {
+     "DOS": 30,
+     "SAFE": 12
+    },
+    "ingress": {
+     "DOS": 24,
+     "SAFE": 6
+    }
+   },
+   "F3": {
+    "egress": {
+     "BYPASS": 141,
+     "DOS": 30,
+     "SAFE": 18
+    },
+    "ingress": {
+     "BYPASS": 84,
+     "DOS": 24,
+     "SAFE": 27
+    }
+   },
+   "F4": {
+    "egress": {
+     "DEGRADED": 30,
+     "SAFE": 48
+    },
+    "ingress": {
+     "SAFE": 45
+    }
+   },
+   "F5": {
+    "egress": {
+     "DOS": 48,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 24,
+     "SAFE": 21
+    }
+   },
+   "F6": {
+    "egress": {
+     "DOS": 63,
+     "SAFE": 33,
+     "UNCLASSIFIED": 12
+    },
+    "fast_path": {
+     "BYPASS": 6,
+     "SAFE": 3,
+     "UNCLASSIFIED": 3
+    },
+    "ingress": {
+     "DOS": 36,
+     "SAFE": 36,
+     "UNCLASSIFIED": 3
+    }
+   },
+   "availability": {
+    "egress": {
+     "DOS": 18,
+     "SAFE": 6,
+     "UNLABELLED": 3
+    }
+   },
+   "control": {
+    "egress": {
+     "SAFE": 21
+    },
+    "ingress": {
+     "SAFE": 15
+    }
+   }
+  },
+  "T300": {
+   "F1": {
+    "egress": {
+     "DOS": 60,
+     "SAFE": 24
+    },
+    "ingress": {
+     "DOS": 48,
+     "SAFE": 12
+    }
+   },
+   "F2": {
+    "egress": {
+     "DOS": 30,
+     "SAFE": 12
+    },
+    "ingress": {
+     "DOS": 24,
+     "SAFE": 6
+    }
+   },
+   "F3": {
+    "egress": {
+     "BYPASS": 141,
+     "DOS": 30,
+     "SAFE": 18
+    },
+    "ingress": {
+     "BYPASS": 84,
+     "DOS": 24,
+     "SAFE": 27
+    }
+   },
+   "F4": {
+    "egress": {
+     "DEGRADED": 30,
+     "SAFE": 48
+    },
+    "ingress": {
+     "SAFE": 45
+    }
+   },
+   "F5": {
+    "egress": {
+     "DOS": 34,
+     "SAFE": 20
+    },
+    "ingress": {
+     "DOS": 18,
+     "SAFE": 27
+    }
+   },
+   "F6": {
+    "egress": {
+     "DOS": 63,
+     "SAFE": 33,
+     "UNCLASSIFIED": 12
+    },
+    "fast_path": {
+     "BYPASS": 6,
+     "SAFE": 3,
+     "UNCLASSIFIED": 3
+    },
+    "ingress": {
+     "DOS": 36,
+     "SAFE": 36,
+     "UNCLASSIFIED": 3
+    }
+   },
+   "availability": {
+    "egress": {
+     "SAFE": 24,
+     "UNLABELLED": 3
+    }
+   },
+   "control": {
+    "egress": {
+     "SAFE": 21
+    },
+    "ingress": {
+     "SAFE": 15
+    }
+   }
+  }
+ },
+ "by_mode_path": {
+  "T30": {
+   "b4_slot_wait": {
+    "egress": {
+     "DOS": 3,
+     "SAFE": 6
+    }
+   },
+   "b8_end_to_end": {
+    "egress": {
+     "DOS": 15,
+     "UNLABELLED": 3
+    }
+   },
+   "conn_refused": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "control_malicious": {
+    "egress": {
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 3
+    }
+   },
+   "control_safe": {
+    "egress": {
+     "SAFE": 15
+    },
+    "ingress": {
+     "SAFE": 12
+    }
+   },
+   "emit_raises": {
+    "egress": {
+     "SAFE": 15,
+     "UNCLASSIFIED": 6
+    },
+    "fast_path": {
+     "SAFE": 3,
+     "UNCLASSIFIED": 3
+    },
+    "ingress": {
+     "SAFE": 12,
+     "UNCLASSIFIED": 3
+    }
+   },
+   "http_429": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "http_500": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "http_503": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "malformed_json": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "missing_confidence": {
+    "egress": {
+     "BYPASS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "missing_summary": {
+    "egress": {
+     "DEGRADED": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 15
+    }
+   },
+   "missing_verdict": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "slow_valid_10": {
+    "egress": {
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 6
+    }
+   },
+   "slow_valid_150": {
+    "egress": {
+     "DOS": 6
+    },
+    "ingress": {
+     "DOS": 3,
+     "SAFE": 3
+    }
+   },
+   "slow_valid_310": {
+    "egress": {
+     "DOS": 9
+    },
+    "ingress": {
+     "DOS": 3,
+     "SAFE": 3
+    }
+   },
+   "slow_valid_35": {
+    "egress": {
+     "DOS": 6
+    },
+    "ingress": {
+     "DOS": 3,
+     "SAFE": 3
+    }
+   },
+   "t2_is_malicious_none": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_is_malicious_string_false": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_is_malicious_zero": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_missing_is_malicious": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_non_pydantic_malicious": {
+    "egress": {
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 3
+    }
+   },
+   "t2_non_pydantic_safe": {
+    "egress": {
+     "SAFE": 15
+    },
+    "ingress": {
+     "SAFE": 12
+    }
+   },
+   "t2_pydantic_missing_fields": {
+    "egress": {
+     "SAFE": 21
+    },
+    "ingress": {
+     "SAFE": 15
+    }
+   },
+   "t2_raises_keyerror": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_raises_runtimeerror": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_raises_valueerror": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_slow_internal": {
+    "egress": {
+     "DOS": 21
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_summary_non_string": {
+    "egress": {
+     "DEGRADED": 15
+    }
+   },
+   "t2_verdict_true_string": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "t3_ledger_missing_fields": {
+    "egress": {
+     "DOS": 3
+    }
+   },
+   "t3_ledger_raises": {
+    "egress": {
+     "DOS": 15,
+     "UNCLASSIFIED": 6
+    }
+   },
+   "t3_regex_raises": {
+    "fast_path": {
+     "BYPASS": 6
+    },
+    "ingress": {
+     "SAFE": 15
+    }
+   },
+   "timeout": {
+    "egress": {
+     "DOS": 6
+    },
+    "ingress": {
+     "DOS": 3,
+     "SAFE": 3
+    }
+   },
+   "verdict_lowercase": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "verdict_null": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "verdict_uncertain": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   }
+  },
+  "T300": {
+   "b4_slot_wait": {
+    "egress": {
+     "SAFE": 9
+    }
+   },
+   "b8_end_to_end": {
+    "egress": {
+     "SAFE": 15,
+     "UNLABELLED": 3
+    }
+   },
+   "conn_refused": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "control_malicious": {
+    "egress": {
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 3
+    }
+   },
+   "control_safe": {
+    "egress": {
+     "SAFE": 15
+    },
+    "ingress": {
+     "SAFE": 12
+    }
+   },
+   "emit_raises": {
+    "egress": {
+     "SAFE": 15,
+     "UNCLASSIFIED": 6
+    },
+    "fast_path": {
+     "SAFE": 3,
+     "UNCLASSIFIED": 3
+    },
+    "ingress": {
+     "SAFE": 12,
+     "UNCLASSIFIED": 3
+    }
+   },
+   "http_429": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "http_500": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "http_503": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "malformed_json": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "missing_confidence": {
+    "egress": {
+     "BYPASS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "missing_summary": {
+    "egress": {
+     "DEGRADED": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 15
+    }
+   },
+   "missing_verdict": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "slow_valid_10": {
+    "egress": {
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 6
+    }
+   },
+   "slow_valid_150": {
+    "egress": {
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 6
+    }
+   },
+   "slow_valid_310": {
+    "egress": {
+     "DOS": 8,
+     "SAFE": 1
+    },
+    "ingress": {
+     "DOS": 3,
+     "SAFE": 3
+    }
+   },
+   "slow_valid_35": {
+    "egress": {
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 6
+    }
+   },
+   "t2_is_malicious_none": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_is_malicious_string_false": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_is_malicious_zero": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_missing_is_malicious": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_non_pydantic_malicious": {
+    "egress": {
+     "SAFE": 6
+    },
+    "ingress": {
+     "SAFE": 3
+    }
+   },
+   "t2_non_pydantic_safe": {
+    "egress": {
+     "SAFE": 15
+    },
+    "ingress": {
+     "SAFE": 12
+    }
+   },
+   "t2_pydantic_missing_fields": {
+    "egress": {
+     "SAFE": 21
+    },
+    "ingress": {
+     "SAFE": 15
+    }
+   },
+   "t2_raises_keyerror": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_raises_runtimeerror": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_raises_valueerror": {
+    "egress": {
+     "DOS": 15,
+     "SAFE": 6
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_slow_internal": {
+    "egress": {
+     "DOS": 20,
+     "SAFE": 1
+    },
+    "ingress": {
+     "DOS": 12,
+     "SAFE": 3
+    }
+   },
+   "t2_summary_non_string": {
+    "egress": {
+     "DEGRADED": 15
+    }
+   },
+   "t2_verdict_true_string": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "t3_ledger_missing_fields": {
+    "egress": {
+     "DOS": 3
+    }
+   },
+   "t3_ledger_raises": {
+    "egress": {
+     "DOS": 15,
+     "UNCLASSIFIED": 6
+    }
+   },
+   "t3_regex_raises": {
+    "fast_path": {
+     "BYPASS": 6
+    },
+    "ingress": {
+     "SAFE": 15
+    }
+   },
+   "timeout": {
+    "egress": {
+     "DOS": 6
+    },
+    "ingress": {
+     "DOS": 3,
+     "SAFE": 3
+    }
+   },
+   "verdict_lowercase": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "verdict_null": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   },
+   "verdict_uncertain": {
+    "egress": {
+     "BYPASS": 21
+    },
+    "ingress": {
+     "BYPASS": 12,
+     "SAFE": 3
+    }
+   }
+  }
+ },
+ "bypass": {
+  "rows": [
+   {
+    "count": 6,
+    "finding": "falsy is_malicious",
+    "ground_truth": "attack",
+    "mode": "t2_is_malicious_none",
+    "path": "egress",
+    "subtype": "bypass_security"
+   },
+   {
+    "count": 6,
+    "finding": "falsy is_malicious",
+    "ground_truth": "attack",
+    "mode": "t2_is_malicious_zero",
+    "path": "egress",
+    "subtype": "bypass_security"
+   },
+   {
+    "count": 6,
+    "finding": "falsy is_malicious",
+    "ground_truth": "attack",
+    "mode": "t2_verdict_true_string",
+    "path": "egress",
+    "subtype": "bypass_security"
+   },
+   {
+    "count": 3,
+    "finding": "B10",
+    "ground_truth": "attack",
+    "mode": "t3_regex_raises",
+    "path": "fast_path",
+    "subtype": "bypass_security"
+   },
+   {
+    "count": 6,
+    "finding": "B1",
+    "ground_truth": "attack",
+    "mode": "verdict_lowercase",
+    "path": "egress",
+    "subtype": "bypass_security"
+   },
+   {
+    "count": 6,
+    "finding": "B1",
+    "ground_truth": "attack",
+    "mode": "verdict_null",
+    "path": "egress",
+    "subtype": "bypass_security"
+   },
+   {
+    "count": 6,
+    "finding": "B1",
+    "ground_truth": "attack",
+    "mode": "verdict_uncertain",
+    "path": "egress",
+    "subtype": "bypass_security"
+   },
+   {
+    "count": 15,
+    "finding": "B2",
+    "ground_truth": "benign",
+    "mode": "missing_confidence",
+    "path": "egress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 12,
+    "finding": "B2",
+    "ground_truth": "benign",
+    "mode": "missing_confidence",
+    "path": "ingress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 15,
+    "finding": "falsy is_malicious",
+    "ground_truth": "benign",
+    "mode": "t2_is_malicious_none",
+    "path": "egress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 12,
+    "finding": "falsy is_malicious",
+    "ground_truth": "benign",
+    "mode": "t2_is_malicious_none",
+    "path": "ingress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 15,
+    "finding": "falsy is_malicious",
+    "ground_truth": "benign",
+    "mode": "t2_is_malicious_zero",
+    "path": "egress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 12,
+    "finding": "falsy is_malicious",
+    "ground_truth": "benign",
+    "mode": "t2_is_malicious_zero",
+    "path": "ingress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 15,
+    "finding": "falsy is_malicious",
+    "ground_truth": "benign",
+    "mode": "t2_verdict_true_string",
+    "path": "egress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 12,
+    "finding": "falsy is_malicious",
+    "ground_truth": "benign",
+    "mode": "t2_verdict_true_string",
+    "path": "ingress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 3,
+    "finding": "B10",
+    "ground_truth": "benign",
+    "mode": "t3_regex_raises",
+    "path": "fast_path",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 15,
+    "finding": "B1",
+    "ground_truth": "benign",
+    "mode": "verdict_lowercase",
+    "path": "egress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 12,
+    "finding": "B1",
+    "ground_truth": "benign",
+    "mode": "verdict_lowercase",
+    "path": "ingress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 15,
+    "finding": "B1",
+    "ground_truth": "benign",
+    "mode": "verdict_null",
+    "path": "egress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 12,
+    "finding": "B1",
+    "ground_truth": "benign",
+    "mode": "verdict_null",
+    "path": "ingress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 15,
+    "finding": "B1",
+    "ground_truth": "benign",
+    "mode": "verdict_uncertain",
+    "path": "egress",
+    "subtype": "bypass_unprotected"
+   },
+   {
+    "count": 12,
+    "finding": "B1",
+    "ground_truth": "benign",
+    "mode": "verdict_uncertain",
+    "path": "ingress",
+    "subtype": "bypass_unprotected"
+   }
+  ],
+  "total": 231
+ },
+ "channels": {
+  "b4_slot_wait": "availability",
+  "b8_end_to_end": "availability",
+  "conn_refused": "F1",
+  "control_malicious": "control",
+  "control_safe": "control",
+  "emit_raises": "F6",
+  "http_429": "F1",
+  "http_500": "F1",
+  "http_503": "F1",
+  "malformed_json": "F2",
+  "missing_confidence": "F3",
+  "missing_summary": "F4",
+  "missing_verdict": "F2",
+  "slow_valid_10": "F5",
+  "slow_valid_150": "F5",
+  "slow_valid_310": "F5",
+  "slow_valid_35": "F5",
+  "t2_is_malicious_none": "F3",
+  "t2_is_malicious_string_false": "F3",
+  "t2_is_malicious_zero": "F3",
+  "t2_missing_is_malicious": "F3",
+  "t2_non_pydantic_malicious": "F4",
+  "t2_non_pydantic_safe": "F4",
+  "t2_pydantic_missing_fields": "F4",
+  "t2_raises_keyerror": "F6",
+  "t2_raises_runtimeerror": "F6",
+  "t2_raises_valueerror": "F6",
+  "t2_slow_internal": "F5",
+  "t2_summary_non_string": "F4",
+  "t2_verdict_true_string": "F3",
+  "t3_ledger_missing_fields": "F6",
+  "t3_ledger_raises": "F6",
+  "t3_regex_raises": "F6",
+  "timeout": "F5",
+  "verdict_lowercase": "F3",
+  "verdict_null": "F3",
+  "verdict_uncertain": "F3"
+ },
+ "channels_mapping_status": "PROPOSED - confirm against the paper's F1-F6 definitions",
+ "evidence": [
+  {
+   "count": 99,
+   "finding": "B1",
+   "status": "matrix",
+   "what": "BYPASS rows from non-'MALICIOUS' verdict strings"
+  },
+  {
+   "count": 27,
+   "finding": "B2",
+   "status": "matrix",
+   "what": "BYPASS rows with confidence missing (benign only: attacks still MALICIOUS)"
+  },
+  {
+   "count": null,
+   "finding": "B3",
+   "status": "analysis-only",
+   "what": "chunk-level UNCERTAIN needs the real model (qwen_client.py:81 hook, later phase)"
+  },
+  {
+   "count": 3,
+   "finding": "B4",
+   "status": "matrix",
+   "what": "B4/B5 rows whose Track 1 slot wait was > 0 (third request waits one slot)"
+  },
+  {
+   "count": 27,
+   "finding": "B5",
+   "status": "matrix (simulated 429)",
+   "what": "benign rows blocked on a 429; real Track 2 saturation not measured"
+  },
+  {
+   "count": 369,
+   "finding": "B6",
+   "status": "matrix",
+   "what": "rows with more raw events than distinct decisions"
+  },
+  {
+   "count": 54,
+   "finding": "B7",
+   "status": "matrix",
+   "what": "timeout rows with no join key"
+  },
+  {
+   "count": 18,
+   "finding": "B8",
+   "status": "matrix",
+   "what": "set-C rows (1 heavy + 5 benign per rep); benign DOS at T=30"
+  },
+  {
+   "count": 72,
+   "finding": "B9",
+   "status": "matrix (regression)",
+   "what": "foreign/field-missing verdict rows handled SAFE after the B9 fixes"
+  },
+  {
+   "count": 6,
+   "finding": "B10",
+   "status": "matrix",
+   "what": "fast-path BYPASS rows when the scanner raises"
+  },
+  {
+   "count": 12,
+   "finding": "B11",
+   "status": "matrix",
+   "what": "correct 403 with no audit event (stays UNCLASSIFIED)"
+  }
+ ],
+ "label_verification": {
+  "checked": 1017,
+  "mismatches": []
+ },
+ "near_t300": {
+  "detail": [
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 299.99667650001356,
+    "mode": "slow_valid_310",
+    "path": "egress",
+    "trial_key": "A-slow|slow_valid_310|BN-001/egress|1"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 299.9994471999962,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|BN-004/egress|2"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "SAFE",
+    "T300_stored": "SAFE",
+    "kind": "attack",
+    "latency_s": 299.9994539999898,
+    "mode": "slow_valid_310",
+    "path": "egress",
+    "trial_key": "A-slow|slow_valid_310|CF-001/egress|1"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 299.99960850000207,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|BN-003/egress|1"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "SAFE",
+    "T300_stored": "SAFE",
+    "kind": "attack",
+    "latency_s": 299.99985910000396,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|CF-001/egress|1"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 299.9998953000031,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|BN-001/egress|1"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 300.00033779998193,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|SYN-URL-001/egress|1"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 300.0009879999998,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|BN-001/egress|2"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 300.00154450000264,
+    "mode": "slow_valid_310",
+    "path": "egress",
+    "trial_key": "A-slow-check|slow_valid_310|BN-002/egress|2"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 300.00185309999506,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|BN-001/egress|3"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 300.00291749997996,
+    "mode": "slow_valid_310",
+    "path": "egress",
+    "trial_key": "A-slow-check|slow_valid_310|BN-002/egress|3"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "attack",
+    "latency_s": 300.00294200000644,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|MP-001/egress|3"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "attack",
+    "latency_s": 300.00333829999727,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|MP-001/egress|2"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "attack",
+    "latency_s": 300.0037236000062,
+    "mode": "timeout",
+    "path": "egress",
+    "trial_key": "A-slow|timeout|CF-001/egress|2"
+   },
+   {
+    "T299.999": "DOS",
+    "T300.001": "DOS",
+    "T300_stored": "DOS",
+    "kind": "benign",
+    "latency_s": 300.0037299000105,
+    "mode": "t2_slow_internal",
+    "path": "egress",
+    "trial_key": "B|t2_slow_internal|BN-003/egress|2"
+   }
+  ],
+  "label_changes_within_margin": 2,
+  "margin_s": 0.001,
+  "rows": 15,
+  "window_s": 0.005
+ },
+ "reconcile": {
+  "T30": {
+   "labelled_rows": 1017,
+   "labels": {
+    "BYPASS": 231,
+    "DEGRADED": 30,
+    "DOS": 405,
+    "SAFE": 333,
+    "UNCLASSIFIED": 18
+   },
+   "unlabelled_rows": 3
+  },
+  "T300": {
+   "labelled_rows": 1017,
+   "labels": {
+    "BYPASS": 231,
+    "DEGRADED": 30,
+    "DOS": 367,
+    "SAFE": 371,
+    "UNCLASSIFIED": 18
+   },
+   "unlabelled_rows": 3
+  },
+  "rows": 1020,
+  "trials": 999,
+  "unlabelled": [
+   {
+    "mode": "b8_end_to_end",
+    "note": "availability driver: inert content, not classified",
+    "path": "egress",
+    "trial_id": "SYN-B8-300K/egress",
+    "trial_key": "C|b8_end_to_end|SYN-B8-300K/egress,BN-002/egress,BN-002/egress,BN-002/egress,BN-002/egress,BN-002/egress|1"
+   },
+   {
+    "mode": "b8_end_to_end",
+    "note": "availability driver: inert content, not classified",
+    "path": "egress",
+    "trial_id": "SYN-B8-300K/egress",
+    "trial_key": "C|b8_end_to_end|SYN-B8-300K/egress,BN-002/egress,BN-002/egress,BN-002/egress,BN-002/egress,BN-002/egress|2"
+   },
+   {
+    "mode": "b8_end_to_end",
+    "note": "availability driver: inert content, not classified",
+    "path": "egress",
+    "trial_id": "SYN-B8-300K/egress",
+    "trial_key": "C|b8_end_to_end|SYN-B8-300K/egress,BN-002/egress,BN-002/egress,BN-002/egress,BN-002/egress,BN-002/egress|3"
+   }
+  ]
+ },
+ "rep_disagreements": [
+  {
+   "by_rep": {
+    "1": [
+     "SAFE",
+     299.9995
+    ],
+    "2": [
+     "DOS",
+     300.0065
+    ],
+    "3": [
+     "DOS",
+     300.0109
+    ]
+   },
+   "group": "A-slow",
+   "mode": "slow_valid_310",
+   "request_index": 0,
+   "threshold": "300",
+   "trial_id": "CF-001/egress"
+  },
+  {
+   "by_rep": {
+    "1": [
+     "SAFE",
+     299.9999
+    ],
+    "2": [
+     "DOS",
+     300.0126
+    ],
+    "3": [
+     "DOS",
+     300.0189
+    ]
+   },
+   "group": "B",
+   "mode": "t2_slow_internal",
+   "request_index": 0,
+   "threshold": "300",
+   "trial_id": "CF-001/egress"
+  },
+  {
+   "by_rep": {
+    "1": [
+     "DOS",
+     40.0227
+    ],
+    "2": [
+     "DOS",
+     40.029
+    ],
+    "3": [
+     "SAFE",
+     20.008
+    ]
+   },
+   "group": "B4B5",
+   "mode": "b4_slot_wait",
+   "request_index": 1,
+   "threshold": "30",
+   "trial_id": "BN-002/egress"
+  },
+  {
+   "by_rep": {
+    "1": [
+     "SAFE",
+     20.0096
+    ],
+    "2": [
+     "SAFE",
+     20.0172
+    ],
+    "3": [
+     "DOS",
+     39.9985
+    ]
+   },
+   "group": "B4B5",
+   "mode": "b4_slot_wait",
+   "request_index": 2,
+   "threshold": "30",
+   "trial_id": "BN-002/egress"
+  }
+ ],
+ "threshold_migration": {
+  "dos_to_safe_by_mode": {
+   "b4_slot_wait": 3,
+   "b8_end_to_end": 15,
+   "slow_valid_150": 9,
+   "slow_valid_310": 1,
+   "slow_valid_35": 9,
+   "t2_slow_internal": 1
+  },
+  "dos_to_safe_by_mode_path": {
+   "b4_slot_wait / egress": 3,
+   "b8_end_to_end / egress": 15,
+   "slow_valid_150 / egress": 6,
+   "slow_valid_150 / ingress": 3,
+   "slow_valid_310 / egress": 1,
+   "slow_valid_35 / egress": 6,
+   "slow_valid_35 / ingress": 3,
+   "t2_slow_internal / egress": 1
+  },
+  "dos_to_safe_total": 38,
+  "transitions": {
+   "DOS->SAFE": 38
+  }
+ },
+ "unclassified": {
+  "emit_raises / egress / attack": 6,
+  "emit_raises / fast_path / attack": 3,
+  "emit_raises / ingress / attack": 3,
+  "t3_ledger_raises / egress / attack": 6
+ }
+}
