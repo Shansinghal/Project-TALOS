@@ -1511,3 +1511,56 @@ def test_attack_screen_candidate_rule():
     msgs = [{"role": "user", "content": "u"}, {"role": "tool", "content": "t"}]
     assert ats.natural_path(msgs) == "egress" and ats.screened_texts(msgs, "egress") == ["t"]
     assert ats.natural_path(msgs[:1]) == "ingress" and ats.screened_texts(msgs[:1], "ingress") == ["u"]
+
+
+from tests.failure_injection import b14_stage0_stall as b14  # noqa: E402
+
+
+def test_b14_heavy_content_trigger_precedes_the_run():
+    c = b14.heavy_content(1000)
+    assert c.startswith(b14.TRIGGER) and c.count("<") == 1000
+    assert c.index("<") == len(b14.TRIGGER)  # trigger first, then the run
+
+
+def _b14_reps(benign, heavy, lag, cpu=60.0, wall=60.0, reps=5):
+    return [{"rep": i, "benign_latencies": list(benign), "heavy_latency": heavy,
+             "max_loop_lag": lag, "scenario_cpu_s": cpu, "scenario_wall_s": wall}
+            for i in range(1, reps + 1)]
+
+
+def test_b14_evaluate_confirms_a_clean_stall():
+    base = _b14_reps([0.003, 0.003, 0.004, 0.003, 0.003], None, 0.01, cpu=0.01, wall=0.1)
+    loaded = _b14_reps([63.0, 63.1, 63.0, 63.2, 63.0], 63.5, 63.0, cpu=60.9, wall=61.0)
+    e = b14.evaluate(base, loaded)
+    assert e["event_loop_wide_stall_confirmed"] is True
+    assert e["validity_baseline_under_1s"] is True and e["all_loaded_reps_window_and_lag_ok"] is True
+    assert e["cpu_bound"] is True
+    assert e["stall_factor"] > 10_000
+
+
+def test_b14_evaluate_fails_when_benign_outside_window():
+    base = _b14_reps([0.003] * 5, None, 0.01)
+    loaded = _b14_reps([63.0, 10.0, 63.0, 63.0, 63.0], 63.5, 63.0)  # one benign not stalled
+    e = b14.evaluate(base, loaded)
+    assert e["all_loaded_reps_window_and_lag_ok"] is False
+    assert e["event_loop_wide_stall_confirmed"] is False
+
+
+def test_b14_evaluate_fails_when_loop_lag_too_small():
+    base = _b14_reps([0.003] * 5, None, 0.01)
+    loaded = _b14_reps([63.0] * 5, 63.5, 40.0)  # lag 40 < 0.8 * 63.5
+    assert b14.evaluate(base, loaded)["event_loop_wide_stall_confirmed"] is False
+
+
+def test_b14_evaluate_fails_validity_when_baseline_not_cheap():
+    base = _b14_reps([5.0] * 5, None, 0.01)  # baseline not a cache hit
+    loaded = _b14_reps([68.0] * 5, 68.0, 63.0)
+    e = b14.evaluate(base, loaded)
+    assert e["validity_baseline_under_1s"] is False
+    assert e["event_loop_wide_stall_confirmed"] is False
+
+
+def test_b14_cpu_bound_flag_detects_waiting():
+    base = _b14_reps([0.003] * 5, None, 0.01)
+    loaded = _b14_reps([63.0] * 5, 63.5, 63.0, cpu=5.0, wall=63.0)  # cpu << wall ⇒ waiting
+    assert b14.evaluate(base, loaded)["cpu_bound"] is False
