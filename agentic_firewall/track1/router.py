@@ -602,7 +602,12 @@ class AgenticFirewall(CustomLogger):
                 )
 
             import re
-            _EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
+            # B8 fix: bound the local part ({1,64}, RFC 5321) so the scan is
+            # linear in input length. Every long run of local-class characters
+            # is otherwise re-scanned at each start position (O(n^2)); the cap
+            # makes each position O(1). Domain quantifiers stay unbounded so the
+            # block/allow decision is unchanged (see tests/track1/test_backstop_redos.py).
+            _EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+")
             # Capture the full authority (userinfo, host, port) so the real
             # host is decided by urlparse, not by where a narrow regex stops.
             _URL_RE = re.compile(r"https?://[^\s/?#<>\"'`]+")
