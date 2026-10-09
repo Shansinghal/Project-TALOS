@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 import nh3
+import re2
 from charset_normalizer import from_bytes
 
 # ---------------------------------------------------------------------------
@@ -31,20 +32,30 @@ _ANSI_ESCAPE_RE = re.compile(
     r"\x1b\[[0-9;]*[a-zA-Z]"
 )
 
-# Hidden HTML elements: display:none, visibility:hidden (pre-pass before bleach)
-_HIDDEN_ELEMENT_RE = re.compile(
-    r"<[^>]*(?:display\s*:\s*none|visibility\s*:\s*hidden)[^>]*>.*?</[^>]*>",
-    re.IGNORECASE | re.DOTALL,
+# Hidden HTML elements: display:none, visibility:hidden (pre-pass before bleach).
+# B14 fix: compiled with RE2 (linear by construction). The Python `re` form is
+# quadratic (<[^>]* re-scanned at each '<'; .*?</...> re-scanned at each open).
+# Output (full preprocess() normalised_text) is verified byte-identical to the
+# old pattern by tests/track2/test_preprocessor_redos.py. (?is) = IGNORECASE|DOTALL.
+_HIDDEN_ELEMENT_RE = re2.compile(
+    r"(?is)<[^>]*(?:display\s*:\s*none|visibility\s*:\s*hidden)[^>]*>.*?</[^>]*>"
 )
 
 # Base64 heuristic: 64+ chars of base64 alphabet near decode keywords (§10.6)
 _BASE64_HEURISTIC_RE = re.compile(
-    r"(?:base64|decode|eval|exec|atob)\s*[\(\[\"']?\s*"
+    # B14 fix: `\s*(?:X\s*)?` replaces `\s*X?\s*` to remove the adjacent-\s*
+    # ambiguity that was quadratic on 'keyword'+whitespace; same match set.
+    r"(?:base64|decode|eval|exec|atob)\s*(?:[\(\[\"']\s*)?"
     r"[A-Za-z0-9+/=]{64,}",
     re.IGNORECASE,
 )
 _BASE64_STANDALONE_RE = re.compile(
-    r"[A-Za-z0-9+/=]{64,}\s*[\)\]\"']?\s*"
+    # B14 fix: use an exact {64} window (was {64,}, re-scanned at each start ->
+    # quadratic on 'x'*n) and de-ambiguate the whitespace. Flag-equivalent to
+    # {64,}: whenever >=64 base64 chars precede a keyword, a 64-char window ending
+    # at the keyword matches. Exact {64} keeps per-start work at ~64 ops (linear,
+    # small constant); a larger cap like {64,1024} is linear too but ~1024x slower.
+    r"[A-Za-z0-9+/=]{64}\s*(?:[\)\]\"']\s*)?"
     r"(?:base64|decode|eval|exec|atob)",
     re.IGNORECASE,
 )
