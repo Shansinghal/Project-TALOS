@@ -8,7 +8,7 @@
 
 You are resuming Project Talos, a reference AI-gateway research instrument (branch `PranavVaish`, Windows, Python 3.11.9). **Read `AGENTS.md` (repo root) first and follow it exactly**, especially: (a) **I run all terminal/Git commands — you provide exact commands with purpose, expected output, and risk, and never claim anything ran without my pasted evidence**; (b) **measure the baseline before fixing any finding**; (c) outcome rules are frozen; UNCLASSIFIED is never defaulted to SAFE; (d) telemetry never affects a verdict; (e) only measured numbers, always with n; (f) result files are immutable evidence. Then read, as needed, `.claude-code/Architecture.md` (design + C1–C5), `.claude-code/Implementation/Project_Flow.md` (phases), and `.claude-code/Test.md` (evidence + commands). Facts come from `TALOS_PAPER_FACTS_LEDGER.md`; the manuscript `talos-manuscript.tex` governs claims. Treat `TALOS_MASTER_SOURCE_OF_TRUTH.md` as **stale background only** (its N1–N8 is superseded by C1–C5).
 
-**Current task: Phase 4, step 1 — lock the baseline.** Scope is below. Do only this; do not fix any finding yet.
+**Baseline is LOCKED** (2026-10-09, commit `09c680e`, tag `baseline-locked`). **Current task: Phase 4 — fix the findings, starting with B8 — but only on my explicit go-ahead.** Until I green-light the first fix, do not modify any gateway code. Scope for B8 is in §3.
 
 ---
 
@@ -17,24 +17,25 @@ Measure what a gateway does when the guard returns no usable verdict, across fai
 
 ## 2. Current verified status (2026-10-09)
 - **Completed & evidenced:** C2 harness (203 self-tests, 77 mutation rounds, independent reproduction); C3 baseline — 999-trial matrix (`matrix_strict.merged.jsonl`), real-guard control (`control_real_track2.jsonl`), **B8** in-process + end-to-end (61.8 s / 562×), size-gate strict (39.7 ms), regex audit, **B14** pattern-level + **end-to-end** (5965×, CPU-bound, loop lag ≈ heavy 5/5; commit `b7bfb887`). Manuscript Q1–Q18 applied; B14 co-headlined with B8; clean compile.
-- **In progress:** none (B14 end-to-end, the last pre-lock blocker, is done).
-- **Not started:** baseline lock → fixes (Phase 4); C4 floor (Phase 5); C5 audit (Phase 6); benchmarks (Phase 7); hardening (Phase 8); remaining verification (Phase 9); assembly (Phase 10).
+- **Done:** **Baseline LOCKED 2026-10-09** at commit `09c680e` (tag `baseline-locked`; F-PROV-5). Manifest in `reports/failure_injection/BASELINE_LOCK.md`. Manuscript Appendix A cites the lock commit.
+- **In progress:** none.
+- **Not started:** Phase 4 fixes (B8 first, then B14, then the rest); C4 floor (Phase 5); C5 audit (Phase 6); benchmarks (Phase 7); hardening (Phase 8); remaining verification (Phase 9); assembly (Phase 10).
 
-## 3. Immediate next task — baseline lock (exact scope)
-1. Confirm the working tree and remote are clean for the lock point (you show me `git status` / `git log`; **I run them**).
-2. Propose the exact commands to **tag `baseline-locked`** at the commit that holds the matrix of record and the result files, and to record that commit for Appendix A. Give me the commands with purpose/expected output/risk; **I execute.**
-3. Confirm (by reading, not changing) that the result files of record are present and unmodified: `matrix_strict.merged.jsonl` (+ its two inputs and the void report), `control_real_track2.jsonl`, `regex_bench_strict.jsonl`, `b8_*`, `b14_stage0_stall.jsonl`.
-4. Produce a short "baseline manifest": each result file, its SHA-256, and the commit/working-tree hash from its header, for the reproducibility appendix.
-**Do not** fix B8, B14, or any finding in this step. **Do not** modify any result file. Stop after the manifest and the tag commands, and wait for my pasted output.
+## 3. Immediate next task — fix B8 (first post-lock fix) — GATED ON MY GO-AHEAD
+Do **not** start until I explicitly green-light it. When I do:
+1. **Propose the approach first, and wait for my yes** (one approved change at a time). B8 is the quadratic backstop e-mail regex (`router.py`, ~line 605, `_EMAIL_RE`). Bound the primitive **by construction**: a byte cap on the scanned input before the regex, and/or replace the backtracking pattern with a linear one. State which, and why it cannot reintroduce super-linear cost. This fix is a building block for the C4 floor (requirement R1).
+2. After my yes, implement the single change, add a test that **fails when the fix is reverted**, and **mutation-check** it: back up → revert the fix → confirm the test fails → restore → verify SHA-256 identical → run a pre-existing test file to confirm a clean restore. Report counts.
+3. Produce "after" evidence in a **new** file (e.g. `reports/failure_injection/after/b8_fixed_*.jsonl`) showing the stall is gone; **do not touch any locked "before" result file**, and do not edit the manuscript's locked B8 numbers.
+4. Give me the exact commands to run (test, mutation-check, commit) with purpose/expected output/risk — **I run them** — and the commit message. One finding, one commit.
 
-## 4. Files to inspect (not modify) for this task
-`reports/failure_injection/` (result files + headers); `talos-manuscript.tex` Appendix A; `TALOS_PAPER_FACTS_LEDGER.md` (F-PROV-*, F-M-*, F-B14-8..12). Do not touch gateway code or `tests/failure_injection/` logic in this step.
+## 4. Files for the B8 fix
+Inspect/modify: `router.py` (the backstop `_EMAIL_RE` and its call site), plus a paired test under `tests/`. Keep "after" data under a new `reports/failure_injection/after/` path. **Do not** modify any file under the lock's result set, `tests/failure_injection/` frozen logic, or the outcome rules/payloads/thresholds.
 
-## 5. Acceptance criteria
-`baseline-locked` tag exists on the remote (evidenced by my paste); the baseline manifest lists every result file with its hash and source commit; nothing in `reports/` changed; the manifest matches the ledger's provenance rows.
+## 5. Acceptance criteria (B8 fix)
+The backstop e-mail check is bounded in input size by construction (not by assumption); a mutation test fails when the fix is reverted and passes when restored (SHA-256-identical restore); "after" evidence shows the stall removed, stored separately from the locked baseline; the locked "before" numbers are untouched. Each later finding (B14 next) is its own separate, mutation-checked commit.
 
 ## 6. Tests / verification for this task
-No new measurement. Verification = hash match between the manifest, the result-file headers, and the ledger (F-PROV-1/2/3, F-B14-8). If any hash disagrees, stop and report — do not "fix" it.
+A new unit/perf test asserting bounded cost on `@`-free input; the mutation check above; and an "after" re-run of the B8 concurrency scenario confirming the gateway-wide stall no longer occurs. All commands are for me to run; report output verbatim.
 
 ## 7. Research facts & constraints relevant now
 - Baseline findings **B1–B14 are data, not bugs**; the lock preserves the "before" set for the C4 three-way comparison.

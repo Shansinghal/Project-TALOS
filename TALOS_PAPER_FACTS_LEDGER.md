@@ -1,7 +1,7 @@
 # Talos — Paper Facts Ledger
 
 Every verified fact the paper relies on, its source, its status, and where it goes in the manuscript.
-Updated each time a new PAPER FACTS block arrives. **Last updated: 2026-10-09 (B14 end-to-end folded in; Q1–Q18 applied to the manuscript; B14 co-headlined with B8).**
+Updated each time a new PAPER FACTS block arrives. **Last updated: 2026-10-09 (baseline LOCKED at commit `09c680e`, tag `baseline-locked`; B14 end-to-end folded in; Q1–Q18 applied; B14 co-headlined with B8).**
 
 Status key:
 - **VERIFIED**: recomputed from raw result files or confirmed from code or vendor sources.
@@ -171,6 +171,7 @@ Status key:
 | F-PROV-2 | `git diff --stat 965bed0 cd4f9e9` outside reports/ and tests/failure_injection/ lists only PROJECT_TALOS_CONTEXT.md: no gateway code changed | git (CC) | VERIFIED, TO ADD (Q6) |
 | F-PROV-3 | cd4f9e9 ("Failure-injection harness…", 2026-10-06 22:48 IST) is NOT byte-identical to the rerun tree (hash 53693512… ≠ a9c972e3…); accepted as not hash-confirmed | git (CC) | VERIFIED, TO ADD (Q6) |
 | F-PROV-4 | All later work committed and pushed to branch PranavVaish (2026-10-07) | user | VERIFIED (user) |
+| F-PROV-5 | **Baseline LOCKED 2026-10-09** at commit `09c680e` (full `09c680eba7a1299a4f0d0f65c902840a6bc28708`), annotated tag `baseline-locked` (tag object `9bf4b2a`), pushed to TALOS/PranavVaish. Lock commit holds the result files, their SHA-256 manifest (`reports/failure_injection/BASELINE_LOCK.md`), and this ledger; B8 in-process captures in parent `c313bd7`. At the lock, the merged matrix's recorded input hashes (`e98b21dc`/`b46b080b`/`f3708dde`) were re-verified equal to the on-disk files. | git + user paste | VERIFIED |
 | F-ENV-1 | Intel Core i5-13500H: 4P + 8E cores, 16 threads, 2.6 GHz P-core base, up to 4.70 GHz | Intel spec page; TechPowerUp | VERIFIED, IN PAPER |
 | F-ENV-2 | Windows build 10.0.26300; Python 3.11.9; on Windows before 3.13, `time.monotonic()` uses GetTickCount64 (15.6 ms resolution) | headers; Python 3.13 What's New | VERIFIED, IN PAPER |
 | F-ENV-3 | Installed now: fakeredis 2.23.5; redis-py 5.0.8 (hiredis 3.0.0); fastapi 0.111.1; starlette 0.37.2; httpx 0.27.2; pydantic 2.7.4 (core 2.18.4); pydantic-settings 2.14.0; onnxruntime 1.30.0; tokenizers 0.23.1 (transformers not installed); uvicorn 0.30.6; litellm 1.40.31; nh3 0.3.6; google-re2 1.1.20251105; numpy 1.26.4; pytest 8.4.2; pytest-asyncio 0.23.8; ollama client 0.3.3 | venv dist-info (CC) | VERIFIED as current; same as run-time UNVERIFIED; TO ADD (Q5) |
@@ -294,8 +295,8 @@ Before writing any prompt for a new experiment or contribution, and before every
 - [x] Reference checks · [x] Provenance · [x] Dependency versions · [x] Mutation/self-test counts · [x] Table 8 reproduction
 - [x] Systematic novelty search (completed 2026-10-09; repeat before each step) · [ ] `[VERIFY]` bib entries · [ ] Gateway defaults re-check · [ ] Full HiddenLayer post · [ ] nh3+`:41` and CF-003 static checks
 
-**Process gates: 0 of 2**
-- [ ] Baseline lock (B14 end-to-end now done — lock is unblocked) · [ ] Fixes (after lock)
+**Process gates: 1 of 2**
+- [x] **Baseline lock — DONE 2026-10-09** (commit `09c680e`, tag `baseline-locked`; F-PROV-5) · [ ] Fixes (after lock; first = B8, awaiting go-ahead)
 
 **Paper assembly**
 - [x] Draft compiles; matrix, B8, control sections written
