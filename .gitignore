@@ -32,6 +32,10 @@ htmlcov/
 # track4_red_team/payloads/benchmark/
 # track4_red_team/payloads/InjecAgent/
 
+# Failure-injection quick/calibration variants (not results of record)
+reports/failure_injection/*.quick.jsonl
+reports/failure_injection/*.calib.jsonl
+
 # Logs
 *.log
 

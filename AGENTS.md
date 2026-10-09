@@ -1,40 +1,75 @@
-# AGENTS.md — Project Talos Operating Rules
+# AGENTS.md — Project Talos
 
-## Source of truth
-- `PROJECT_TALOS_CONTEXT.md` — current spec (tiered context minimization:
-  §6.2 design decisions, §8 tasks, §8a residual items, §8b tasks P0–P4).
-- `implementation_plan_latency_v2.md` — predecessor plan; its open items are
-  tracked in PROJECT_TALOS_CONTEXT.md §8a/§8b.
-Follow them exactly. Do not reinterpret, reorder, or "improve" beyond what
-they state. If they conflict or are unclear, ask — don't assume.
+> **Placement:** repository root (`D:\Project Talos\AGENTS.md`). Claude Code auto-loads a root `AGENTS.md` **only when there is no `CLAUDE.md` / `CLAUDE.local.md` at or above the working directory.** If you add a `CLAUDE.md`, this file stops auto-loading — either fold its contents in or add `@AGENTS.md` to the `CLAUDE.md`. The four reference docs below are **not** auto-loaded; read them on demand (see §8). Do not move this file into `.claude-code/` — a folder of that name is not a recognized load location.
 
-## Hard rules (no exceptions)
-1. **No code/config/file change without explicit approval for that specific
-   change.** Propose it, wait for a yes, then act. One change at a time.
-2. **No command runs without explicit permission** — this includes tests,
-   scripts, `pytest`, red-team runs, `git` commands, everything.
-3. **No silent scope changes.** If a fix in the plan turns out wrong,
-   insufficient, or contradicted by test output, say so plainly and stop.
-   Do not auto-correct, patch around it, or move on without asking.
-4. **Report every test/diagnostic result verbatim** before proposing next
-   steps. Don't summarize away numbers.
-5. **Respect every gate in the plan.** E.g., §2.4 (prompt changes) does not
-   proceed until §2.0's diagnostic output confirms the cause. §2.4 does not
-   ship until its red-team category (documentation-disguised exfiltration)
-   passes. Gates are blocking, not advisory.
+This file is the operating contract for any AI coding agent on Project Talos. It is deliberately short; the detail lives in the four reference documents it points to. Read this file in full before acting.
 
-## Execution order (don't reorder without asking)
-1. Verification of §8a + size-gate redesign — done 2026-09-29.
-2. P0, then P1.
-3. §8 Tasks 1–6, in order.
-4. P4 (source_domain provenance design — user reviews the design before
-   implementation), then P2, then P3 (including latency plan §4.3/§4.4).
-5. §8 Task 7 and the full post-fix Track 4 rerun.
+---
 
-## Context economy
-Don't re-read files already summarized in the plan unless asked to
-re-verify. Don't re-derive architecture already established there.
+## 1. What this project is
 
-## Definition of done
-Each item's pass/fail criteria live in the plan next to that item. Use
-those, not general judgment, to decide if something is finished.
+Project Talos is a **reference AI gateway built as a research instrument**, not a product. It is a transparent reverse-proxy firewall for LLM agents (OpenAI-compatible, port 4000). The research question is: *what does a gateway do when the guard returns no usable verdict?* The paper (`talos-manuscript.tex`) measures this and proposes a deterministic-floor policy.
+
+- **Branch:** `PranavVaish`. **Machine of record:** Intel Core i5-13500H, Windows, Python 3.11.9.
+- **The instrument is not the contribution.** Every architectural component has prior art (see `Architecture.md` §Prior art). The contributions are C1–C5 (see `Architecture.md`).
+
+## 2. Authoritative sources (precedence order)
+
+1. **`talos-manuscript.tex`** — authoritative for *what we may claim*: contributions **C1–C5**, the frozen outcome labels, and all reported numbers.
+2. **`TALOS_PAPER_FACTS_LEDGER.md`** — authoritative for *verified facts*: every number with its source file and status. **No claim enters the paper unless it is a VERIFIED row here.**
+3. **`PROJECT_TALOS_CONTEXT.md`** (repo) — authoritative for *task state* (§8, §8a–c), maintained as work proceeds.
+4. **`TALOS_BUILD_AND_TEST_ROADMAP.md`** — authoritative for *phase ordering* (Phase 0→10).
+5. **`TALOS_MASTER_SOURCE_OF_TRUTH.md`** — **STALE (2026-10-02). Background only.** Its N1–N8 framing is **superseded by C1–C5**; its contributions list predates the matrix, B10–B14, and the floor work. Do not cite it for contributions or counts.
+
+When two sources disagree: the manuscript governs claims; the ledger governs facts; the context file governs task state. If a conflict is material, **stop and surface it** (rule 10 below).
+
+## 3. User-controlled execution (hard rule)
+
+- **The user runs all terminal commands, Git commands, commits, pushes, merges, and rebases.** You do not execute them.
+- When an action needs a command, **provide the exact command, its purpose, the expected output, and any risk**, and label it as requiring the user's execution.
+- **Never assume a command ran or succeeded.** Do not claim anything was committed, pushed, tested, measured, or deployed without the user's pasted output or a result file as evidence.
+- You may prepare code and documentation edits in the working tree; clearly separate "prepared" from "executed/verified".
+- If a tool makes an action unavoidable or permissions are unclear, explain the limitation and ask first.
+
+## 4. Research-alignment rules
+
+- **Do not fabricate** research findings, citations, experimental results, metrics, or novelty claims.
+- **A paper claim requires reproducible evidence or a cited source.** Mark measured results separately from expected outcomes.
+- **Do not label a test passed** because code was written or looks correct. A test passes only with evidence (logs, result files).
+- Tie every implementation/architecture decision to a manuscript section, finding (B1–B14), or requirement (R1–R4) where one exists; flag assumptions for confirmation.
+- Do not describe routine engineering as research novelty.
+
+## 5. Measurement non-negotiables (from the manuscript's integrity section and the roadmap)
+
+1. **Measure the full baseline before fixing any finding.** B1–B14 are *data, not bugs*. Fixing before the `baseline-locked` tag destroys the before/after comparison.
+2. **Outcome rules are frozen before measurement.** Labels + precedence `BYPASS > ERROR > GUARD_MISS > DOS > DEGRADED > SAFE`. Any uncovered outcome is `UNCLASSIFIED` and flagged — **never defaulted to SAFE**.
+3. **Telemetry must never affect a verdict.** No timing/metadata field on a model validated from guard output. (B9 is the record of this rule being broken.)
+4. **Instrumentation must not touch a decision path.**
+5. **Fail closed, always.** Any error/timeout/missing component → block.
+6. **Latency from send time; two clocks** (CPU for exponents, wall for DoS).
+7. **Strict machine protocol** for any headline number; preflight must pass and is recorded in the result header.
+8. **Every safety fix and harness component is mutation-checked** (break → test fails → restore → SHA-256 identical → rerun a pre-existing test). Record counts.
+9. **Controls live in a separate file** (the only place `GUARD_MISS` may appear).
+10. **Only measured numbers in the paper; always state n; tests use a dedicated Redis DB.**
+
+## 6. File operations
+
+- **Inspect before you modify.** Read the current file; never rebuild a file's contents from a truncated tool result.
+- **Result files are immutable evidence.** Never edit `reports/failure_injection/*.jsonl` or a result header. New measurements go to new files; merges are deterministic and record input hashes.
+- **Frozen artifacts** you must not change to "make things pass": the outcome rules, the payload set, the classification thresholds, the `always_summarize` feature-flag default.
+- Deleting files on the user's machine requires the user; propose, don't delete.
+
+## 7. Working protocol & response format
+
+For any task, report: **what was reviewed/changed · relevant manuscript/finding reference · files created or modified · what was verified and the evidence · deviations/blockers · whether approval is required · the next action and, when useful, a ready-to-run Claude Code prompt.** Work in small, verifiable steps. Read authoritative files before starting; inspect only the files the task needs; reference sections rather than duplicating them. If information is missing, ambiguous, or conflicting, **stop and ask** — do not resolve a material conflict by assumption.
+
+## 8. The reference documents (read on demand)
+
+| File | Read it when |
+|---|---|
+| `.claude-code/Architecture.md` | you need the system design, the egress pipeline, the failure channels, or the C1–C5 contributions and their novelty basis |
+| `.claude-code/Implementation/Project_Flow.md` | you need the phase plan, execution order, prerequisites, or current status of a phase |
+| `.claude-code/Test.md` | you are writing, running, or reporting a test or an experiment, or deciding what may be reported in the paper |
+| `.claude-code/Prompt.md` | you are resuming the project and need the current verified state and the immediate next task |
+
+Keep all four, this file, the ledger, and `PROJECT_TALOS_CONTEXT.md` consistent when any of them changes (rule: no silent scope or architecture changes).
