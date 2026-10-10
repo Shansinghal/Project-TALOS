@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     track2_service_url: str = "http://localhost:8002"
     track2_scan_timeout_seconds: float = 25.0
 
+    # --- C4 deterministic floor (Phase 5.2, EVAL-ONLY) ---
+    # None (default) => behaviour unchanged; "fail_open"|"fail_closed"|"floor"
+    # select how a GUARD FAILURE is handled on the egress path (docs/FLOOR_SPEC.md).
+    guard_failure_policy: str | None = None
+
     # --- Track 3 — State Manager ---
     redis_url: str = "redis://localhost:6379/0"
     redis_max_connections: int = 20

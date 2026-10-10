@@ -41,6 +41,7 @@ from agentic_firewall.track1.exceptions import (
     SchemaViolationException,
     StateServiceUnavailableException,
 )
+from agentic_firewall.track1 import floor
 from agentic_firewall.track1.minimizer import apply_context_minimization
 from agentic_firewall.track1.models import (
     CapabilityLedger,
@@ -691,25 +692,40 @@ class AgenticFirewall(CustomLogger):
                             threat_category="UNAUTHORIZED_EGRESS"
                         )
 
+            # Track 2 scan with timeout (§10.3)
+            scan_verdict: Optional[ScanVerdict] = None
+            scan_exc: Optional[Exception] = None
             try:
-                # Track 2 scan with timeout (§10.3)
-                verdict = await _scan_with_timeout(content_str, ledger, session_id)
-                return msg_idx, verdict
+                scan_verdict = await _scan_with_timeout(content_str, ledger, session_id)
             except Exception as exc:
+                scan_exc = exc
+
+            # Phase 5.2 — guard-failure policy (EVAL-ONLY). When guard_failure_policy
+            # is unset (default), this block is skipped and the original behaviour
+            # below runs byte-for-byte unchanged.
+            _policy = getattr(_settings, "guard_failure_policy", None)
+            if floor.policy_applies(_policy, scan_verdict, scan_exc):
+                floor_verdict = await floor.resolve_guard_failure(
+                    _policy, content_str, ledger, session_id, _emit_firewall_event
+                )
+                return msg_idx, floor_verdict
+
+            if scan_exc is not None:
                 await logger.aerror(
                     "background_scan_task_failed",
                     session_id=session_id,
-                    error=str(exc),
+                    error=str(scan_exc),
                 )
                 return msg_idx, ScanVerdict(
                     is_malicious=True,
                     confidence_score=1.0,
-                    reason=f"Background scan failed: {exc}",
+                    reason=f"Background scan failed: {scan_exc}",
                     sanitized_summary="Scan failed",
                     chunks_analyzed=0,
                     cache_hit=False,
-                    t1_queue_wait_ms=getattr(exc, "t1_queue_wait_ms", None),
+                    t1_queue_wait_ms=getattr(scan_exc, "t1_queue_wait_ms", None),
                 )
+            return msg_idx, scan_verdict
 
         pending = set()
         msg_queue = list(tool_indices)
