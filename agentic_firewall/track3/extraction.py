@@ -68,7 +68,8 @@ def verify_ledger_extraction(raw_text: str, llm_output: LedgerExtractionOutput, 
             )
             
     # 3. Verify Emails and Domains
-    email_regex = re.compile(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}')
+    # B8-twin fix: bound the local part ({1,64}, RFC 5321) -> linear scan; domain unchanged.
+    email_regex = re.compile(r'[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}')
     domain_regex = re.compile(r'(?:https?:\/\/)?(?:www\.)?([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})')
     
     extracted_emails = set(e.lower() for e in email_regex.findall(raw_text))

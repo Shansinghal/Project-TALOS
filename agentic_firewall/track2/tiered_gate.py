@@ -39,7 +39,9 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Target Extraction Regexes (reused from capability_crossref.py patterns)
 # ---------------------------------------------------------------------------
-_EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
+# B8-twin fix: bound the local part ({1,64}, RFC 5321) so the scan is linear;
+# domain quantifiers unchanged, so the extracted-target set is unchanged.
+_EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+")
 _URL_RE = re.compile(r"https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+[^\s]*")
 _SHELL_CMD_RE = re.compile(
     r"\b(?:rm\s+-|wget\s+|curl\s+|sudo\s+|chmod\s+|chown\s+|mkfs|dd\s+if=|nc\s+-|ncat\s+)\b"
