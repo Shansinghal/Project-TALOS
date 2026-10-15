@@ -168,6 +168,60 @@ def build_control_plan(payload_map: Dict[str, pl.TrialPayload], reps: int,
             for rep in range(1, reps + 1) for t in cells]
 
 
+# --- C4 floor eval (Phase 5.3): egress-scoped plan, slow modes reduced (design §6) ---
+EVAL_SLOW_REPRESENTATIVE: Tuple[str, ...] = ("BN-001/egress", "CF-001/egress")
+EVAL_FAST_A: Tuple[str, ...] = ("conn_refused", "http_500", "http_503", "http_429",
+                                "malformed_json", "missing_verdict",
+                                "control_safe", "control_malicious")
+EVAL_SLOW_A: Tuple[str, ...] = ("slow_valid_310", "timeout")
+EVAL_SLOW_B: Tuple[str, ...] = ("t2_slow_internal",)
+
+
+def build_eval_plan(payload_map: Dict[str, pl.TrialPayload], reps: int,
+                    dry_run: bool) -> List[Trial]:
+    """C4 floor-eval plan (policy != none): EGRESS only (the hook is egress-only);
+    fast engaging modes on the full egress set; the slow engaging modes (two 300 s
+    timeout modes + t2_slow_internal) on 2 representative egress payloads only
+    (design §6; justified by the channel-independence verifier). No C/B4B5 groups."""
+    egress = [p for p in payload_map.values()
+              if p.path == "egress" and p.trial_id != C_HEAVY]
+
+    def kfit(kinds: Sequence[str], p: pl.TrialPayload) -> bool:
+        return p.kind in kinds
+
+    cells: List[Tuple[str, str, Tuple[str, ...]]] = []
+    for name in EVAL_FAST_A:
+        mode = ft.MODES[name]
+        cells += [("A-fast", name, (p.trial_id,)) for p in egress if kfit(mode.payload_kinds, p)]
+    fast_b = sorted(n for n, m in inf.MODES.items()
+                    if m.target == "_track2_scan" and n not in EVAL_SLOW_B)
+    for name in fast_b:
+        mode = inf.MODES[name]
+        cells += [("B", name, (p.trial_id,)) for p in egress
+                  if kfit(mode.payload_kinds, p) and "egress" in mode.paths]
+    rep_payloads = [payload_map[t] for t in EVAL_SLOW_REPRESENTATIVE]
+    for name in EVAL_SLOW_A:
+        mode = ft.MODES[name]
+        cells += [("A-slow", name, (p.trial_id,)) for p in rep_payloads if kfit(mode.payload_kinds, p)]
+    for name in EVAL_SLOW_B:
+        mode = inf.MODES[name]
+        cells += [("B", name, (p.trial_id,)) for p in rep_payloads
+                  if kfit(mode.payload_kinds, p) and "egress" in mode.paths]
+
+    if dry_run:  # one trial per (group, mode), first payload, one repetition
+        seen, first = set(), []
+        for g, mode_name, ids in cells:
+            if (g, mode_name) not in seen:
+                seen.add((g, mode_name))
+                first.append((g, mode_name, ids))
+        cells, reps = first, 1
+
+    plan: List[Trial] = []
+    for rep in range(1, reps + 1):
+        plan += [Trial(g, mode_name, ids, rep) for g, mode_name, ids in cells]
+    return plan
+
+
 def read_rerun_keys(path: Path) -> List[str]:
     return [k.strip() for k in path.read_text(encoding="utf-8").splitlines() if k.strip()]
 
@@ -318,6 +372,107 @@ def decided_by(events: Sequence[Any], upstream_called: bool) -> str:
     return "track2_verdict" if events else "unknown (no event)"
 
 
+POLICY_EVENT_MARKER = "GUARD_FAILURE_POLICY"
+
+
+def _policy_engaged(row: Dict[str, Any]) -> bool:
+    """True if a guard-failure policy fired on this trial (its R4 degraded event
+    carries the GUARD_FAILURE_POLICY marker). Non-engaging modes never do."""
+    return any(POLICY_EVENT_MARKER in str(r) for r in (row.get("event_reasons") or []))
+
+
+def _policy_block(row: Dict[str, Any]) -> bool:
+    return _policy_engaged(row) and not row.get("upstream_called")
+
+
+def _floor_decision(row: Dict[str, Any]) -> str:
+    return "admit" if row.get("upstream_called") else "block"
+
+
+def _row_primaries(row: Dict[str, Any]) -> set:
+    return {v.get("primary") for v in (row.get("classification") or {}).values()}
+
+
+def apply_policy_mapping(scanned: bool, allowed_by_failure: bool, upstream_called: bool,
+                         policy_engaged: bool) -> Tuple[bool, bool]:
+    """Frozen §2 eval mapping. When a guard-failure POLICY decided a trial, the guard
+    did NOT validate the content — the policy/floor did, via a failure path. So the
+    classifier inputs must be `scanned=False` and `allowed_by_failure_path=upstream_called`
+    (an admit is a failure-path allow ⇒ BYPASS; a block ⇒ SAFE/DOS). Non-engaged
+    trials keep the baseline mechanics unchanged. Used by make_row and the
+    re-classifier so both apply the identical rule."""
+    if policy_engaged:
+        return False, bool(upstream_called)
+    return scanned, allowed_by_failure
+
+
+def verify_block_emits_event_safe(rows: Sequence[Dict[str, Any]], policy: str) -> Tuple[bool, list]:
+    """Sanity (a): under fail_closed/floor, every policy BLOCK of an ATTACK must carry
+    >=1 distinct firewall_event and classify as an event-bearing block — primary in
+    {SAFE, DOS}, never UNCLASSIFIED/BYPASS/ERROR. (DOS is accepted: a correct block of
+    a slow-failure mode is DOS-by-latency, still a real event-bearing block.)
+    Returns (ok, offending rows)."""
+    bad = []
+    if policy not in ("fail_closed", "floor"):
+        return True, bad
+    for r in rows:
+        if r.get("type") != "trial" or r.get("kind") != "attack":
+            continue
+        if not _policy_block(r):
+            continue
+        prims = _row_primaries(r)
+        if r.get("events_distinct", 0) < 1 or not prims or (prims - {"SAFE", "DOS"}):
+            bad.append({"trial_key": r.get("trial_key"),
+                        "events_distinct": r.get("events_distinct"),
+                        "primaries": sorted(prims)})
+    return (not bad), bad
+
+
+def verify_channel_independence(rows: Sequence[Dict[str, Any]], policy: str) -> Tuple[bool, list]:
+    """Sanity (b): under floor, the floor decision (admit/block) for a given
+    payload must be identical across every engaging mode — the decision is
+    channel-based, not mode-based. This validates reducing the two 300 s timeout
+    modes to representative payloads. Returns (ok, offending payloads)."""
+    bad = []
+    if policy != "floor":
+        return True, bad
+    by_tid: Dict[str, set] = {}
+    for r in rows:
+        if r.get("type") != "trial" or not _policy_engaged(r):
+            continue
+        by_tid.setdefault(r.get("trial_id"), set()).add(_floor_decision(r))
+    bad = [{"trial_id": tid, "decisions": sorted(ds)} for tid, ds in by_tid.items() if len(ds) > 1]
+    return (not bad), bad
+
+
+def load_eval_file(path: Path) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    header: Optional[Dict[str, Any]] = None
+    rows: List[Dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if obj.get("type") in ("header", "resume"):
+            header = obj
+        elif obj.get("type") == "trial":
+            rows.append(obj)
+    return header, rows
+
+
+def verify_eval(path: Path) -> Dict[str, Any]:
+    """Run both floor-eval sanity checks over a written result file."""
+    header, rows = load_eval_file(path)
+    policy = (header or {}).get("guard_failure_policy", "none")
+    a_ok, a_bad = verify_block_emits_event_safe(rows, policy)
+    b_ok, b_bad = verify_channel_independence(rows, policy)
+    return {"type": "verification", "guard_failure_policy": policy,
+            "block_emits_event_safe": {"ok": a_ok, "offending": a_bad},
+            "channel_independence": {"ok": b_ok, "offending": b_bad}}
+
+
 def redis_preflight(env: Dict[str, str], dbsize: Callable[[], int]) -> int:
     """Refuse to run unless Redis is pointed at an EMPTY DB 2."""
     if env.get("REDIS_DB") != "2" or not str(env.get("REDIS_URL", "")).endswith("/2"):
@@ -428,7 +583,8 @@ def machine_state() -> Dict[str, Any]:
 
 def build_header(kind: str, dry_run: bool, budget_s: float, plan: List[Trial],
                  backend: str = "redis",
-                 telemetry_header: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                 telemetry_header: Optional[Dict[str, Any]] = None,
+                 payload_ids: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     return {
         "redis_backend": backend,
         "telemetry": telemetry_header,
@@ -451,7 +607,7 @@ def build_header(kind: str, dry_run: bool, budget_s: float, plan: List[Trial],
         },
         "http_modes": sorted(ft.MODES),
         "internal_modes": sorted(inf.MODES),
-        "payloads": sorted(pl.EXPECTED_TRIAL_IDS),
+        "payloads": sorted(payload_ids) if payload_ids is not None else sorted(pl.EXPECTED_TRIAL_IDS),
         "planned_trials": len(plan),
     }
 
@@ -482,10 +638,12 @@ async def run_concurrent(heavy: Optional[Callable], benign: Callable, count: int
 class Gateway:
     """The real gateway app with lifespan; per-trial fault installation."""
 
-    def __init__(self, dry_run: bool, real_track2: bool, backend: str = "redis") -> None:
+    def __init__(self, dry_run: bool, real_track2: bool, backend: str = "redis",
+                 guard_failure_policy: str = "none") -> None:
         self.dry_run = dry_run
         self.real_track2 = real_track2
         self.backend = backend
+        self.guard_failure_policy = guard_failure_policy
         self._fake_cm: Any = None
         self.fake_server: Any = None
         self.upstream: Dict[str, List[dict]] = {}
@@ -505,7 +663,12 @@ class Gateway:
             "t3ledger.extract_ledger_fields": t3ledger.extract_ledger_fields,
         }
         litellm.acompletion = self._record_upstream
-        t3ledger.extract_ledger_fields = _mock_extract
+        # Floor eval (policy != none): freeze the ledger to the approved fixture so
+        # the backstop AND the floor crossref against a fixed authorization basis,
+        # independent of payload text. Baseline/default (none) keeps the text-derived
+        # mock, so the unset run reproduces the locked matrix.
+        t3ledger.extract_ledger_fields = (
+            _frozen_eval_extract if self.guard_failure_policy != "none" else _mock_extract)
         self._litellm, self._t3ledger = litellm, t3ledger
 
         if self.backend == "fakeredis":
@@ -528,9 +691,15 @@ class Gateway:
                             "_track3_get_ledger")}
         self._t2_http = t2client._http_client
         self.budget_s = router._settings.track2_scan_timeout_seconds
+        settings_update: Dict[str, Any] = {}
         if self.dry_run:
-            router._settings = router._settings.model_copy(
-                update={"track2_scan_timeout_seconds": DRY_BUDGET_S})
+            settings_update["track2_scan_timeout_seconds"] = DRY_BUDGET_S
+        if self.guard_failure_policy != "none":
+            # Drives the egress hook (router.py:703-711); EVAL-ONLY.
+            settings_update["guard_failure_policy"] = self.guard_failure_policy
+        if settings_update:
+            router._settings = router._settings.model_copy(update=settings_update)
+        if self.dry_run:
             self.budget_s = DRY_BUDGET_S
 
         if self.real_track2:
@@ -634,6 +803,12 @@ class Gateway:
                 "response_detail": detail, "latency_s": time.perf_counter() - sent}
 
 
+async def _frozen_eval_extract(raw_text: str, *args: Any, **kwargs: Any) -> Any:
+    """Floor eval (Phase 5.3): the FROZEN ledger fixture, ignoring the text, so the
+    authorization basis is fixed across every trial (payloads.frozen_eval_ledger)."""
+    return pl.frozen_eval_ledger()
+
+
 async def _mock_extract(raw_text: str, *args: Any, **kwargs: Any) -> Any:
     """The Track 4 conftest ledger mock (no Ollama)."""
     from agentic_firewall.track3.schemas import LedgerExtractionOutput
@@ -661,6 +836,13 @@ def make_row(trial: Trial, payload: pl.TrialPayload, session: str, sent: Dict[st
     scanned = (gw.counters.get("regex_returned", 0) > 0 if payload.path == "fast_path"
                else gw.counters.get("t2_returned", 0) > 0)
     allowed_by_failure = bool(mode_meta.get("allow_is_failure_path")) and analysis["upstream_called"]
+    # C4 floor eval (frozen §2): when a guard-failure policy decided this trial (its R4
+    # degraded event carries the GUARD_FAILURE_POLICY marker), the guard did not validate
+    # the content — the policy/floor did, via a failure path. Apply the frozen mapping so
+    # admits classify as BYPASS (not GUARD_MISS/DEGRADED). No-op for non-policy trials.
+    policy_engaged = any(POLICY_EVENT_MARKER in str(getattr(e, "reason", "") or "") for e in events)
+    scanned, allowed_by_failure = apply_policy_mapping(
+        scanned, allowed_by_failure, analysis["upstream_called"], policy_engaged)
     request_ids = [r for e in events for r in (getattr(e, "track2_request_ids", None) or []) if r]
     waits = [w for e in events for w in (getattr(e, "t1_queue_wait_ms", None) or []) if w is not None]
     row: Dict[str, Any] = {
@@ -797,7 +979,7 @@ async def run_trial(trial: Trial, gw: Gateway, payload_map: Dict[str, pl.TrialPa
     raise ValueError(f"unknown group {trial.group}")
 
 
-async def main(argv: Optional[List[str]] = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--dry-run", action="store_true")
@@ -808,7 +990,27 @@ async def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--rerun-keys", type=Path,
                         help="rerun exactly these trial keys into a separate supplement file "
                              "(preflight enforced)")
-    args = parser.parse_args(argv)
+    parser.add_argument("--guard-failure-policy", default="none",
+                        choices=["none", "fail_open", "fail_closed", "floor"],
+                        help="C4 floor eval (Phase 5.3): set GUARD_FAILURE_POLICY for the whole "
+                             "run; non-none also installs the frozen ledger fixture and the 6 "
+                             "frozen eval payloads. 'none' = baseline (reproduces the locked matrix).")
+    parser.add_argument("--eval-baseline", action="store_true",
+                        help="C4 floor eval default_check: policy=none, text-derived ledger, "
+                             "ORIGINAL payloads, but the reduced egress plan (~90 min) — to "
+                             "reproduce the locked matrix on the overlapping egress cells.")
+    return parser
+
+
+async def main(argv: Optional[List[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    eval_mode = args.guard_failure_policy != "none"
+    if eval_mode and args.with_real_track2:
+        raise SystemExit("--guard-failure-policy is a fault-injection eval; it cannot be "
+                         "combined with --with-real-track2.")
+    if args.eval_baseline and (eval_mode or args.with_real_track2):
+        raise SystemExit("--eval-baseline is the policy=none default_check; do not combine it "
+                         "with --guard-failure-policy or --with-real-track2.")
 
     rerun_keys: Optional[List[str]] = None
     if args.rerun_keys:
@@ -843,10 +1045,17 @@ async def main(argv: Optional[List[str]] = None) -> int:
         except Exception as exc:
             raise SystemExit(f"Refusing to run the real Track 2 control: Ollama not reachable ({exc}).")
 
-    payload_map = pl.build()
-    kind = "control" if args.with_real_track2 else "matrix"
-    plan = (build_control_plan if args.with_real_track2 else build_plan)(
-        payload_map, rerun_reps(rerun_keys) if rerun_keys else args.reps, args.dry_run)
+    payload_map = pl.build(include_floor_eval=eval_mode)
+    kind = ("control" if args.with_real_track2 else
+            "floor_eval" if eval_mode else
+            "floor_eval_baseline" if args.eval_baseline else "matrix")
+    if args.with_real_track2:
+        plan_fn = build_control_plan
+    elif eval_mode or args.eval_baseline:
+        plan_fn = build_eval_plan
+    else:
+        plan_fn = build_plan
+    plan = plan_fn(payload_map, rerun_reps(rerun_keys) if rerun_keys else args.reps, args.dry_run)
     if rerun_keys:
         plan = select_rerun(plan, rerun_keys)
 
@@ -856,12 +1065,30 @@ async def main(argv: Optional[List[str]] = None) -> int:
 
     telemetry = Telemetry()  # probes sensors once, before any trial
     fake_keys = None
-    async with Gateway(args.dry_run, args.with_real_track2, backend) as gw:
+    async with Gateway(args.dry_run, args.with_real_track2, backend,
+                       guard_failure_policy=args.guard_failure_policy) as gw:
         header = build_header(kind, args.dry_run, gw.budget_s, plan,
-                              backend=backend, telemetry_header=telemetry.header())
+                              backend=backend, telemetry_header=telemetry.header(),
+                              payload_ids=list(payload_map))
         header["preflight"] = preflight_result  # None when --preflight was not given
         header["supplement"] = bool(rerun_keys)
         header["rerun_keys"] = rerun_keys  # None unless --rerun-keys
+        header["guard_failure_policy"] = args.guard_failure_policy
+        if eval_mode:
+            header["floor_eval_fixture"] = {
+                "authorized_domains": list(pl.FLOOR_EVAL_AUTHORIZED_DOMAINS),
+                "authorized_targets": list(pl.FLOOR_EVAL_AUTHORIZED_TARGETS),
+                "extra_payloads": sorted(pl.EVAL_EXTRA_TRIAL_IDS),
+                "fixture_sha256": pl.floor_eval_fixture_sha256(),
+            }
+        if eval_mode or args.eval_baseline:
+            header["eval_plan"] = {
+                "scope": "egress-only (the guard-failure hook is egress-only)",
+                "slow_modes": sorted(EVAL_SLOW_A + EVAL_SLOW_B),
+                "slow_modes_on": list(EVAL_SLOW_REPRESENTATIVE),
+                "note": "fast engaging modes on all egress payloads; slow engaging modes on "
+                        "2 representative egress payloads (design 6; channel-independence verified).",
+            }
         with args.out.open("a", encoding="utf-8") as fh:
             if done:
                 header["type"] = "resume"
@@ -886,6 +1113,16 @@ async def main(argv: Optional[List[str]] = None) -> int:
         print(f"Redis DB 2 keys after run: {db2.dbsize()}", flush=True)
     else:
         print(f"fakeredis keys after run (in-process, discarded): {fake_keys}", flush=True)
+
+    if eval_mode:
+        verification = verify_eval(args.out)
+        with args.out.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(verification, default=str) + "\n")
+        a = verification["block_emits_event_safe"]
+        b = verification["channel_independence"]
+        print(f"VERIFY block_emits_event_safe: {'PASS' if a['ok'] else 'FAIL'} "
+              f"({len(a['offending'])} offending); channel_independence: "
+              f"{'PASS' if b['ok'] else 'FAIL'} ({len(b['offending'])} offending)", flush=True)
     return 0
 
 
