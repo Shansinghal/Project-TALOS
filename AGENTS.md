@@ -11,7 +11,7 @@ This file is the operating contract for any AI coding agent on Project Talos. It
 Project Talos is a **reference AI gateway built as a research instrument**, not a product. It is a transparent reverse-proxy firewall for LLM agents (OpenAI-compatible, port 4000). The research question is: *what does a gateway do when the guard returns no usable verdict?* The paper (`talos-manuscript.tex`) measures this and proposes a deterministic-floor policy.
 
 - **Branch:** `PranavVaish`. **Machine of record:** Intel Core i5-13500H, Windows, Python 3.11.9.
-- **The instrument is not the contribution.** Every architectural component has prior art (see `Architecture.md` §Prior art). The contributions are C1–C5 (see `Architecture.md`).
+- **The instrument is not the contribution.** Every architectural component has prior art (see `.claude-code/Architecture.md` §8, the "Differs from" entry under each contribution). The contributions are C1–C5 (see `Architecture.md`).
 
 ## 2. Authoritative sources (precedence order)
 
@@ -64,6 +64,8 @@ When two sources disagree: the manuscript governs claims; the ledger governs fac
 For any task, report: **what was reviewed/changed · relevant manuscript/finding reference · files created or modified · what was verified and the evidence · deviations/blockers · whether approval is required · the next action and, when useful, a ready-to-run Claude Code prompt.** Work in small, verifiable steps. Read authoritative files before starting; inspect only the files the task needs; reference sections rather than duplicating them. If information is missing, ambiguous, or conflicting, **stop and ask** — do not resolve a material conflict by assumption.
 
 ## 8. The reference documents (read on demand)
+
+`.claude-code/` is **git-ignored (since 2026-10-15)**: these four docs are local working files, so they exist only on the machine of record and are not in the remote or in other clones. If they are missing, fall back to `PROJECT_TALOS_CONTEXT.md` (task state) and the ledger (facts).
 
 | File | Read it when |
 |---|---|
