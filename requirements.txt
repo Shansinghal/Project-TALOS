@@ -16,7 +16,10 @@ redis[asyncio]==5.0.*
 hiredis==3.0.*
 
 # --- Security & Utilities ---
-python-jose[cryptography]==3.3.*
+# NOTE: python-jose removed 2026-10-11 — unused in the codebase (no JWT/jose import
+# anywhere) and a security liability (CVE-2024-33663 algorithm confusion,
+# CVE-2024-33664 JWT-bomb; pulls ecdsa/rsa/pyasn1). cryptography kept (safe, generic;
+# was only pulled via python-jose[cryptography] — drop if you want it fully gone).
 cryptography==42.*
 python-dotenv==1.0.*
 
