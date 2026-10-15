@@ -39,6 +39,9 @@ reports/failure_injection/*.calib.jsonl
 # Logs
 *.log
 
+# Agent reference docs (local working notes; AGENTS.md at the root stays tracked)
+.claude-code/
+
 # IDE
 .vscode/
 .idea/
