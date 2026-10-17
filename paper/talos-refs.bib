@@ -1,0 +1,409 @@
+% =====================================================================
+% talos-refs.bib  --  cleaned pass (Oct 2026)
+%
+% Author lists for the academic entries were verified against their arXiv
+% abstract pages in Oct 2026 and the "and others" placeholders expanded.
+% Provenance ([seen]) and resolved [VERIFY] notes were stripped.
+%
+% 2026-10-17: cascade2026, cve2026guardrails, litellm_pr30971,
+% trustgate_pr873, trustgate_aff5bcb, pillar2026gateways,
+% deepinspect2026failopen, hiddenlayer2025samemodel and tsai2017ssrf were
+% confirmed at source and their notes removed (details in the facts
+% ledger, novelty-watch log). A short note = {[VERIFY] ...} remains ONLY on
+% forseti82 (author's full name) and azizi2026onewordgate (full paper not
+% yet read; not cited in the manuscript yet). Strip before submission.
+% =====================================================================
+
+@article{zhou2026shield,
+  author  = {Zhou, Yuguang and Wang, Xunguang and Ma, Pingchuan and Xue, Zhantong and Wang, Zhaoyu and Wang, Shuai},
+  title   = {From Shield to Target: Denial-of-Service Attacks on {LLM}-Based Agent Guardrails},
+  journal = {arXiv preprint arXiv:2606.14517},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2606.14517},
+}
+
+@inproceedings{debenedetti2024agentdojo,
+  author    = {Debenedetti, Edoardo and Zhang, Jie and Balunovi{\'c}, Mislav and Beurer-Kellner, Luca and Fischer, Marc and Tram{\`e}r, Florian},
+  title     = {{AgentDojo}: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for {LLM} Agents},
+  booktitle = {Advances in Neural Information Processing Systems (Datasets and Benchmarks Track)},
+  year    = {2024},
+  url     = {https://arxiv.org/abs/2406.13352},
+}
+
+@article{debenedetti2025camel,
+  author  = {Debenedetti, Edoardo and Shumailov, Ilia and Fan, Tianqi and Hayes, Jamie and Carlini, Nicholas and Fabian, Daniel and Kern, Christoph and Shi, Chongyang and Terzis, Andreas and Tram{\`e}r, Florian},
+  title   = {Defeating Prompt Injections by Design},
+  journal = {arXiv preprint arXiv:2503.18813},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2503.18813},
+}
+
+@article{shi2025progent,
+  author  = {Shi, Tianneng and He, Jingxuan and Wang, Zhun and Li, Hongwei and Wu, Linyu and Guo, Wenbo and Song, Dawn},
+  title   = {Progent: Securing {AI} Agents with Privilege Control},
+  journal = {arXiv preprint arXiv:2504.11703},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2504.11703},
+}
+
+@article{chennabasappa2025llamafirewall,
+  author  = {Chennabasappa, Sahana and Nikolaidis, Cyrus and Song, Daniel and Molnar, David and Ding, Stephanie and Wan, Shengye and Whitman, Spencer and Deason, Lauren and Doucette, Nicholas and Montilla, Abraham and Gampa, Alekhya and de Paola, Beto and Gabi, Dominik and Crnkovich, James and Testud, Jean-Christophe and He, Kat and Chaturvedi, Rashnil and Zhou, Wu and Saxe, Joshua},
+  title   = {{LlamaFirewall}: An Open Source Guardrail System for Building Secure {AI} Agents},
+  journal = {arXiv preprint arXiv:2505.03574},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2505.03574},
+}
+
+@article{bhagwatkar2025firewalls,
+  author  = {Bhagwatkar, Rishika and Kasa, Kevin and Puri, Abhay and Huang, Gabriel and Rish, Irina and Taylor, Graham W. and Dvijotham, Krishnamurthy Dj and Lacoste, Alexandre},
+  title   = {Indirect Prompt Injections: Are Firewalls All You Need, or Stronger Benchmarks?},
+  journal = {arXiv preprint arXiv:2510.05244},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2510.05244},
+}
+
+@article{shi2025promptarmor,
+  author  = {Shi, Tianneng and Zhu, Kaijie and Wang, Zhun and Jia, Yuqi and Cai, Will and Liang, Weida and Wang, Haonan and Alzahrani, Hend and Lu, Joshua and Kawaguchi, Kenji and Alomair, Basel and Zhao, Xuandong and Wang, William Yang and Gong, Neil and Guo, Wenbo and Song, Dawn},
+  title   = {{PromptArmor}: Simple yet Effective Prompt Injection Defenses},
+  journal = {arXiv preprint arXiv:2507.15219},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2507.15219},
+}
+
+@article{wang2025datafilter,
+  author  = {Wang, Yizhu and Chen, Sizhe and Alkhudair, Raghad and Alomair, Basel and Wagner, David},
+  title   = {Defending Against Prompt Injection with {DataFilter}},
+  journal = {arXiv preprint arXiv:2510.19207},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2510.19207},
+}
+
+@article{cascade2026,
+  author  = {Abas{\i}kele{\c s} Turgut, {\.I}pek and G{\"u}m{\"u}{\c s}, Edip},
+  title   = {Evaluating a Layered Prompt-Injection Defence for the {Model Context Protocol}: A Record-Level Audit of Decision Conventions, Corpus Provenance and Reproducibility},
+  journal = {arXiv preprint arXiv:2604.17125 (v3)},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2604.17125},
+}
+
+@inproceedings{greshake2023indirect,
+  author    = {Greshake, Kai and Abdelnabi, Sahar and Mishra, Shailesh and Endres, Christoph and Holz, Thorsten and Fritz, Mario},
+  title     = {Not What You've Signed Up For: Compromising Real-World {LLM}-Integrated Applications with Indirect Prompt Injection},
+  booktitle = {Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec)},
+  year    = {2023},
+  url     = {https://arxiv.org/abs/2302.12173},
+}
+
+@article{nasr2025attacker,
+  author  = {Nasr, Milad and Carlini, Nicholas and Sitawarin, Chawin and Schulhoff, Sander V. and Hayes, Jamie and Ilie, Michael and Pluto, Juliette and Song, Shuang and Chaudhari, Harsh and Shumailov, Ilia and Thakurta, Abhradeep and Xiao, Kai Yuanqing and Terzis, Andreas and Tram{\`e}r, Florian},
+  title   = {The Attacker Moves Second: Stronger Adaptive Attacks Bypass Defenses Against {LLM} Jailbreaks and Prompt Injections},
+  journal = {arXiv preprint arXiv:2510.09023},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2510.09023},
+}
+
+@inproceedings{hackett2025bypassing,
+  author    = {Hackett, William and Birch, Lewis and Trawicki, Stefan and Suri, Neeraj and Garraghan, Peter},
+  title     = {Bypassing {LLM} Guardrails: An Empirical Analysis of Evasion Attacks against Prompt Injection and Jailbreak Detection Systems},
+  booktitle = {Proceedings of the LLMSec Workshop at ACL},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2504.11168},
+}
+
+@misc{hiddenlayer2025samemodel,
+  author       = {McCauley, Conor and Schulz, Kasimir},
+  title        = {Same Model, Different Hat: Bypassing {OpenAI} Guardrails},
+  howpublished = {HiddenLayer research blog, 10 October 2025},
+  year         = {2025},
+  url          = {https://www.hiddenlayer.com/research/same-model-different-hat},
+}
+
+@misc{promptguard2,
+  author       = {{Meta}},
+  title        = {{Llama Prompt Guard 2} model card},
+  howpublished = {Hugging Face model repository},
+  year         = {2025},
+  url          = {https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M},
+}
+
+@article{promptoverflow2026,
+  author  = {Zhou, Yuanbo and Zhu, Changjia and Wang, Junyu and He, Xu and Zhai, Yan and Sun, Kun and Wei, Mingkui and Xiong, Junjie},
+  title   = {Prompt Overflow: What the Guardrail Inspects Is Not What the Model Infers},
+  journal = {arXiv preprint arXiv:2605.23196},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2605.23196},
+}
+
+@article{saltzer1975protection,
+  author  = {Saltzer, Jerome H. and Schroeder, Michael D.},
+  title   = {The Protection of Information in Computer Systems},
+  journal = {Proceedings of the IEEE},
+  volume  = {63},
+  number  = {9},
+  pages   = {1278--1308},
+  year    = {1975},
+  doi     = {10.1109/PROC.1975.9939},
+}
+
+@article{failureatlas2026,
+  author  = {Pandey, Vishal and Singh, Gopal},
+  title   = {{FailureAtlas}: A Taxonomy of Failure Modes in Multi-Provider {LLM} Serving Infrastructure},
+  journal = {arXiv preprint arXiv:2607.17525},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2607.17525},
+}
+
+@misc{tsai2017ssrf,
+  author       = {Tsai, Orange},
+  title        = {A New Era of {SSRF}: Exploiting {URL} Parser in Trending Programming Languages!},
+  howpublished = {Black Hat USA, 27 July 2017 (also presented at DEF CON 25)},
+  year         = {2017},
+  url          = {https://www.blackhat.com/docs/us-17/thursday/us-17-Tsai-A-New-Era-Of-SSRF-Exploiting-URL-Parser-In-Trending-Programming-Languages.pdf},
+}
+
+@misc{protectai_deberta,
+  author       = {{Protect AI}},
+  title        = {{DeBERTa-v3-base} prompt injection v2},
+  howpublished = {Hugging Face model repository},
+  year         = {2024},
+  url          = {https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2},
+}
+
+@misc{litellm_panw,
+  author       = {{LiteLLM}},
+  title        = {Guardrails: {PANW Prisma AIRS}},
+  howpublished = {LiteLLM documentation},
+  year         = {2026},
+  url          = {https://docs.litellm.ai/docs/proxy/guardrails/panw_prisma_airs},
+}
+
+@misc{tailscale_aperture,
+  author       = {{Tailscale}},
+  title        = {Aperture: Guardrails},
+  howpublished = {Tailscale documentation},
+  year         = {2026},
+  url          = {https://tailscale.com/docs/aperture/guardrails.md},
+}
+
+@misc{truefoundry_f5,
+  author       = {{TrueFoundry}},
+  title        = {F5 {AI} Security ({CalypsoAI}) guardrail in the {AI} Gateway},
+  howpublished = {TrueFoundry documentation},
+  year         = {2026},
+  url          = {https://www.truefoundry.com/docs/ai-gateway/f5-calypsoai.md},
+}
+
+@misc{langwatch430,
+  author       = {{LangWatch}},
+  title        = {{AI} Gateway: guardrails set to Fail closed fail {OPEN} when the evaluator errors},
+  howpublished = {GitHub issue 430, langwatch/tasks},
+  year         = {2026},
+  url          = {https://github.com/langwatch/tasks/issues/430},
+}
+
+@misc{praisonai5379,
+  author       = {{PraisonAI}},
+  title        = {wrapper: guardrails fail open on any error},
+  howpublished = {GitHub issue 5379, MervinPraison/PraisonAI},
+  year         = {2026},
+  url          = {https://github.com/MervinPraison/PraisonAI/issues/5379},
+}
+
+@misc{nginx5994,
+  author       = {{NGINX Gateway Fabric}},
+  title        = {Make {PayloadProcessor} failure behavior configurable (fail-open / fail-closed)},
+  howpublished = {GitHub issue 5994, nginx/nginx-gateway-fabric},
+  year         = {2026},
+  url          = {https://github.com/nginx/nginx-gateway-fabric/issues/5994},
+}
+
+% ---------------------------------------------------------------------
+% Benchmark references added in the review pass (detection section).
+% All four verified on arXiv / ACL Anthology, Oct 2026.
+% ---------------------------------------------------------------------
+
+@inproceedings{zhan2024injecagent,
+  author    = {Zhan, Qiusi and Liang, Zhixiang and Ying, Zifan and Kang, Daniel},
+  title     = {{InjecAgent}: Benchmarking Indirect Prompt Injections in Tool-Integrated Large Language Model Agents},
+  booktitle = {Findings of the Association for Computational Linguistics: ACL 2024},
+  year      = {2024},
+  url       = {https://arxiv.org/abs/2403.02691},
+}
+
+@inproceedings{zhang2025asb,
+  author    = {Zhang, Hanrong and Huang, Jingyuan and Mei, Kai and Yao, Yifei and Wang, Zhenting and Zhan, Chenlu and Wang, Hongwei and Zhang, Yongfeng},
+  title     = {Agent Security Bench ({ASB}): Formalizing and Benchmarking Attacks and Defenses in {LLM}-Based Agents},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2025},
+  url       = {https://arxiv.org/abs/2410.02644},
+}
+
+@article{abdelnabi2025llmailinject,
+  author  = {Abdelnabi, Sahar and Fay, Aideen and Salem, Ahmed and Zverev, Egor and Liao, Kai-Chieh and Liu, Chi-Huang and Kuo, Chun-Chih and Weigend, Jannis and Manlangit, Danyael and Apostolov, Alex and Umair, Haris and Donato, Jo{\~a}o and Kawakita, Masayuki and Mahboob, Athar and Bach, Tran Huu and Chiang, Tsun-Han and Cho, Myeongjin and Choi, Hajin and Kim, Byeonghyeon and Lee, Hyeonjin and Pannell, Benjamin and McCauley, Conor and Russinovich, Mark and Paverd, Andrew and Cherubin, Giovanni},
+  title   = {{LLMail-Inject}: A Dataset from a Realistic Adaptive Prompt Injection Challenge},
+  journal = {arXiv preprint arXiv:2506.09956},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2506.09956},
+}
+
+% ---------------------------------------------------------------------
+% Added in the results pass (Oct 2026).
+% ---------------------------------------------------------------------
+
+@article{zhang2024safeguard,
+  author  = {Zhang, Qingzhao and Xiong, Ziyang and Mao, Z. Morley},
+  title   = {Safeguard Is a Double-Edged Sword: Denial-of-Service Attack on Large Language Models},
+  journal = {arXiv preprint arXiv:2410.02916},
+  year    = {2024},
+  url     = {https://arxiv.org/abs/2410.02916},
+}
+
+@article{suo2025hoist,
+  author  = {Suo, Pan and Shang, Yu-Ming and Guo, San-Chuan and Zhang, Xi},
+  title   = {Hoist with His Own Petard: Inducing Guardrails to Facilitate Denial-of-Service Attacks on Retrieval-Augmented Generation of {LLMs}},
+  journal = {arXiv preprint arXiv:2504.21680},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2504.21680},
+}
+
+@misc{intel_i513500h,
+  author       = {{Intel Corporation}},
+  title        = {Intel Core i5-13500H Processor (18M Cache, up to 4.70 GHz): product specifications},
+  howpublished = {Intel product specifications page},
+  year         = {2023},
+  url          = {https://www.intel.com/content/www/us/en/products/sku/232147/intel-core-i513500h-processor-18m-cache-up-to-4-70-ghz/specifications.html},
+}
+
+@misc{python313whatsnew,
+  author       = {{Python Software Foundation}},
+  title        = {What's New In {Python} 3.13},
+  howpublished = {Python documentation},
+  year         = {2024},
+  url          = {https://docs.python.org/3/whatsnew/3.13.html},
+}
+
+@article{li2024injecguard,
+  author  = {Li, Hao and Liu, Xiaogeng},
+  title   = {{InjecGuard}: Benchmarking and Mitigating Over-defense in Prompt Injection Guardrail Models},
+  journal = {arXiv preprint arXiv:2410.22770},
+  year    = {2024},
+  url     = {https://arxiv.org/abs/2410.22770},
+}
+
+% ---------------------------------------------------------------------
+% Added in the Q13-Q18 pass (Oct 2026): ReDoS literature, the classical
+% IDS precedent, concurrent gateway-failure work, a real-world CVE, and
+% maintainer fixes / practitioner comparisons used as motivation.
+% Verdicts and source-verification recorded in TALOS_PAPER_FACTS_LEDGER.md
+% (novelty-watch log, sweeps of 2026-10-08/09).
+% ---------------------------------------------------------------------
+
+@inproceedings{davis2018redos,
+  author    = {Davis, James C. and Coghlan, Christy A. and Servant, Francisco and Lee, Dongyoon},
+  title     = {The Impact of Regular Expression Denial of Service ({ReDoS}) in Practice: An Empirical Study at the Ecosystem Scale},
+  booktitle = {Proceedings of the 2018 26th ACM Joint Meeting on European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)},
+  pages     = {246--256},
+  year      = {2018},
+  doi       = {10.1145/3236024.3236027},
+}
+
+@inproceedings{staicu2018freezing,
+  author    = {Staicu, Cristian-Alexandru and Pradel, Michael},
+  title     = {Freezing the Web: A Study of {ReDoS} Vulnerabilities in {JavaScript}-based Web Servers},
+  booktitle = {Proceedings of the 27th USENIX Security Symposium},
+  pages     = {361--376},
+  year      = {2018},
+  url       = {https://www.usenix.org/conference/usenixsecurity18/presentation/staicu},
+}
+
+@techreport{ptacek1998insertion,
+  author      = {Ptacek, Thomas H. and Newsham, Timothy N.},
+  title       = {Insertion, Evasion, and Denial of Service: Eluding Network Intrusion Detection},
+  institution = {Secure Networks, Inc.},
+  year        = {1998},
+  month       = jan,
+}
+
+@article{gao2026cooldown,
+  author  = {Gao, Yudong and Chen, Linghan and Wu, Wenhan and Shi, Quan and Mao, Xutao and Zhou, Mia and Li, Junjian and Liu, Xiaolong and Wang, Jiyao and Guo, Mingyu and Chen, Honglong},
+  title   = {Cooldown Landmines: Cross-Tenant Interference Attacks on {LLM} Gateways},
+  journal = {arXiv preprint arXiv:2610.05089},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2610.05089},
+}
+
+@misc{rfc5321,
+  author       = {Klensin, John C.},
+  title        = {Simple Mail Transfer Protocol},
+  howpublished = {RFC 5321, Internet Engineering Task Force},
+  month        = oct,
+  year         = {2008},
+  doi          = {10.17487/RFC5321},
+  url          = {https://www.rfc-editor.org/rfc/rfc5321},
+}
+
+@misc{cve2026guardrails,
+  author       = {{Red Hat}},
+  title        = {{CVE-2026-15154}: Regular-expression denial of service in {guardrails-detectors} ({Red Hat OpenShift AI}); {CWE-1333}, {CVSS} 3.1 base score 6.5},
+  howpublished = {National Vulnerability Database, published 8 July 2026 (score assigned by the Red Hat CNA)},
+  year         = {2026},
+  url          = {https://nvd.nist.gov/vuln/detail/CVE-2026-15154},
+}
+
+@misc{litellm_pr30971,
+  author       = {{LiteLLM}},
+  title        = {Stop {llm\_as\_a\_judge} failing open on missing \texttt{overall\_score}; add opt-in \texttt{fail\_closed} (proposed fix, closed unmerged)},
+  howpublished = {GitHub pull request 30971 (issue 30731), BerriAI/litellm; closed without merge on 2026-10-01},
+  year         = {2026},
+  url          = {https://github.com/BerriAI/litellm/pull/30971},
+}
+
+@misc{trustgate_pr873,
+  author       = {{NeuralTrust}},
+  title        = {Report and handle external guardrail failures the same way on all four guardrails},
+  howpublished = {GitHub pull request 873, NeuralTrust/TrustGate; merged 2026-09-28 as commit 597d00b},
+  year         = {2026},
+  url          = {https://github.com/NeuralTrust/TrustGate/pull/873},
+}
+
+@misc{trustgate_aff5bcb,
+  author       = {{NeuralTrust}},
+  title        = {Guardrail policies always fail open; remove \texttt{on\_error}, \texttt{on\_timeout} and the per-policy timeout},
+  howpublished = {GitHub commit aff5bcb8f3bc6eb28387527f70ad4b367b96b3b0, NeuralTrust/TrustGate (branch develop), 2026-10-09},
+  year         = {2026},
+  url          = {https://github.com/NeuralTrust/TrustGate/commit/aff5bcb8f3bc6eb28387527f70ad4b367b96b3b0},
+}
+
+@article{azizi2026onewordgate,
+  author  = {Azizi, Seyedarmin and Baghaei Potraghloo, Erfan and Pedram, Massoud},
+  title   = {One Word Opens the Gate: The Option-Channel Attack on Typed Decision Models as Agent Guardrails},
+  journal = {arXiv preprint arXiv:2610.12292},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2610.12292},
+  note    = {[VERIFY] read the full paper before citing details (abstract and secondary coverage read 2026-10-17).}
+}
+
+@misc{forseti82,
+  author       = {Budasov, I.},
+  title        = {Roadmap: Critic / Guardrail agent --- deterministic spine, contracts, policy, evaluation},
+  howpublished = {GitHub issue 82, ibudasov/forseti, opened 25 September 2026},
+  year         = {2026},
+  url          = {https://github.com/ibudasov/forseti/issues/82},
+  note         = {[VERIFY] author's full name (GitHub handle ibudasov); drop the author field if it cannot be confirmed.}
+}
+
+@misc{pillar2026gateways,
+  author       = {Sarig, Dor},
+  title        = {{AI} Gateway Guardrails in 2026: How to Secure {LiteLLM}, {Kong}, {TrueFoundry} and {Agent Router} (and 12 Guardrail Providers Compared)},
+  howpublished = {Pillar Security blog, 4 October 2026},
+  year         = {2026},
+  url          = {https://www.pillar.security/blog/ai-gateway-guardrails-litellm-kong-truefoundry-2026},
+}
+
+@misc{deepinspect2026failopen,
+  author       = {Singh, Parminder},
+  title        = {{AI} Gateway Fail-Open vs Fail-Closed: The Decision That Shapes Your Audit Trail},
+  howpublished = {DeepInspect blog, 17 August 2026},
+  year         = {2026},
+  url          = {https://www.deepinspect.ai/blog/ai-gateway-fail-open-vs-fail-closed},
+}
