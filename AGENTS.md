@@ -10,7 +10,7 @@ This file is the operating contract for any AI coding agent on Project Talos. It
 
 Project Talos is a **reference AI gateway built as a research instrument**, not a product. It is a transparent reverse-proxy firewall for LLM agents (OpenAI-compatible, port 4000). The research question is: *what does a gateway do when the guard returns no usable verdict?* The paper (`talos-manuscript.tex`) measures this and proposes a deterministic-floor policy.
 
-- **Branch:** `PranavVaish`. **Machine of record:** Intel Core i5-13500H, Windows, Python 3.11.9.
+- **Branch:** `ShantanuSinghal` (since 2026-10-17; fast-forwarded from `PranavVaish` `7739583`, so it contains the full study history; `PranavVaish` is unchanged). **Machine of record:** Intel Core i5-13500H, Windows, Python 3.11.9.
 - **The instrument is not the contribution.** Every architectural component has prior art (see `.claude-code/Architecture.md` §8, the "Differs from" entry under each contribution). The contributions are C1–C5 (see `Architecture.md`).
 
 ## 2. Authoritative sources (precedence order)
