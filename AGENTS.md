@@ -15,11 +15,13 @@ Project Talos is a **reference AI gateway built as a research instrument**, not 
 
 ## 2. Authoritative sources (precedence order)
 
-1. **`talos-manuscript.tex`** — authoritative for *what we may claim*: contributions **C1–C5**, the frozen outcome labels, and all reported numbers.
+1. **`talos-manuscript.tex`** (with `talos-refs.bib`; working copy in `paper/` since 2026-10-17, also on Overleaf) — authoritative for *what we may claim*: contributions **C1–C5**, the frozen outcome labels, and all reported numbers.
 2. **`TALOS_PAPER_FACTS_LEDGER.md`** — authoritative for *verified facts*: every number with its source file and status. **No claim enters the paper unless it is a VERIFIED row here.**
 3. **`PROJECT_TALOS_CONTEXT.md`** (repo) — authoritative for *task state* (§8, §8a–c), maintained as work proceeds.
 4. **`TALOS_BUILD_AND_TEST_ROADMAP.md`** — authoritative for *phase ordering* (Phase 0→10).
-5. **`TALOS_MASTER_SOURCE_OF_TRUTH.md`** — **STALE (2026-10-02). Background only.** Its N1–N8 framing is **superseded by C1–C5**; its contributions list predates the matrix, B10–B14, and the floor work. Do not cite it for contributions or counts.
+5. **`TALOS_MASTER_SOURCE_OF_TRUTH.md`** — **Background and rationale** (refreshed 2026-10-15/17). Its C1–C5 table follows the manuscript; its N1–N8 detail is supporting background only. Do not cite it for counts — use the ledger.
+
+**Keep the documents in sync (user instruction, 2026-10-17):** whenever work changes status, facts, plans or the manuscript, update the affected documents in the same step — the ledger, `PROJECT_TALOS_CONTEXT.md`, the roadmap, the master doc, and the `.claude-code/` docs (`Architecture.md`, `Implementation/Project_Flow.md`, `Test.md`, `Prompt.md`) — and keep repo and local copies identical.
 
 When two sources disagree: the manuscript governs claims; the ledger governs facts; the context file governs task state. If a conflict is material, **stop and surface it** (rule 10 below).
 

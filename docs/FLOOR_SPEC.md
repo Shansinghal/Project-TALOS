@@ -18,7 +18,7 @@ consumption in `router._process_msg` (where the fault-matrix harness observes th
 |---|---|---|---|
 | 1 | Oversized-content truncation | `router.py` §10.7 (`MAX_TOOL_CONTENT_LENGTH=300000`) | hard char cap; O(n) |
 | 2 | Backstop email + URL vs ledger | `router.py:605` (email `{1,64}`, B8), `:608` (URL, linear) | O(n) |
-| 3 | Stage 0 preprocess | `preprocessor.py` (`:35` RE2, `:41`/`:46` bounded — B14; rest linear) | O(n) |
+| 3 | ~~Stage 0 preprocess~~ **Not on the floor path** (doc correction 2026-10-17): the floor receives Track 1's truncated `content_str` (`router.py:706-710`); Stage 0 runs only inside Track 2 | `preprocessor.py` (`:35` RE2, `:41`/`:46` bounded — B14) | n/a to the floor |
 | 4 | Raw target extraction + ledger cross-ref | `tiered_gate.extract_targets_from_raw_text` (email `{1,64}` twin-fixed, URL/shell linear) → floor cross-ref | O(n) |
 
 All bounded in **bytes** (the size-gate lesson: tokens are not bytes). Keep the length cap first;
@@ -52,8 +52,10 @@ applied **only in the floor path**. **Correction:** targets-absent is **ADMIT + 
 ## R4 — Visible degradation
 Every floor admit/block emits a `firewall_event` marked degraded-mode
 (`reason="GUARD_FAILURE_POLICY:<policy>"`, which primitive decided). Emitted **after** the
-decision; **inert** (cannot change the verdict, per B9); emission failure is **log-only** (per
-B11, does not flip the outcome).
+decision; **inert** (cannot change the verdict, per B9); emission failure does not flip the outcome
+(per B11). *Doc correction 2026-10-17:* the code (`floor.py:183-184`) swallows the failure with
+`except Exception: pass` — it is **not logged**, so a failed degraded-mode event leaves no trace
+(the B11 pattern). A log line would be a separate, mutation-checked change.
 
 ## Feature flag — CORRECTED
 `GUARD_FAILURE_POLICY`, mirroring `CONTEXT_MINIMIZATION_MODE`:

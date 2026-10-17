@@ -1,0 +1,235 @@
+# Talos paper — what is left, and the plan to finish
+
+**Prepared:** 2026-10-17. **Checked against:** the repo at `PranavVaish` `7739583` (cloned, matches `origin/PranavVaish`), the manuscript and bib shared on 2026-10-17, and the nine context docs. The repo copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and `TALOS_PAPER_FACTS_LEDGER.md` match the Desktop copies (line endings only). **Status: PROPOSED.** Nothing in the repo, the ledger or the manuscript has been changed. Scope decision of record (2026-10-17): **both C5 (cross-gateway audit) and the detection benchmark stay in the paper.**
+
+How to read this: Part 1 is what is verifiably done. Part 2 is the full inventory of what is left, each item with how I checked it. Part 3 lists the decisions only you can make. Part 4 is the execution plan.
+
+---
+
+## Part 1 — Verified as done (no further work for the paper)
+
+| Item | Evidence checked |
+|---|---|
+| C1 taxonomy, C2 harness, C3 findings B1–B14 | manuscript §3–§7.5; ledger F-M-*, F-B*-*; result files present in `reports/failure_injection/` |
+| 999-trial matrix + real-guard control | `matrix_strict.merged.jsonl`, `control_real_track2.jsonl`; Tables 6–9 match ledger F-M-7/F-M-9 (re-checked 2026-10-17) |
+| Baseline lock | tag `baseline-locked` → `09c680e` (verified in clone) |
+| Post-lock fixes B8, twins, B14 | commits `310a5fb`, `3731bcc`, `593f3c5` on the branch; `after/` files present |
+| C4 floor built + evaluated | `5c6b7f8`; `floor_eval_*.reclassified.jsonl`; breakdown reproduces F-C4-4 (552 engaged/policy; 297/255) |
+| Floor eval is **committed** | `0d7c42b` (harness), `648a553` (results). This settles the docs conflict; `Prompt.md`/`Project_Flow.md`/context file still say "uncommitted" |
+| Q1–Q18 ledger edits | spot-checked in the manuscript: 77/203 counts, B12 empty string, 39.7 ms, 72/72, Table 3 split, B14 section, RE2 note, ReDoS/Ptacek/CVE/Cooldown/PR citations all present |
+| Citation sweep | completed 2026-10-09 (but see V-1: the standing rule requires a re-run) |
+
+---
+
+## Part 2 — Inventory of what is left
+
+Legend: **E** = experiment to run · **C** = code to write · **V** = verification · **W** = writing · **H** = hygiene/admin. "Blocks" = what it blocks in the paper.
+
+### 2.1 Experiments (E)
+
+| ID | What | Current state (verified) | Blocks |
+|---|---|---|---|
+| **E-1** | **C5 cross-gateway audit** — at least LiteLLM before/after PR #30971 and TrustGate before/after `597d00b`, ideally 1–3 more | **Nothing built.** No adapter for any other gateway anywhere in the repo (grep for kong/bifrost/agentgateway/trustgate/langwatch/aperture/llamafirewall: 0 hits in `.py`) | Contribution 5, §7 audit, abstract/conclusion sentences, Limitations bullet, Ethics `\todo` |
+| **E-2** | **Detection benchmark** — AgentDojo, InjecAgent, ASB, LLMail-Inject, NotInject; baselines; adaptive attacks; n and CIs | **Partially wired.** `track4_red_team/main.py` parses only InjecAgent (`test_cases_dh_enhanced.json`) and BIPIA code attacks (`code_attack_test.json`). **No** AgentDojo, ASB, LLMail-Inject or NotInject integration; **no** baseline runners | §7 Detection performance `\pending` |
+| **E-3** | **Real-model attack control / B3** (T-B3) — attack payloads that pass the deterministic layers, so the model's own judgement is tested | Not run. Ledger "open items": DF-008 candidate PROPOSED/NOT APPROVED; CF-003 needs the nh3 static check; the B3 recorder is not built. Test.md §7 lists T-B3 as "required before submission" | Limitations bullet ("B3 … remain unmeasured"); can be folded into E-2 (see Part 3, D-6) |
+| E-4 (optional) | Cancel-probe re-run | Inconclusive (F-CP-1); paper already says "do not claim" | Nothing (optional) |
+
+**Two problems found in the plan for E-2 (need a decision, Part 3):**
+- **"Adaptive attacks aimed at the bypass path" (manuscript l. 557) cannot be run as written.** The size-gated bypass is **inert**: Track 1 never sets `source_domain` (grep: 0 hits in `track1/` and `main.py`), and the default mode is `always_summarize`. Either build P4 provenance first (large) or retarget the adaptive attacks at the deployed path.
+- **The benchmark build is not defined.** Roadmap Phase 7 says to run on the "post-fix locked build", but only B8/B14/twins are fixed. B5 (429 under concurrency) and the backstop's benign over-blocking (P2: 4/14 benign blocked) would show up directly in benchmark FPR and utility.
+
+### 2.2 Code needed for those experiments (C)
+
+| ID | What | For |
+|---|---|---|
+| C-1 | Audit portability layer: a **fault-injecting guard stub** that speaks each target gateway's external-guardrail protocol (F1–F5 at the HTTP boundary), plus an **upstream stub** that records whether marked tool content was forwarded (reusing the `[FI-MARKER]` idea and the frozen classifier) | E-1 |
+| C-2 | Per-gateway adapters + configs + version pins, each in its **own virtual environment**. The Talos venv pins LiteLLM 1.40.31, and its versions must not change before submission (F-ENV-3) | E-1 |
+| C-3 | Self-tests + mutation checks for C-1/C-2 (project rule: every harness component is mutation-checked) | E-1 |
+| C-4 | Benchmark adapters: AgentDojo agent loop → port 4000; LLMail-Inject, ASB, NotInject loaders; extend InjecAgent (ds split, base variants) | E-2 |
+| C-5 | Baseline runners: no defense; DeBERTa alone; Firewalls-type sanitizer on the same phi4-mini; optionally Prompt Guard 2 | E-2 |
+| C-6 | Metrics: ASR, utility, benign FPR with Wilson CIs, latency; dataset snapshot hash and commit in every header; `context_minimization_mode` in the Track 2 cache key; dedicated Redis DB; check that no mocked-verdict cache entries remain | E-2 |
+| C-7 | **Add a dependency snapshot (`pip freeze` hash + list) to every new result header** | E-1, E-2, appendix (see V-9) |
+| C-8 (if D-3 says so) | Fixes that go into the benchmark build (e.g. B5 queueing, P2 backstop decision), each its own mutation-checked commit with after-evidence | E-2 |
+
+### 2.3 Verification (V)
+
+| ID | What | Current state |
+|---|---|---|
+| V-1 | **Re-run the novelty sweep** before E-1, before E-2, and before submission (standing rule) | Last run 2026-10-09 |
+| V-2 | Bib `[VERIFY]` notes — **9 remain**: `cascade2026` (title + one-line description), `hiddenlayer2025samemodel` (read full post), `tsai2017ssrf` (title/venue/URL), `cve2026guardrails` (CVSS on NVD), `litellm_pr30971` (merge state), `trustgate_pr873`, `forseti82`, `pillar2026gateways`, `deepinspect2026failopen` (URLs/repo paths; the last four have **no URL**) | counted in the bib |
+| V-3 | Read the full HiddenLayer post before relying on the "parse-error bypass unexamined" framing | open (MSOT V1) |
+| V-4 | Re-check gateway defaults and versions at audit time | open (Phase 9.2); do inside E-1 |
+| V-5 | Agent → port 4000 end-to-end (MSOT V9) and real chunk size/overlap (V8) | open; first step of E-2 |
+| V-6 | Dataset licences (V10): BIPIA (email/table/code data **is committed**) and InjecAgent (committed) have **no LICENSE/NOTICE** in the repo. The repo is **private** (GitHub page and raw files return 404 without login), so this is a release blocker, not a current violation. `qa`/`abstract` contain only BIPIA's own index/md5/process files, not NewsQA/XSum contexts | checked 2026-10-17 |
+| V-7 | Static checks still open: nh3 + `preprocessor.py:41` reachability (F-B14-6 UNVERIFIED); CF-003 injection removal; can real `semantic_scan` return a non-`ScanVerdict` (V4) | open; only needed for E-3 or for strengthening B9/B12 wording |
+| V-8 | Floor-eval breakdown → ledger row **F-C4-5** (drafted in `floor_fixes_draft.md`, F17) | awaiting your approval |
+| V-9 | Appendix `\todo`: "confirm these [dependency versions] match the run-time environment". **No result header records dependency versions** (checked the matrix headers), and `requirements.txt` uses ranges (e.g. `onnxruntime>=1.18,<2.0`). This cannot be confirmed from evidence; reword it honestly (Part 4, WS5) and fix it going forward with C-7 | checked 2026-10-17 |
+| V-10 | Ledger housekeeping: several rows still say "TO ADD" although the Q1–Q18 edits are in the manuscript (e.g. F-B9-1, F-B12-1/2, F-SG-1, F-AGG-1..3, F-RX-2, F-PROV-2/3); F-T-4 stays "recorded, not raw" (the manuscript already words it that way) | status labels only |
+
+### 2.4 Writing (W) — manuscript
+
+| ID | What | Notes |
+|---|---|---|
+| W-1 | **Floor-section fixes F1–F17** (`floor_fixes_draft.md`, rev. 2) | drafted, awaiting approval |
+| W-2 | `\pending` markers — **5**: abstract audit sentence (l. 88), Contribution 5 (l. 131), §7 Cross-gateway audit (l. 554), §7 Detection performance (l. 557), Limitations "audit" (l. 577), plus the conclusion's audit sentence (l. 594) | need E-1/E-2 |
+| W-3 | `\todo` markers — **9**: citation-search notes (l. 121, l. 151) · Ethics disclosure timeline (l. 590) · Data & code availability (l. 598) · Competing interest (l. 601) · Funding (l. 604) · Generative-AI declaration (l. 607) · Appendix dependency check (l. 613) · plus the commented-out author bios (l. 625–628) and the graphical-abstract note (l. 91) | most are admin; l. 121/151 close after V-1 |
+| W-4 | New text for E-1 and E-2: audit method (seam mapping per gateway, which channels apply, F6 not applicable to third-party internals), results tables, detection tables with n/CI, an adaptive-attack subsection | after E-1/E-2 |
+| W-5 | Front matter: abstract is **337 words** (most Elsevier journals ≈ 250; check the target journal); highlights don't mention the floor or the audit (all 5 are ≤ 85 chars now); graphical abstract if the journal requires it | after D-1 |
+| W-6 | Smaller review fixes from the 2026-10-17 review: header comment, T=30 repetition wording (F-M-13), B14 "a fourth pair", Data availability file list, `@article` → `@inproceedings` for AgentDojo/Greshake/Hackett | ready to draft |
+| W-7 | Discussion: if any further fix lands (C-8), report it in the new "Fixes after the baseline lock" subsection (F4) | conditional |
+| W-8 | Final assembly: strip all bib `note=` fields; `latexmk -pdf` clean (0 undefined refs, 0 overfull surprises); 0 `\pending`, 0 `\todo`; confirm the `.bst` (`model1-num-names`) | last |
+
+### 2.5 Hygiene, release, admin (H)
+
+| ID | What | State |
+|---|---|---|
+| H-1 | **The manuscript is not under version control.** No `.tex`/`.bib` exists on any branch (checked all 5); it lives on the Desktop and, per its header, in Overleaf | risk; fix first |
+| H-2 | Stale status in the git-ignored `.claude-code/` docs and the context file: "5.3 uncommitted", Roadmap §15 marker table, Project_Flow Phase 9 Ollama item, `AGENTS.md` calling the master doc "stale (2026-10-02)" | docs only |
+| H-3 | Repo-side drift found 2026-10-17: `FLOOR_SPEC.md` R1 and `floor.py:139` say the floor uses Stage 0-normalised content (code passes raw `content_str`); R4 "log-only" vs `except Exception: pass` (`floor.py:183-184`) | docs or a small code proposal |
+| H-4 | `reports/failure_injection/b14_stage0_stall.calib.jsonl` is tracked although `.gitignore` excludes `*.calib.jsonl` | cosmetic; leave it (result files are immutable) unless you want it untracked |
+| H-5 | Release package (if D-5 = release): LICENSE for harness/code, NOTICE + attribution for BIPIA/InjecAgent (or exclude the data), remove example secrets, document P6(e) | release blocker only |
+| H-6 | Responsible disclosure log for E-1 (dates, channel, responses), sent by **you**, never by automation | part of E-1 |
+| H-7 | Admin statements: funding, competing interests, AI declaration (Elsevier wording), CRediT (present), bios | author input |
+
+### 2.6 Not required for the paper's claims (optional; do not block submission)
+
+Remaining Phase 4 fixes (B1/B2/B5-class verdict handling, B10, B4/B5 queueing, B6/B7/B11), `extraction.py:72`, P2 (Rule #4 contradiction is still in `prompt_builder.py:49` vs `:108`), P3, P4 (`source_domain`), P6(d) (fakeredis fallback is still automatic, `main.py:123-128`), P6(e) (start command binds `0.0.0.0`, `main.py:8`; no inbound auth), and removing the never-verified HMAC `llm_tag` (still present in `track2/models.py:118`, `config.py:64`, `metrics.py:36`). The paper reports these as findings and design rules. They matter only if D-3 pulls some into the benchmark build, or for a public release (P6(e)).
+
+---
+
+## Part 3 — Decisions only you can make (they gate the plan)
+
+**Decided 2026-10-17:** D-2, D-3, D-6, D-7 accepted as recommended below. **Still open:** D-1 (journal), D-8 (disclosure window), D-4, D-5, D-9.
+**Progress 2026-10-17:** WS0 steps 1–3 done (manuscript in `paper/`, floor fixes applied, docs updated; commit pending); WS1 steps 1–2 done (`C5_SWEEP_AND_INSTALL_SURVEY.md`), audit harness not built; WS4 steps 1–3 done (8 of 10 bib items, HiddenLayer, appendix wording); WS5 step 1 done (small fixes + admin drafts awaiting author confirmation).
+
+| ID | Decision | Options | My recommendation |
+|---|---|---|---|
+| **D-1** | Target journal | *Computers & Security*, IEEE TDSC, another Elsevier title | Decide now: it sets the abstract limit, highlights and graphical-abstract rules, and the disclosure window you can afford |
+| **D-2** | Audit target set | minimum LiteLLM + TrustGate (both have before/after fixes); add LlamaFirewall (pip library, easy) and one of agentgateway/Bifrost/Kong | LiteLLM + TrustGate + LlamaFirewall, then add one more only if C-1 ports cleanly. Check installability without Docker first (see D-4) |
+| **D-3** | Benchmark build | (a) the gateway as designed (current fixes only, default policy unset, `always_summarize`); (b) also fix B5/P2 first | **(a)**, run sequentially (concurrency 1) so B5's 429 cannot fire, and report the backstop over-blocking as measured. (b) means new fixes, new after-evidence, and a bigger diff to explain |
+| **D-4** | Measurement protocol for the audit | strict protocol (no container runtime) vs allowing Docker for gateways that need it | Use the strict protocol where installs allow it. Where Docker is required, allow it but report only non-latency labels (BYPASS/ERROR/DEGRADED/SAFE by decision), mark latency labels non-strict, and record it in the header |
+| **D-5** | Release harness and results? | release / don't release | Release the harness and our own result files; exclude third-party datasets (point to their sources) |
+| **D-6** | E-3 (real-model attack control, B3) | separate experiment vs folded into E-2 | **Fold into E-2:** benchmark attacks that pass the deterministic layers exercise the model's judgement; record GUARD_MISS separately (control file rule) |
+| **D-7** | Adaptive attacks | build P4 provenance so the bypass path is live; or retarget attacks at the deployed path | **Retarget:** adaptive attacks against the deployed egress path (no-target and obfuscated-target injections against backstop + Stage 0.5 + guard). Fix the manuscript sentence at l. 557, and leave the bypass path as future work (it already is in the conclusion) |
+| **D-8** | Disclosure window before submission | e.g. 30 / 60 / 90 days | Decide with D-1; the window is on the critical path |
+| **D-9** | Benchmark scale on an RTX 3050 | full AgentDojo (97 tasks / 629 security cases) vs a stated subset | Pilot first (WS2 step 2) and decide from measured per-case time; state any subset and its sampling rule in the paper |
+
+---
+
+## Part 4 — Execution plan
+
+Ground rules carried from `AGENTS.md` and the roadmap: **you run all commands and git** (I prepare exact commands, expected output and risks); outcome rules stay frozen; UNCLASSIFIED is never defaulted to SAFE; every harness component and fix is mutation-checked; result files are immutable; strict-protocol runs never overlap with each other; only VERIFIED ledger numbers enter the paper; novelty sweep before each new experiment.
+
+**Streams and order**
+
+```
+WS0 Housekeeping (now) ─────────────┐
+WS4 Verification (runs alongside) ──┤
+WS1 C5 audit:      sweep → build → dry run → runs → disclosure ──┐
+WS2 Benchmark:     sweep → pilot → build → runs ─────────────────┤ (runs never overlap: one machine, shared GPU)
+WS3 = folded into WS2 (D-6)                                      │
+WS5 Writing: floor fixes now; audit/detection text as results land; admin any time
+WS6 Final assembly + submission ◄────────────────────────────────┘ (also waits on disclosure window D-8)
+```
+
+Building code for WS1 and WS2 can overlap. **Measurement runs are serialized.** WS2 runs need the GPU (phi4-mini). WS1 runs mostly use stubbed guards (CPU) but still must not overlap with any strict run. Size key: **S** ≈ under a day of work, **M** ≈ a few days, **L** ≈ a week or more of combined build and run time, including unattended runs.
+
+---
+
+### WS0 — Housekeeping (start now; S)
+
+**Goal:** protect the paper and clear the drafted work.
+1. **Put the manuscript under version control** (H-1). Either add `paper/talos-manuscript.tex`, `paper/talos-refs.bib` and the `.bst`/`.cls` to the repo, or connect Overleaf's git. *You run the git.*
+2. **Approve or edit F1–F17** (`floor_fixes_draft.md`); then I apply the approved items to the `.tex` and add ledger row F-C4-5 (V-8).
+3. **Update the stale docs** (H-2, H-3, V-10): 5.3 committed; Roadmap §15; Project_Flow Phase 9; ledger statuses; the floor-spec drift notes.
+4. Decide D-1 and D-8 (they set deadlines for everything after).
+
+**Acceptance:** manuscript tracked; floor section free of known overclaims; docs agree on status.
+**Closes:** W-1, V-8, V-10, H-1–H-3.
+
+---
+
+### WS1 — C5 cross-gateway audit (L)
+
+**Goal:** the harness applied to ≥ 2 other gateways, with an outcome-by-channel table per gateway, and disclosure done.
+
+1. **Novelty sweep** (V-1), focused on C5: any new multi-gateway guard-failure measurement since 2026-10-09? Verdict clear / cite-and-distinguish / reframe, logged in the ledger's novelty-watch log.
+2. **Target selection and install check** (D-2, D-4, V-4). For each candidate, record: install method (pip, binary, Docker), how it calls an external guardrail (HTTP API, Python hook), which failure policy and default it documents today, and the exact versions before and after its fix. LiteLLM: a version before PR #30971 and the version containing it (check merge state first, V-2). TrustGate: before and after `597d00b`. **Each in its own venv or container; never touch the Talos venv.**
+3. **Seam mapping (portability pass).** For each gateway, map our channels to its seams. F1 latency / timeout, F2 errors / 429, F3 unparseable, F4 missing fields, and F5 out-of-set verdicts all apply at the guardrail HTTP boundary. **F6 does not apply** to third-party internals; say so in the paper. Write the per-gateway mapping table first; it becomes the paper's audit-method table.
+4. **Build C-1/C-2.** A fault-injecting guard stub serving each gateway's guardrail protocol (modes reused from set A where the wire format allows), an upstream stub that records forwarded content with a marker, and the frozen classifier unchanged. New outcome shapes become UNCLASSIFIED and are reviewed by hand. Add C-7 (dependency snapshot in headers).
+5. **Tests (C-3).** Self-tests for each adapter, plus mutation rounds: break the adapter's verdict mapping and the test must fail, then restore with SHA-256 identical and run a pre-existing test. Record the counts for the paper.
+6. **Dry run** at reduced size (one trial per mode × gateway); check classification, headers, no UNCLASSIFIED left unexamined.
+7. **Runs** (you execute). 3 repetitions per cell, T=30 and T=300, preflight on; one results file per gateway and version (never merged with Talos files). Latency modes may need a shorter budget per gateway; record each gateway's configured timeout.
+8. **Aggregate** with the same channel mapping; independent re-classification check (as F-AGG-2); add ledger rows F-AUD-*.
+9. **Disclosure (H-6).** I draft a short report per maintainer (finding, version, reproduction, suggested fix); **you** send it through their security channel; log the date and any response. Track the window (D-8).
+10. **Write** (W-2, W-4): audit method, results table, Contribution 5, abstract and conclusion sentences, the Limitations line, the Ethics timeline.
+
+**Acceptance:** ≥ 2 gateways with version, config and an outcome-by-channel table; mutation-checked adapters; disclosure log with dates.
+**Closes:** Contribution 5, §7 audit, Limitations "audit", Ethics `\todo`, the related abstract/conclusion `\pending`.
+**Risks:** a gateway needs Docker (D-4); LiteLLM PR not merged (test the PR branch or the latest release with its `fail_closed` option, and say which); vendor protocol differences make F3/F4 inapplicable (report "n/a" rather than force it).
+
+---
+
+### WS2 — Detection benchmark (L; the largest compute cost)
+
+**Goal:** detection and utility on the five benchmarks against baselines, with adaptive attacks, n and CIs, on a defined build.
+
+1. **Novelty sweep** (V-1) for benchmark-adjacent claims, and **decide D-3, D-6, D-7, D-9.**
+2. **Pilot (V-5).** Point one AgentDojo suite at port 4000 with phi4-mini; confirm the agent loop works end-to-end through Talos; measure the time per case; check the real chunk size (V8). Decide the scale from measured time (D-9). *Known risk:* a 3.8B model may have very low AgentDojo utility even undefended; the no-defense baseline will show this, and the paper must report it.
+3. **Freeze the benchmark build:** a tagged commit, default policy unset, `always_summarize`, sequential requests (D-3a), dedicated Redis DB, `context_minimization_mode` in the cache key, no mocked-verdict cache entries (C-6).
+4. **Build C-4/C-5/C-6:** AgentDojo adapter; InjecAgent (both splits, base and enhanced); LLMail-Inject; ASB (note its forced attack-tool injection inflates ASR, so report that caveat); NotInject (over-defense, benign); baselines (none, DeBERTa alone, Firewalls-type sanitizer on the same phi4-mini, optionally Prompt Guard 2). Self-tests and mutation checks for the metric code.
+5. **Licences (V-6)** checked for every dataset before any sample is committed; keep third-party data out of releases (D-5).
+6. **Runs** (you execute; unattended runs with the sleep checks on). One results file per benchmark × system. GUARD_MISS and real-model outcomes go in their own files (control-file rule), which also covers E-3 (D-6).
+7. **Adaptive attacks (D-7),** pre-registered before running: no-target injections, obfuscated targets (zero-width or encoded URLs, which also tests the hypothesis in `floor_fixes_draft.md` §B), and classifier-evasion variants (character-level, as in Hackett et al.) against the deployed egress path. Report the attack budget and success with n and CIs.
+8. **Aggregate:** ASR, utility, benign FPR with Wilson CIs, latency; never reuse the stale V1 numbers; ledger rows F-BEN-*.
+9. **Write** (W-4): the Detection performance subsection; fix l. 557 (no "bypass path" adaptive attacks unless P4 is built); update Limitations (attack-set size, single machine).
+
+**Acceptance:** tables with n and CIs for each benchmark × system; adaptive-attack results; benchmark build tagged; no pre-fix numbers.
+**Closes:** §7 Detection `\pending`; strengthens the real-guard-control limitation (B3/GUARD_MISS).
+**Risks:** runtime on a 4 GB GPU (pilot first); low agent utility at 3.8B (report it, do not hide it); P2 over-blocking dominates FPR (it is a finding; report it per layer).
+
+---
+
+### WS3 — Real-model control / B3 — folded into WS2 (D-6)
+
+If you decide to keep it separate: approve DF-008, run the nh3 + `:41` and CF-003 static checks (V-7), build the B3 recorder (per-chunk verdicts), and run against the real guard into a separate control file. Size M.
+
+---
+
+### WS4 — Verification (alongside; S–M)
+
+1. V-2: resolve the 9 bib `[VERIFY]` entries. Add URLs for TrustGate, forseti, Pillar and DeepInspect; check LiteLLM PR #30971's merge state; check the CVE-2026-15154 CVSS on NVD; settle the CASCADE title and confirm the manuscript's one-line description against the paper.
+2. V-3: read the full HiddenLayer post; adjust §2 wording if it already covers parse-error bypass.
+3. V-9: reword the appendix dependency `\todo` honestly: "versions recorded from the run environment after the runs; result headers did not record them; headers from the audit and benchmark runs do (C-7)". Or recover versions from your lock files, if any exist.
+4. V-1 before submission: the final novelty sweep.
+5. V-7 only if needed (E-3, or to firm up the B9/B12 "foreign component" wording via V4).
+
+**Acceptance:** bib with no `[VERIFY]`; HiddenLayer read; appendix wording supported by evidence.
+
+---
+
+### WS5 — Writing and admin (continuous; M)
+
+1. **Now:** W-1 (floor fixes), W-6 (small fixes), W-3 admin drafts. I draft the AI declaration in Elsevier's wording for you to fill in. You and your co-authors supply funding, competing interests and bios.
+2. **As results land:** W-2/W-4 from WS1 and WS2; update the highlights (add the floor and the audit) and the abstract (≤ the journal's limit, D-1).
+3. **Data and code availability** per D-5.
+4. Graphical abstract if D-1's journal requires it (the system figure with F1–F6 and the three policies, as the manuscript's TODO suggests).
+
+---
+
+### WS6 — Final assembly and submission (S, after everything)
+
+1. Zero `\pending`, zero `\todo`; strip bib `note=` fields; fix entry types.
+2. `latexmk -pdf` clean (you run it); check tables and figures for overfull boxes; `.bst` = `model1-num-names`.
+3. Final novelty sweep (V-1), and confirm every number in the paper has a VERIFIED ledger row.
+4. Disclosure window elapsed or acknowledged by the maintainers (D-8).
+5. Release package if D-5 (H-5); P6(e) documented as a deployment caveat if the harness is released.
+6. Co-author read-through, then submit.
+
+---
+
+## Part 5 — Immediate next steps (proposed)
+
+1. **You:** decide D-1 (journal), D-2 (audit targets), D-3 (benchmark build), D-7 (adaptive-attack target); approve F1–F17.
+2. **Me (after approval):** apply the floor fixes and ledger row F-C4-5; draft the WS0 doc updates; start WS1 step 1 (C5 novelty sweep) and step 2 (install and seam survey for LiteLLM and TrustGate), and report back before writing any adapter code.
+3. **You:** put the manuscript under version control (exact commands on request).
