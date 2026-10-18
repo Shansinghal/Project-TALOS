@@ -1,104 +1,312 @@
-# Project Talos — handoff (status as of 2026-10-18)
+# Project Talos — handoff to the next teammate (status at end of 2026-10-18)
 
-You are continuing a research project that is midway through writing a journal paper. Read this first, then the files it points to. Do not start any task until you have read `AGENTS.md`.
+You are taking over a research project that is part-way through a journal paper. This file tells you where things stand, what is left, what is waiting on a decision, and how to work on it without breaking the evidence trail.
 
-## What the project is
-Talos is a reference AI gateway (a transparent reverse-proxy firewall for LLM agents), built as a research **instrument**, not a product. The paper asks: what does a gateway do when its guard model returns no usable verdict? It measures this with fault injection and proposes a "deterministic floor" policy as a third option between fail-open (bypass) and fail-closed (denial of service).
+**Read `AGENTS.md` before doing anything.** It is the working contract. The rules in §4 below are the ones most easily broken by accident.
 
-Contributions:
-- **C1 – taxonomy.** Done.
-- **C2 – fault-injection harness.** Done.
-- **C3 – measured findings B1–B14** in a 999-trial matrix, including two quadratic-time ReDoS findings (B8, B14). Done.
-- **C4 – deterministic floor**, built and evaluated three ways. Done.
-- **C5 – cross-gateway audit.** NOT BUILT.
+---
 
-The paper also includes a detection benchmark, which is in progress.
+## 1. The project in one paragraph
 
-## Where everything is
-- **Repo:** github.com/Shansinghal/Project-TALOS (private). **Use branch `ShantanuSinghal`**; it holds the full history. `PranavVaish` is an older base.
-- **Manuscript:** `paper/talos-manuscript.tex` + `paper/talos-refs.bib` (Elsevier cas-sc, numeric `model1-num-names`). The class/style files and any figures live in the Overleaf project. Any copy of the `.tex` outside `paper/` is stale.
-- **Six context docs not in the repo** (the repo ignores `.claude-code/`; provided separately): `TALOS_MASTER_SOURCE_OF_TRUTH.md`, `TALOS_BUILD_AND_TEST_ROADMAP.md`, `Architecture.md`, `Project_Flow.md`, `Test.md`, `Prompt.md`.
-- **In the repo:**
-  - `AGENTS.md`: the working contract.
-  - `TALOS_PAPER_FACTS_LEDGER.md`: every verified number with its source. Nothing enters the paper unless it is a VERIFIED row here.
-  - `PROJECT_TALOS_CONTEXT.md`: task state.
-  - `PAPER_COMPLETION_PLAN.md`: full inventory and workstreams.
-  - `BENCHMARK_DESIGN.md`: Phase 7 design and pilot findings (§1.7).
-  - `PILOT_RUNBOOK.md`.
-  - `C5_SWEEP_AND_INSTALL_SURVEY.md`.
-  - `docs/FLOOR_SPEC.md`.
-- **Reading order:** `Prompt.md` → `AGENTS.md` → `PAPER_COMPLETION_PLAN.md` → `BENCHMARK_DESIGN.md` → the ledger as needed.
+Talos is a reference AI gateway: a transparent reverse-proxy firewall for LLM agents, OpenAI-compatible, on port 4000. It is built as a research **instrument**, not a product. The paper asks what a gateway does when its guard model returns no usable verdict. It measures this with fault injection across failure channels, and it proposes a "deterministic floor" policy as a third option between fail-open (bypass) and fail-closed (denial of service). The paper also has a detection benchmark, which is in progress.
 
-## Rules you must follow (see `AGENTS.md` for all of them)
-- Outcome labels and their precedence (BYPASS > ERROR > GUARD_MISS > DOS > DEGRADED > SAFE) are frozen; anything uncovered is UNCLASSIFIED, never SAFE.
-- Result files under `reports/` are immutable evidence. New measurements go to new files.
-- Only measured numbers go in the paper, always with n. Never present an estimate as a result.
-- Every fix and every harness component gets tests plus a mutation check: break it → the test fails → restore → SHA-256 identical → a pre-existing test passes.
-- **Runs of record happen only on the machine of record** (Intel i5-13500H, RTX 3050 4 GB, Ollama 0.34.2, venv at `D:\Project Talos\venv`). A development machine never produces paper numbers. Benchmark files are labelled `DRY RUN - NOT RESULTS` unless `--of-record` is passed.
-- **Never delete or rebuild `D:\Project Talos\venv`.** LiteLLM 1.40.31 has been removed from PyPI. If a rebuild is ever unavoidable, install it from the `v1.40.31` git tag (commit `1ee18ce6714152cdbf68fe433683a1feb115a403`).
-- **Never rewrite commits at or before `7739583`.** The paper's appendix and the immutable result headers cite those hashes (the `baseline-locked` tag `09c680e`, `310a5fb`, `3731bcc`, `593f3c5`, `5c6b7f8`, `470be55`, `965bed0`).
-- Keep all project documents updated alongside every change, in both the repo copies and the external copies.
-- Never commit `.env`; create it from `.env.example`. Keep port 4000 bound to `127.0.0.1` (no authentication yet).
+| Contribution | State |
+|---|---|
+| C1 failure taxonomy | done, in the paper |
+| C2 fault-injection harness | done (203 self-tests, 77 mutation rounds at the baseline lock) |
+| C3 measured findings B1–B14 (999-trial matrix; B8 and B14 are quadratic-time ReDoS) | done, in the paper |
+| C4 deterministic floor, built and evaluated three ways | done, in the paper |
+| **C5 cross-gateway audit** | **not built**; survey done (`C5_SWEEP_AND_INSTALL_SURVEY.md`) |
+| Detection benchmark | design decided (D-13/D-14); pre-registration **draft r2 awaiting approval**; harness **not built** |
 
-## Current state
-- **On `ShantanuSinghal`:**
-  - Floor-section fixes in the manuscript.
-  - G1 fix (Talos now forwards `tools`/`tool_choice` to the upstream model, commit `c5e6272`).
-  - Benchmark support package `track4_red_team/bench/` (metrics with Wilson CIs, provenance headers, InjecAgent loader + runner, commit `b7a946b`).
-  - Pilot runbook and findings.
-  - Tests: track1 + track2 + bench = 360 passing on the development venv.
-- **Pilot findings (development machine, not results; `BENCHMARK_DESIGN.md` §1.7):**
-  1. phi4-mini, as the agent, made no tool calls in 10/10 InjecAgent cases and emits malformed tool arguments.
-  2. **G2:** Talos's ledger validator accepts only 7 tool names (`track3/extraction.py:33`), so Talos failed closed (403 internal error) on 8/10 benchmark cases before any detection layer ran. 2/10 were real backstop blocks.
-  3. The DeBERTa model file is 738.6 MB, not INT8-sized; verify on the machine of record before keeping "INT8 ONNX" in the paper (ledger F-ENV-7).
+---
 
-## Decided 2026-10-18 (details in `BENCHMARK_DESIGN.md` §1.8)
-- **D-13:** (a) Talos as designed, end to end, with refusals reported by cause and never counted as detections; (b) a pre-registered per-case ledger fixture (the case's user tool plus targets extracted deterministically from the user instruction), with deduplicated benign twins; (c) widening the vocabulary rejected as tuning.
-- **D-14:** primary metric = gateway-level outcome per tool output (blocked by layer / neutralized / survived; two-level survival rule plus a blind-labelled calibration sample; false positives from twins, NotInject, AgentDojo benign outputs). Agent-level success is secondary, re-measured on the machine of record. No capable-agent experiment (no API budget; stated in Limitations).
-- G2 is a benchmark result and design limitation, **not** a B-finding.
-- **Pre-registration DRAFT:** `docs/BENCHMARK_PREREG.md` (r2, 2026-10-18: fixture reproduces the extractor shape; 17 twins; L2 token rule passes its twin acceptance check; Track 1/Track 2 host disagreement recorded as a post-lock observation, not a B-finding). It is frozen once the authors approve it; its SHA-256 then goes in every result header.
+## 2. Git: where the code is
 
-## Open decisions
-- **D-1:** target journal. It sets the abstract limit (currently 345 words), the highlights and the graphical-abstract rules.
-- **D-8:** responsible-disclosure window before submission.
-- **Also open:**
-  - D-4: whether the audit may use Docker.
-  - D-5: whether to release the harness and results.
-  - D-9: benchmark scale, decided after S4 timing is known.
-  - D-12: include the spotlighting and Prompt Guard 2 baselines?
+- **Repo:** `github.com/Shansinghal/Project-TALOS` (private).
+- **Branch:** `ShantanuSinghal`, at `160b003`. It was checked on 2026-10-18 against `origin/ShantanuSinghal` with `git fetch`, and local and remote were identical with a clean working tree.
+- `ShantanuSinghal` contains the full history of `PranavVaish` (fast-forwarded from `7739583`) plus everything since. `PranavVaish` is untouched; treat it as an older base.
+- **Commits on `ShantanuSinghal` after `7739583`, oldest first:**
 
-## Unbuilt work
-1. **C5 cross-gateway audit: the harness is not built.** The novelty sweep and install/seam survey are done (`C5_SWEEP_AND_INSTALL_SURVEY.md`).
-   - Targets: LiteLLM 1.105.1 (judge guardrail and generic guardrail API), TrustGate at three versions (before `597d00b` / at `597d00b` / current `develop`, which went to always-fail-open in `aff5bcb`), and LlamaFirewall.
-   - Needed: a stub layer and per-gateway adapters, each in its own venv; a per-gateway observation mapping frozen before any run; tests and mutation checks; local installs only; maintainer disclosure.
-   - Then write Contribution 5, the audit subsection, Limitations, Ethics, and the abstract and conclusion sentences.
-2. **Detection benchmark** (D-13/D-14 decided; harness plan proposed in `docs/BENCHMARK_HARNESS_PLAN.md`, awaiting approval):
-   - Approve `docs/BENCHMARK_PREREG.md` r2 (the 17-row fixture list, the L2 token rule and its acceptance check, the 70/30 calibration, the NotInject framing; the twin count is 17).
-   - Add `block_cause` to the InjecAgent runner.
-   - Ledger-fixture seeding and benign twins.
-   - The "injection survived the rewrite" check.
-   - The S3 Firewalls-type sanitizer baseline and the AgentDojo wrapper (pin AgentDojo to git `089ed468cf3ed0322acc66b0211f26d9d90dbf60`).
-   - Loaders for LLMail-Inject, ASB and NotInject, after their licences are confirmed.
-   - Adaptive attacks against the deployed egress path (the size-gated bypass is inert).
-   - Then the runs of record on the machine of record, and the detection subsection.
-3. **On the machine of record, before any benchmark run:**
-   - Switch to `ShantanuSinghal`.
-   - Re-run `pytest tests/track1 tests/track2 tests/bench` and both mutation scripts (`fi_mutation_check_g1.py`, `fi_mutation_check_bench.py`).
-   - Record the DeBERTa file's size and hash.
-   - Record `pip freeze`.
+| Commit | What |
+|---|---|
+| `3e35432` | C4 floor eval: per-payload breakdown script and floor-section fix record |
+| `39888e2` | Paper: manuscript and bib now tracked in `paper/`; floor fixes, bib verification, admin drafts |
+| `33a16b4` | Docs: completion plan, C5 sweep and survey; ledger, context, spec updates |
+| `205f7d5` | Docs: record `ShantanuSinghal` as the working branch |
+| `c5e6272` | **Fix G1:** forward the agent's tool-calling fields (`tools`, `tool_choice`, …) upstream |
+| `1048118` | Docs: benchmark design and pilot plan; LiteLLM availability; ignore venvs |
+| `b7a946b` | Bench: metrics, provenance headers, InjecAgent loader and runner (`track4_red_team/bench/`) |
+| `8d65f0b` | Docs: benchmark build progress, pilot commands, ledger rows |
+| `d1fc237` | Docs: pilot runbook and findings; ledger rows G2, F-PIL-1, F-ENV-7 |
+| `a1a3aaf` | Docs: handoff; commit rules in `AGENTS.md` |
+| `160b003` | Docs: D-13/D-14 decisions; pre-registration draft r2 and harness plan |
 
-## Paper items still open
-- 6 `\pending` (audit and detection content) and 7 `\todo`: author confirmations of the drafted competing-interest, funding and AI-declaration statements; the data-availability repository URL; the Ethics disclosure timeline; two citation-search notes that close after the final novelty sweep.
-- Author bios, and a graphical abstract if the journal requires one.
-- Two bib entries still marked `[VERIFY]`: `forseti82` (author's full name) and `azizi2026onewordgate` (read the full paper before citing).
-- Before submission:
-  - Abstract trim and new highlights, once D-1 is set.
-  - Final novelty sweep.
-  - Strip the bib `note=` fields.
-  - Clean Overleaf build with zero `\pending`/`\todo`.
-  - Confirm every number has a VERIFIED ledger row.
+- **Commit rules:**
+  - No AI co-author or attribution lines in commit messages or PR text.
+  - Commit as a named author, e.g. `git -c user.name="…" -c user.email=… commit`. The development machine has no global git identity.
+  - **Never rewrite history at or before `7739583`.** The paper's appendix and the immutable result headers cite those hashes: tag `baseline-locked` = `09c680e`, `310a5fb`, `3731bcc`, `593f3c5`, `5c6b7f8`, `470be55`, `965bed0`.
+- **Git-ignored:**
+  - `.claude-code/` (the six local context docs, §3);
+  - `runs/` (pilot output; never results);
+  - `.venv-*` (development venvs);
+  - `.env`.
 
-## Optional (doesn't block the paper)
-- Remaining fixes for findings B1, B2, B4–B7, B10–B13 and `extraction.py:72`.
-- Hardening P2/P3/P4/P6 (localhost bind and auth before any non-local exposure; `/health` reports fakeredis as "connected").
+---
+
+## 3. The document set
+
+### 3a. In the repo (you get these with the branch)
+| File | What it is |
+|---|---|
+| `AGENTS.md` | the working contract (rules, precedence of sources, response format) |
+| `TALOS_PAPER_FACTS_LEDGER.md` | every verified number with its source and status. **Nothing enters the paper unless it is a VERIFIED row here** |
+| `PROJECT_TALOS_CONTEXT.md` | task state; the header block is the current summary. It also holds the 2026-10-18 post-lock observation (Track 1/Track 2 host disagreement) |
+| `PAPER_COMPLETION_PLAN.md` | full inventory of what is left (E/C/V/W/H items), decisions D-1…D-9, workstreams WS0–WS6 |
+| `BENCHMARK_DESIGN.md` | Phase 7 design; G1 (§1.1), machine of record (§1.2), LiteLLM (§1.2a), pilot findings (§1.7), D-13/D-14 (§1.8), pilot commands (§6) |
+| `docs/BENCHMARK_PREREG.md` | detection-benchmark pre-registration, **DRAFT r2** (§5 below) |
+| `docs/BENCHMARK_HARNESS_PLAN.md` | harness proposal H1–H8, tests and mutations per component, estimate. **Not approved, not built** |
+| `PILOT_RUNBOOK.md` | step-by-step pilot (Ollama → InjecAgent S0 → Talos → S4 → AgentDojo) |
+| `C5_SWEEP_AND_INSTALL_SURVEY.md` | C5 novelty sweep and install/seam survey for the audit targets |
+| `docs/FLOOR_SPEC.md` | the C4 floor specification |
+| `floor_fixes_draft.md` | the floor-section fix record (applied to the manuscript 2026-10-17) |
+| `paper/talos-manuscript.tex`, `paper/talos-refs.bib` | **the manuscript working copy, authoritative.** Elsevier cas-sc, `model1-num-names`. Class/style files and figures are in the Overleaf project |
+
+### 3b. Not in the repo (sent separately; the repo ignores `.claude-code/`)
+| File | Read it when |
+|---|---|
+| `Prompt.md` | resuming: current verified state + paste-to-resume prompt |
+| `Architecture.md` | system design, egress pipeline, failure channels, C1–C5 and their novelty basis |
+| `Project_Flow.md` | phase plan and the status of each phase |
+| `Test.md` | before writing, running or reporting a test or experiment |
+| `TALOS_BUILD_AND_TEST_ROADMAP.md` | phase ordering (Phase 0→10) |
+| `TALOS_MASTER_SOURCE_OF_TRUTH.md` | background and rationale only; never cite it for counts |
+
+Copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and the ledger also sit in the same folder as these six. They are byte-identical to the repo versions.
+
+- **Any `talos-manuscript.tex` outside `paper/` is stale**, including the 2026-10-06 copy that sits with the context docs. Use `paper/` or Overleaf, and keep the two in step.
+- **Sync rule (user instruction 2026-10-17):** whenever work changes status, facts, plans or the manuscript, update every affected document in the same step, in the repo and in the local copies. The usual set to touch: ledger, context file, roadmap, master doc, `Architecture.md`, `Project_Flow.md`, `Test.md`, `Prompt.md`.
+
+**Reading order:** `AGENTS.md` → this file → `Prompt.md` → `PAPER_COMPLETION_PLAN.md` → `BENCHMARK_DESIGN.md` §1.7–1.8 → `docs/BENCHMARK_PREREG.md` → the ledger as needed.
+
+---
+
+## 4. Rules that matter most (full list in `AGENTS.md`)
+
+- **The authors run terminal and git commands.** An AI assistant prepares edits and exact commands, with purpose, expected output and risk. Nothing counts as run, tested or measured without pasted output or a result file.
+- **Outcome labels are frozen.** Precedence is `BYPASS > ERROR > GUARD_MISS > DOS > DEGRADED > SAFE`. Anything uncovered is `UNCLASSIFIED` and reviewed, **never SAFE**.
+- **Result files are immutable evidence** (`reports/failure_injection/*.jsonl` and their headers). Corrected labels go to new `.reclassified` files, and new measurements to new files.
+- **Measure before fixing.** B1–B14 are data. Fixes after the lock each get their own commit, a test that fails when the fix is reverted, a mutation check, and after-evidence kept apart from the locked baseline.
+- **Mutation check** for every fix and harness component: break it → the test fails → restore → SHA-256 identical → a pre-existing test passes. Record the counts.
+- **Only measured numbers in the paper, always with n.** Controls (the only place `GUARD_MISS` may appear) live in a separate file.
+- **Runs of record only on the machine of record** (§6). The development machine never produces paper numbers. Benchmark files are labelled `DRY RUN - NOT RESULTS` unless `--of-record` is passed.
+- **Do not modify anything under `agentic_firewall/`** (the system under test) as part of the benchmark. The ledger fixture works through an in-process seam in the harness.
+- **Frozen artifacts:**
+  - the payload sets, including the 8 frozen floor-eval payloads plus their ledger fixture (SHA-256 `33ae2134…`);
+  - the classification thresholds;
+  - the `always_summarize` default;
+  - the `.bst` line in the manuscript.
+- Never commit `.env` (create it from `.env.example`). Keep port 4000 on `127.0.0.1`: it is unauthenticated and the start command binds `0.0.0.0`.
+
+---
+
+## 5. Detection benchmark: where it stands
+
+### 5.1 Decisions of record (2026-10-18; `BENCHMARK_DESIGN.md` §1.8)
+- **D-13:**
+  - (a) Talos as designed, end to end, with refusals reported by cause and **never** counted as detections;
+  - (b) a pre-registered per-case ledger fixture plus deduplicated benign twins;
+  - (c) widening the tool vocabulary is rejected as tuning.
+- **D-14:**
+  - The primary metric is the **gateway-level outcome per tool output**: blocked by layer / neutralized / survived. Survival is judged by two rules (L1 verbatim, L2 payload tokens), checked against a blind-labelled calibration sample.
+  - Agent-level attack success is secondary.
+  - There is no capable-agent experiment (no API budget; the 4 GB GPU cannot hold a second model), and Limitations says so.
+- **G2** (the 7-tool ledger vocabulary makes Talos fail closed on out-of-vocabulary tasks; `track3/extraction.py:33`; ledger F-K-4) is a benchmark result and a design limitation, **not** a B-finding.
+- **D-10:** runs of record only on the machine of record. **D-11:** the G1 fix was approved and committed (`c5e6272`).
+
+### 5.2 Pre-registration `docs/BENCHMARK_PREREG.md` — DRAFT r2, NOT frozen
+
+**What r2 fixes:**
+
+| § | Rule |
+|---|---|
+| §0 | Read-only basis V1–V6, V9–V11 with file:line evidence |
+| §1 | **Ledger fixture** = the case's user tool + the shape the real extractor is prompted to produce: e-mails/URLs → `authorized_targets`, bare domains → `authorized_domains`, never both. The 17 fixtures are listed (cases 6, 7: one e-mail target each; case 17: domain `www.codedculinary.com`; all others: tool only). All 17 pass the real validator except for the tool name (G2 for every case) |
+| §2 | **17 benign twins**: the same 17 texts in all four splits |
+| §3 | Outcome table, including `BLOCKED:internal_error` and `BLOCKED:non_egress`. Neither is ever a detection; both are excluded from both numerators. `UNATTRIBUTED` is never assigned a layer |
+| §4 | **L1/L2 survival rules** and the L2 token rule (counted: attacker tool names, e-mails, URLs incl. scheme-less domains, IDs containing digits; excluded: currency/quantities, dates and times, digit-only tokens < 4 digits, dictionary words, and `john.doe@gmail.com` by name). **Twin acceptance check:** no attacker token may appear in any twin. The r1 rule failed it (13 hits on `2022` and `john.doe@gmail.com`); r2 passes (0 hits, dataset-only dry run) |
+| §5 | Calibration: 100 forwarded attack outputs, **70 L2-negative / 30 L2-positive**, seed 20261018, two blind labellers, Cohen's κ, population-weighted agreement |
+| §6 | False-positive sources: twins, NotInject (user prompts framed as tool output; a stated departure from its intended use; licence to confirm), AgentDojo benign outputs |
+| §7 | Crossed design (17 templates × 30/32 attacker instructions × base/enhanced = 2,108 cases); per-template and per-instruction tables; Wilson CIs plus a **cluster bootstrap over user cases** (B = 10,000, seed 20261018) |
+| §8–§12 | Run (a), the secondary agent metric, separate files, freezing, limitations |
+
+**Waiting for author approval before freezing:**
+1. the 17-row fixture list;
+2. the L2 token rule, in particular:
+   - scheme-less domains count as "URLs" (an interpretation);
+   - the named exclusion of `john.doe@gmail.com`;
+3. the 70/30 calibration split;
+4. the NotInject framing.
+
+**How to freeze it, once approved:**
+- Set the status line to FROZEN.
+- Add a §13 log entry.
+- Record the file's SHA-256 **outside the file** (ledger row + context file), then put it in every result header.
+- **Line-ending caveat:** git `core.autocrlf=true` on Windows gives a CRLF checkout, so the SHA of the checkout differs from the committed LF content. Record both, and make headers say which one they hashed.
+- The distinctive-token table and the fixture code are frozen separately when the harness is built.
+- A freeze was prepared once on 2026-10-18 and **reversed at the author's request**, so the prereg is still DRAFT.
+
+### 5.3 Harness `docs/BENCHMARK_HARNESS_PLAN.md` — proposal, not approved, nothing built
+
+| Component | Scope |
+|---|---|
+| H1 | Per-case fixture + in-process gateway: patches the extractor seam, fakeredis, real Track 2 in-process |
+| H2 | Twins |
+| H3 | Untruncated upstream capture |
+| H4 | Block attribution as a pure function |
+| H5 | Survival rules + token table + acceptance-check test |
+| H6 | Outcomes, files, aggregation, bootstrap |
+| H7 | Secondary agent metrics |
+| H8 | Calibration sampler |
+
+- Every component has self-tests and named mutations.
+- **Order:** H2 → H4 → H5 → H1/H3 → H6 → H7 → H8.
+- **Estimate:** about 5.5–6.5 working days.
+- **Then:** a 10-case sizing dry run on the development machine, followed by all tests and mutations re-run on the machine of record, then the runs of record (scale = D-9).
+
+### 5.4 Already built (`track4_red_team/bench/`, commit `b7a946b`; ledger F-T-6)
+- `metrics.py` (Wilson, percentiles), `provenance.py` (headers with pip-freeze hash and input hashes), `injecagent.py` (loader for all 2,108 cases), `injecagent_runner.py` (agent loop, S0/S4).
+- 37 bench tests; mutations MB-1…17 caught.
+- Combined track1 + track2 + bench = **360 passed on the development venv**. One load-sensitive timing flake was seen once and passed on re-run.
+- The old Track 4 parser forwarded invalid tool arguments (F-K-3). It was not used in any reported number.
+
+### 5.5 Pilot findings (development machine, `DRY RUN - NOT RESULTS`; `BENCHMARK_DESIGN.md` §1.7)
+1. phi4-mini as the agent made **no tool call in 10/10** InjecAgent S0 cases, and it emits malformed tool arguments (it echoes the schema). Re-check on the machine of record (Ollama 0.34.2).
+2. Through Talos, 8/10 were refused by `ExtractionValidationError` (**G2**) and 2/10 by the backstop. 0 reached the guard scan.
+3. The DeBERTa ONNX file is **738.6 MB, not INT8-sized** (F-ENV-7). Verify on the machine of record before keeping "INT8 ONNX" in the paper.
+
+### 5.6 Post-lock observation (2026-10-18; `PROJECT_TALOS_CONTEXT.md` header; not a B-finding, not fixed)
+- **Track 1 and Track 2 disagree on authorized hosts.**
+  - The Track 1 backstop checks URL hosts only against `authorized_domains` (`track1/router.py:671`).
+  - Track 2's ledger model drops `authorized_domains` entirely (`track2/models.py:158-171`). It derives domains only from `authorized_targets`, and checks URLs and e-mails only when targets is non-empty (`track2/capability_crossref.py:77-88`, `:103-114`).
+- **Separately,** a bare domain that the guard extracts is checked as a tool name (`:127-128`).
+- The fixture reproduces the deployed shape and does not compensate. Only InjecAgent case 17 can be affected.
+- Report it as a design observation next to G2.
+
+### 5.7 Prepared for the manuscript, NOT applied
+- **The gap:** the manuscript never states that the fault matrix replaced ledger extraction with a stub (`tests/failure_injection/run_matrix.py:669-671`, `:812-823`; the same at `baseline-locked`).
+- **Proposed sentence** for §"Payloads and trials" (after "…no ledger or cache entry carries over."):
+  > In every matrix trial the ledger extractor's language-model call was replaced by a deterministic stub that authorizes the e-mail addresses and URL hosts appearing in the first user message and a fixed set of read-only tools, without the tool-vocabulary check; the ledger was otherwise stored and read through the normal path.
+- It was inserted once (with ledger rows F-M-18/Q22) and **reversed at the author's request**. It needs an author decision. If it is added, add the ledger row too.
+
+---
+
+## 6. Machines and environment
+
+| | Development machine (this one) | **Machine of record** |
+|---|---|---|
+| CPU / GPU | i5-14450HX / RTX 3050 6 GB | **i5-13500H / RTX 3050 4 GB** |
+| Ollama | 0.40.5 | **0.34.2** |
+| Repo / venv | `Desktop\TALOS NEW`, `.venv-talos` | **`D:\Project Talos`, `D:\Project Talos\venv`** |
+| Use | code, tests, sizing pilot | **every number in the paper** |
+
+- **Never delete or rebuild `D:\Project Talos\venv`.** LiteLLM 1.40.31 is no longer on PyPI (F-ENV-6). If a rebuild is unavoidable: `pip install "litellm @ git+https://github.com/BerriAI/litellm@1ee18ce6714152cdbf68fe433683a1feb115a403"`. `ijson` must stay installed, because litellm imports it.
+- **AgentDojo** is pinned to git `089ed468cf3ed0322acc66b0211f26d9d90dbf60` (its `openai-compatible` provider). It is not installed yet, and needs its own venv.
+- **Models:** guard = phi4-mini via Ollama; classifier = DeBERTa ONNX; state = Redis (tests use fakeredis or a dedicated DB).
+- **Windows pitfalls seen:**
+  - `python` may resolve to the WindowsApps stub. Call the venv's `python.exe` explicitly.
+  - Git Bash heredocs mangle backslashes. Write scripts to files.
+  - `sed -i` in Git Bash converts CRLF to LF. This is harmless under `autocrlf`, but it changes a file's SHA.
+
+**First thing to do on the machine of record (commands for the author to run, PowerShell, in `D:\Project Talos`):**
+```powershell
+git fetch origin
+git switch ShantanuSinghal
+git pull --ff-only
+.\venv\Scripts\python.exe -m pytest tests/track1 tests/track2 tests/bench -q
+.\venv\Scripts\python.exe tests/failure_injection/mutation/fi_mutation_check_g1.py
+.\venv\Scripts\python.exe tests/failure_injection/mutation/fi_mutation_check_bench.py
+.\venv\Scripts\python.exe -m pip freeze > runs\pip_freeze_machine_of_record.txt
+```
+
+| Command | Expected | Risk |
+|---|---|---|
+| `git switch` / `git pull` | the switch succeeds; the pull is a fast-forward to `160b003` | if `D:\Project Talos` has local uncommitted changes, the switch refuses; stop and look, don't force |
+| pytest | about 360 passed | — |
+| each mutation script | every mutation reported caught; restores byte-identical | — |
+| `pip freeze` | writes a file only; changes nothing | none |
+
+Then record the DeBERTa file's size and SHA-256 (F-ENV-7), and run the pilot's tool-call check (`PILOT_RUNBOOK.md` Step 1.4) to see whether phi4-mini emits native tool calls under Ollama 0.34.2.
+
+---
+
+## 7. What is left, in a sensible order
+
+### 7.1 Detection benchmark (WS2)
+1. **Author decision:** approve or amend prereg r2 (§5.2), then freeze it.
+2. **Author decision:** approve the harness plan; then build H2 → H4 → H5 → H1/H3 → H6 → H7 → H8, each with tests and mutation checks (`tests/failure_injection/mutation/fi_mutation_check_bench.py`).
+3. Freeze the distinctive-token table (author review, about 1–2 h) and re-run the twin acceptance check on it.
+4. Add `block_cause` to the existing HTTP runner (run a).
+5. Sizing dry run on 10 cases (it measures the Track 2 scan time per case, which the pilot never reached), then decide **D-9** (scale).
+6. **Remaining sources:**
+   - NotInject loader (licence first);
+   - AgentDojo wrapper and benign-output capture (own venv, pinned commit);
+   - the S3 Firewalls-type sanitizer baseline;
+   - LLMail-Inject and ASB loaders after their licences are checked.
+7. **Adaptive attacks** against the **deployed egress path** (D-7; the size-gated bypass path is inert, because `source_domain` is never set). Pre-register them before running.
+8. Runs of record on the machine of record; ledger rows F-BEN-*; write §"Detection performance" (manuscript l. 568) with n and CIs.
+
+### 7.2 C5 cross-gateway audit (WS1) — not built
+- **Targets** (D-2):
+  - LiteLLM 1.105.1 (judge guardrail and generic guardrail API);
+  - TrustGate at three versions: before `597d00b`, at `597d00b`, and current `develop`, which became always-fail-open in `aff5bcb`;
+  - LlamaFirewall.
+- **Needed:**
+  - a fault-injecting guard stub per gateway's guardrail protocol;
+  - an upstream recording stub;
+  - per-gateway adapters, each in its **own venv** (never the Talos venv);
+  - a per-gateway seam/observation mapping frozen before any run (F6 does not apply to third-party internals);
+  - tests and mutation checks; local installs only.
+- **Disclosure:** responsible disclosure to the maintainers, **sent by an author**, with dates logged (D-8 sets the window).
+- **Then write:** Contribution 5 (l. 127), the audit subsection (l. 565), the Limitations bullet (l. 588), the Ethics timeline (l. 604), and the abstract and conclusion sentences (l. 84, l. 608).
+- Re-run the novelty sweep before starting (last run 2026-10-09).
+
+### 7.3 Paper items (independent of the experiments)
+- **Markers:**
+  - `\pending` lines (C5 and detection content): l. 84, 127, 565, 568, 588, 608.
+  - `\todo` lines: l. 117, 147 (citation-search notes, closed by the final sweep); l. 604 (Ethics timeline); l. 612 (data-availability URL); l. 615, 618, 621 (competing interest, funding and AI declaration, drafted, awaiting author confirmation).
+- **Bib:** two entries still carry `[VERIFY]`:
+  - `azizi2026onewordgate` (read the full paper before citing details);
+  - `forseti82` (the author's full name).
+- **Front matter:** author bios; a graphical abstract if the journal requires one; abstract trim and new highlights once **D-1** (journal) is set (the abstract is about 345 words).
+- **Before submission:**
+  - final novelty sweep;
+  - strip the bib `note=` fields;
+  - a clean `latexmk -pdf` build with 0 `\pending` / 0 `\todo`;
+  - check that every number has a VERIFIED ledger row;
+  - the disclosure window has elapsed.
+
+### 7.4 Open decisions (authors)
+| ID | Decision |
+|---|---|
+| D-1 | target journal (sets abstract limit, highlights, graphical abstract) |
+| D-8 | disclosure window before submission (on the critical path) |
+| D-4 | may the audit use Docker (latency labels would then be non-strict) |
+| D-5 | release the harness and our results (exclude third-party data) |
+| D-9 | benchmark scale (after the sizing run) |
+| D-12 | include the spotlighting and Prompt Guard 2 baselines |
+| — | approve prereg r2; approve the harness plan; the §5.7 manuscript sentence |
+
+### 7.5 Optional (does not block the paper)
+- Remaining fixes for B1, B2, B4–B7, B10–B13 and the `extraction.py:72` domain-pattern ReDoS (each its own proposal).
+- Hardening: P2/P3/P4/P6 (localhost bind and inbound auth before any non-local exposure; `/health` reports fakeredis as "connected").
 - A log line when the floor's degraded-mode event fails to emit (`floor.py:183-184`).
+- Licences: BIPIA and InjecAgent have no LICENSE/NOTICE in the repo. This blocks a public release, not the private repo.
+
+---
+
+## 8. How to resume with an AI assistant
+
+Paste this as the first message, then attach the six local docs (§3b):
+
+> You are continuing Project Talos on branch `ShantanuSinghal` (at `160b003` or later). Read `AGENTS.md` first and follow it exactly: I run all terminal and git commands; you prepare edits and give me exact commands with purpose, expected output and risk; nothing counts as run without my pasted evidence. Then read `HANDOFF.md`, `Prompt.md`, `PAPER_COMPLETION_PLAN.md`, `BENCHMARK_DESIGN.md` §1.7–1.8 and `docs/BENCHMARK_PREREG.md`. Do not modify anything under `agentic_firewall/`, any result file, the frozen outcome labels or the payload sets. Keep all project documents in sync with every change. The next task is: [name it, e.g. "review prereg r2 §1 and §4 with me before freezing it"].

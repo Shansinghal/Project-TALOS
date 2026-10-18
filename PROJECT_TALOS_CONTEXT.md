@@ -9,7 +9,7 @@
 - **D-14:** the primary metric is the gateway-level outcome per tool output (blocked by layer / neutralized / survived; two-level survival rule + blind calibration); agent-level success is secondary; no capable-agent experiment.
 - G2 is a benchmark result and design limitation, not a B-finding.
 
-Pre-registration DRAFT: `docs/BENCHMARK_PREREG.md` (r2, 2026-10-18). Verified from the code and the dataset files:
+**Handoff (2026-10-18):** work passes to another teammate. Start from `HANDOFF.md`, which covers git state, the document set, machines, what is left and the open decisions. Pre-registration DRAFT: `docs/BENCHMARK_PREREG.md` (r2, 2026-10-18). Verified from the code and the dataset files:
 - a fixture avoids G2 without touching `agentic_firewall/`;
 - the fixture reproduces the extractor's specified shape (e-mails/URLs → targets, bare domains → domains, never both);
 - there are 17 unique twins;
