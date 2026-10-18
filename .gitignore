@@ -18,6 +18,10 @@ build/
 # Virtual environment
 venv/
 .venv/
+.venv-*/
+
+# Benchmark pilot run logs (AgentDojo --logdir); results of record go to reports/
+runs/
 
 # Testing
 .pytest_cache/

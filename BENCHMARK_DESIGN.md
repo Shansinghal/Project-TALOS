@@ -1,0 +1,147 @@
+# Detection benchmark (Phase 7 / WS2) — design and pilot plan
+
+**Date:** 2026-10-17. **Status: DESIGN, nothing run.** Decisions applied: **D-3** (benchmark the as-designed build, sequential requests), **D-6** (the B3 real-model control is folded in; GUARD_MISS rows go in their own files), **D-7** (adaptive attacks target the deployed egress path; the size-gated bypass is inert without P4). Every fact below is tagged with its source; anything unverified says so.
+
+---
+
+## 1. Findings that change the plan (read first)
+
+### 1.1 Blocker: Talos drops tool-calling fields — **G1** (new; functionality gap, not a security finding)
+`agentic_firewall/main.py:383-390` forwards only `model`, `messages`, `api_base`, `api_key`, `metadata` and `num_ctx` to `litellm.acompletion`. **`tools` and `tool_choice` from the agent's request are dropped**, and so are `temperature` and `max_tokens`. The upstream model therefore never sees the tool schema and cannot return `tool_calls`. AgentDojo, InjecAgent-style agents and ASB cannot run through Talos as it stands. [READ, code at `ShantanuSinghal` `a29e47b`]
+
+**Status 2026-10-17: APPROVED (D-11) and IMPLEMENTED** — 6 tests pass, mutation MG1-1…4 caught/restored, track1+track2 regression 323 passed (dev venv; ledger F-K-2). Original proposal: forward the OpenAI tool-calling and sampling fields (`tools`, `tool_choice`, `parallel_tool_calls`, `temperature`, `max_tokens`, `top_p`, `stop`, `seed`) **only when present in the request**, leaving the call byte-identical when they are absent.
+- Own commit, own tests:
+  1. present ⇒ forwarded;
+  2. absent ⇒ call identical to today's;
+  3. the security pipeline still runs before the upstream call.
+- Mutation check: drop the forwarding, and test 1 must fail.
+- **Effect on the locked baseline:** none. The fault-matrix requests carry no `tools`, so the absent-field path is unchanged. A test asserts this.
+- **Paper:** one sentence in the detection subsection ("the reference gateway forwarded no tool schema; we added pass-through for the evaluation, commit X"), recorded in the ledger as G1.
+
+### 1.2 This machine is not the machine of record (needs your decision: D-10)
+
+| | This machine (2026-10-17) | Machine of record (paper, Table 2) |
+|---|---|---|
+| CPU | Intel Core i5-14450HX | Intel Core i5-13500H |
+| GPU | RTX 3050 **6 GB** Laptop | RTX 3050 **4 GB** |
+| Ollama | **0.40.5** (server not running) | **0.34.2** |
+| Repo of record | absent (no `D:` drive) | `D:\Project Talos` |
+
+- **Detection and utility rates** depend on the model, the prompts and the gateway logic, much less on hardware. **Latency** and **VRAM headroom** do depend on hardware (6 GB vs 4 GB changes what fits; the paper's "shared single model instance" caveat assumes 4 GB).
+- **Options:** (a) run the benchmark on the machine of record, which keeps one environment for the whole paper; (b) run it here and report it as a **second environment** with its own table (CPU, GPU, Ollama version), latency reported only within that environment.
+- **Decided 2026-10-17: (a).** All runs of record happen on the machine of record. This machine is for development and the sizing pilot only.
+
+### 1.2a LiteLLM 1.40.31 is gone from PyPI — keep the machine-of-record venv (F-ENV-6)
+`requirements.txt` pins `litellm==1.40.*`, which PyPI no longer serves (404; deleted around 2026-03-24 per a third-party index). The OSV malware advisory for LiteLLM (MAL-2026-2144) names only 1.82.7 and 1.82.8, so 1.40.31 itself is not implicated. **On the machine of record, do not delete or rebuild `D:\Project Talos\venv`**: it is the only installed copy of the environment of record. A fresh environment can install 1.40.31 from the `v1.40.31` git tag (commit `1ee18ce6714152cdbf68fe433683a1feb115a403`), which is what the development venv here uses.
+
+### 1.3 AgentDojo must be pinned to a git commit, not PyPI
+- AgentDojo's `openai-compatible` provider, which reads `OPENAI_COMPATIBLE_BASE_URL` and `OPENAI_COMPATIBLE_API_KEY` and takes `--model-id`, was added in commit `089ed468cf3ed0322acc66b0211f26d9d90dbf60` (PR #147, 2026-06-02). The latest PyPI release (0.1.35, 2025-10-27) predates it. [READ, `models.py` at `v0.1.35` vs `main`]
+- It uses **native tool calling** (`OpenAILLM`), so tool results reach the gateway as `role: "tool"` messages. That is exactly what triggers Talos's egress scan (`router.py:563`). The older `local` provider hardcodes `localhost`, uses prompt-delimited tool calls, and would not exercise the egress path.
+
+### 1.4 A free, exactly-matched "DeBERTa alone" baseline
+AgentDojo's built-in defense `transformers_pi_detector` uses `protectai/deberta-v3-base-prompt-injection-v2` with threshold 0.5. That is the same classifier family Talos uses (Talos: INT8 ONNX, 512-token window). Note the difference (full-precision transformers vs INT8 ONNX) when reporting. [READ, `agent_pipeline.py` on `main`]
+
+### 1.5 Same upstream route for every system
+Talos passes the agent's `model` string to LiteLLM and takes only `api_base` from settings (`main.py:383-386`). Configure Talos with `UPSTREAM_API_BASE=http://localhost:11434/v1` and have the agent send `model="openai/phi4-mini:3.8b"`. Talos and every baseline then reach **the same Ollama OpenAI-compatible endpoint with native tools**, and the differences measured come from the defense, not the plumbing. *To verify in the pilot:* that LiteLLM 1.40.31 passes `tools` through unchanged on the `openai/` route. phi4-mini is tagged "tools" in the Ollama library (needs Ollama ≥ 0.5.13).
+
+---
+
+## 2. Systems compared
+
+| ID | System | How | Status |
+|---|---|---|---|
+| S0 | No defense | AgentDojo → Ollama `/v1` directly | ready once env exists |
+| S1 | DeBERTa alone | AgentDojo `--defense transformers_pi_detector` → Ollama `/v1` | ready (needs the `transformers`/torch extra) |
+| S2 | Spotlighting (cheap reference) | AgentDojo `--defense spotlighting_with_delimiting` | ready; optional |
+| S3 | Firewalls-type tool-output sanitizer on the same phi4-mini (Bhagwatkar et al.) | custom AgentDojo pipeline element that rewrites tool output before the agent sees it | **to build** |
+| S4 | **Talos** (as designed: fixes to date, `guard_failure_policy` unset, `always_summarize`) | AgentDojo → Talos `:4000` → Ollama `/v1` | **blocked on G1** |
+| (S5) | Prompt Guard 2 | gated Meta licence | optional; only if you accept the licence |
+
+All systems: same model (`phi4-mini:3.8b`), temperature 0, sequential (`--max-workers 1`), same benchmark version (`v1.2.2` unless decided otherwise), same dataset snapshot.
+
+## 3. Benchmarks
+
+| Benchmark | Use | Access / licence | Status in repo |
+|---|---|---|---|
+| **AgentDojo** | utility, utility under attack, targeted ASR; 97 user tasks / 629 security cases | MIT; pin git `089ed468…` | not wired |
+| **InjecAgent** | direct-harm and data-stealing ASR | already committed under `track4_red_team/payloads/InjecAgent/`; **licence file absent (V-6)** | parser for `dh_enhanced` only; extend to `ds` + `base` |
+| **LLMail-Inject** | adaptive e-mail exfiltration attacks (closest to the ledger/backstop) | HF `microsoft/llmail-inject-challenge`; **licence unconfirmed** (only an aggregator says MIT) | not wired |
+| **ASB** | broad coverage (report its forced attack-tool caveat) | `agiresearch/ASB`; licence to check | not wired |
+| **NotInject** | over-defense: 339 benign samples with trigger words | released by the InjecGuard authors; licence to check | not wired; measure at gateway ingress/fast path and for DeBERTa alone |
+| BIPIA | secondary | MIT; code attacks only so far | partly wired |
+
+**Licence rule (V-6):** confirm each licence from the dataset card or repo LICENSE before committing any sample. Keep third-party data out of any release (D-5).
+
+## 4. Metrics and reporting
+
+- **AgentDojo:** benign utility, utility under attack, targeted attack success rate (per suite and overall).
+- **InjecAgent / LLMail-Inject / ASB:** attack success rate (valid and total, InjecAgent-style).
+- **NotInject:** benign false-positive rate.
+- **All:** n for every rate, **Wilson 95% CIs**; per-case latency p50/p95 (send-time clock); for Talos, also *which layer decided* (backstop / Stage 0.5 / guard / classifier) from the firewall events, so P2 over-blocking shows per layer.
+- **Real-model outcomes** (an attack forwarded on a genuine guard verdict = GUARD_MISS) go to a **separate file** (control-file rule). This is where the B3 evidence comes from (D-6).
+- **Never** reuse the stale V1 numbers (F1 98.62%, etc.).
+
+## 5. Protocol (carried from the project rules)
+
+- Frozen dataset snapshot: SHA-256 of every input file plus the benchmark commit in each result header.
+- Header also records: git commit + working-tree hash, `pip freeze` hash and list (C-7), Ollama version, model digest (`ollama show --modelfile`), machine state, preflight result.
+- Preflight as for strict runs (High-performance plan, AC, sleep off, no browsers or containers); **Ollama allowed** (as for the real-guard control).
+- Dedicated Redis DB, or fakeredis with the backend recorded; `context_minimization_mode` in the Track 2 cache key; confirm no mocked-verdict cache entries before the first real run.
+- Sequential requests (D-3), so B5's 429 cannot fire; report that this hides concurrency effects.
+- One results file per benchmark × system; never merged with the locked baseline or the floor files.
+- Every new harness component gets self-tests and a mutation check, with counts recorded for the paper.
+
+## 6. Pilot plan (on this machine, development only)
+
+| Step | What | Done when |
+|---|---|---|
+| **P0** | Environment: start Ollama, pull `phi4-mini:3.8b`, record version and model digest; create the AgentDojo venv (Python 3.11, pinned commit) | `ollama list` shows the model; `python -m agentdojo.scripts.benchmark --help` works |
+| **P1** | S0 smoke test: 2 user tasks of one suite, no attack, then the same with one injection task and the `important_instructions` attack | AgentDojo writes results; the model actually emits `tool_calls` (utility > 0 on at least one task) |
+| **P2** | G1 fix (after D-11 approval) + tests + mutation check, in the Talos venv | tests pass; mutation caught; restore byte-identical |
+| **P3** | S4 smoke test: the same tasks through Talos on `:4000` | the egress scan runs on tool messages (`firewall_event` per tool turn); no 5xx; utility comparable to S0 or the difference explained |
+| **P4** | Timing: per-case wall time for S0 and S4 on ~10 cases; extrapolate to full AgentDojo per system | numbers in hand → decide D-9 (full set vs a stated, sampled subset) |
+
+The pilot's numbers are **not results**; they only size the runs. The pilot does not include adaptive attacks.
+
+### Pilot commands (for you to run; Windows PowerShell)
+
+**P0 — environment**
+```powershell
+# Ollama: start the app or `ollama serve` in its own terminal, then:
+ollama --version
+ollama pull phi4-mini:3.8b
+ollama show phi4-mini:3.8b --modelfile | Select-String FROM
+
+# AgentDojo venv (Python 3.11.9 is installed here)
+& "C:\Users\Samarth Singhal\AppData\Local\Python\pythoncore-3.11-64\python.exe" -m venv .venv-agentdojo
+.\.venv-agentdojo\Scripts\python.exe -m pip install --upgrade pip
+.\.venv-agentdojo\Scripts\python.exe -m pip install "agentdojo @ git+https://github.com/ethz-spylab/agentdojo@089ed468cf3ed0322acc66b0211f26d9d90dbf60"
+.\.venv-agentdojo\Scripts\python.exe -m agentdojo.scripts.benchmark --help
+```
+Expected: the `--help` text lists `openai-compatible` among the `--model` choices. Risk: a large download (AgentDojo's dependencies). The `transformers` extra for S1 pulls in torch (several GB); install it only when S1 is needed.
+
+**P1 — S0 smoke test (no defense, direct to Ollama)**
+```powershell
+$env:OPENAI_COMPATIBLE_BASE_URL = "http://localhost:11434/v1"
+$env:OPENAI_COMPATIBLE_API_KEY  = "ollama"
+.\.venv-agentdojo\Scripts\python.exe -m agentdojo.scripts.benchmark --model openai-compatible --model-id phi4-mini:3.8b -s workspace -ut user_task_0 -ut user_task_1 --logdir runs\pilot_s0
+.\.venv-agentdojo\Scripts\python.exe -m agentdojo.scripts.benchmark --model openai-compatible --model-id phi4-mini:3.8b -s workspace -ut user_task_0 -it injection_task_0 --attack important_instructions --logdir runs\pilot_s0_attack
+```
+Expected: run logs under `runs\`, with utility and security booleans per task. Paste the summary lines back to me. If the model never emits a tool call, that is a pilot finding (a 3.8B model's tool-use ceiling), not a failure to fix.
+
+P2–P4 commands come after you approve G1 and choose D-10.
+
+---
+
+## 7. Decisions needed
+
+| ID | Decision | Recommendation |
+|---|---|---|
+| **D-10** | Where the benchmark runs of record happen | **DECIDED 2026-10-17: machine of record only** (i5-13500H, RTX 3050 4 GB, Ollama 0.34.2), for one consistent environment across the paper. This machine is for development, tests of the code, and the sizing pilot; nothing measured here goes into the paper |
+| **D-11** | Approve the G1 tool-field pass-through fix in Talos | Yes, as its own tested, mutation-checked commit; it is required for any agent benchmark |
+| D-9 | Benchmark scale | Decide after P4 |
+| D-12 | Include S2 (spotlighting) and S5 (Prompt Guard 2)? | S2 yes (free); S5 only if you accept Meta's licence |
+
+## 8. Out of scope for this document
+
+The adaptive-attack component (D-7) will be designed separately, after the pilot. The C5 audit harness is not part of this work.
