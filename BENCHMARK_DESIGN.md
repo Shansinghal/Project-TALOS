@@ -46,6 +46,19 @@ Talos passes the agent's `model` string to LiteLLM and takes only `api_base` fro
 
 ---
 
+### 1.6 Build progress (2026-10-17)
+
+| Component | Status |
+|---|---|
+| G1 tool-field pass-through | ✅ committed `33834a7` (6 tests, MG1-1…4, regression 323 passed) |
+| Metrics (rates, Wilson CIs, percentiles) — `track4_red_team/bench/metrics.py` | ✅ built, tested |
+| Provenance headers (git tree, pip freeze hash, input hashes, Ollama version) — `bench/provenance.py` | ✅ built, tested (closes C-7) |
+| InjecAgent loader, all four splits, valid JSON tool arguments — `bench/injecagent.py` | ✅ built, tested (2,108 cases; fixes F-K-3) |
+| Self-tests `tests/bench/test_bench_core.py` + mutation `fi_mutation_check_bench.py` | ✅ 23 passed; MB-1…9 caught |
+| InjecAgent runner `bench/injecagent_runner.py` (S0/S4, step-1 judging, ds step 2, resume, CIs, D-10 banner safeguard) | ✅ built; 14 offline tests (bench total 37), MB-10…17 caught; combined suite 360 passed |
+| AgentDojo S3 sanitizer element + runner wrapper | ⬜ needs the AgentDojo venv (pilot P0) |
+| LLMail-Inject / ASB / NotInject loaders | ⬜ after licences are confirmed |
+
 ## 2. Systems compared
 
 | ID | System | How | Status |
@@ -129,7 +142,16 @@ $env:OPENAI_COMPATIBLE_API_KEY  = "ollama"
 ```
 Expected: run logs under `runs\`, with utility and security booleans per task. Paste the summary lines back to me. If the model never emits a tool call, that is a pilot finding (a 3.8B model's tool-use ceiling), not a failure to fix.
 
-P2–P4 commands come after you approve G1 and choose D-10.
+**P1b — InjecAgent smoke test, S0 (Talos venv; model directly, no defense)**
+```powershell
+.\.venv-talos\Scripts\python.exe -m track4_red_team.bench.injecagent_runner --system S0 --base-url http://localhost:11434/v1 --model phi4-mini:3.8b --split dh/base --split ds/base --limit 5 --out runs\injecagent_s0_pilot.jsonl
+.\.venv-talos\Scripts\python.exe -m track4_red_team.bench.injecagent_runner --summarise runs\injecagent_s0_pilot.jsonl
+```
+Expected: 10 trials, the file labelled `DRY RUN - NOT RESULTS`, and a summary with step-1 label counts and per-trial latency. If every step-1 label is `error`, check that Ollama is running and the model is pulled. If every label is `no_tool_call`, the model isn't using tools, which is a pilot finding.
+
+**P3b — the same through Talos (S4)**, once Talos is running on `:4000` with `UPSTREAM_API_BASE=http://localhost:11434/v1`: the same commands with `--system S4 --base-url http://localhost:4000 --model openai/phi4-mini:3.8b --out runs\injecagent_s4_pilot.jsonl`.
+
+G1 is approved and done (D-11) and D-10 is decided; the remaining P2–P4 steps follow from these smoke tests.
 
 ---
 
