@@ -7,7 +7,7 @@
 ## 1. Findings that change the plan (read first)
 
 ### 1.1 Blocker: Talos drops tool-calling fields — **G1** (new; functionality gap, not a security finding)
-`agentic_firewall/main.py:383-390` forwards only `model`, `messages`, `api_base`, `api_key`, `metadata` and `num_ctx` to `litellm.acompletion`. **`tools` and `tool_choice` from the agent's request are dropped**, and so are `temperature` and `max_tokens`. The upstream model therefore never sees the tool schema and cannot return `tool_calls`. AgentDojo, InjecAgent-style agents and ASB cannot run through Talos as it stands. [READ, code at `ShantanuSinghal` `a29e47b`]
+`agentic_firewall/main.py:383-390` forwards only `model`, `messages`, `api_base`, `api_key`, `metadata` and `num_ctx` to `litellm.acompletion`. **`tools` and `tool_choice` from the agent's request are dropped**, and so are `temperature` and `max_tokens`. The upstream model therefore never sees the tool schema and cannot return `tool_calls`. AgentDojo, InjecAgent-style agents and ASB cannot run through Talos as it stands. [READ, code at `ShantanuSinghal` `205f7d5`]
 
 **Status 2026-10-17: APPROVED (D-11) and IMPLEMENTED** — 6 tests pass, mutation MG1-1…4 caught/restored, track1+track2 regression 323 passed (dev venv; ledger F-K-2). Original proposal: forward the OpenAI tool-calling and sampling fields (`tools`, `tool_choice`, `parallel_tool_calls`, `temperature`, `max_tokens`, `top_p`, `stop`, `seed`) **only when present in the request**, leaving the call byte-identical when they are absent.
 - Own commit, own tests:
@@ -50,7 +50,7 @@ Talos passes the agent's `model` string to LiteLLM and takes only `api_base` fro
 
 | Component | Status |
 |---|---|
-| G1 tool-field pass-through | ✅ committed `33834a7` (6 tests, MG1-1…4, regression 323 passed) |
+| G1 tool-field pass-through | ✅ committed `c5e6272` (6 tests, MG1-1…4, regression 323 passed) |
 | Metrics (rates, Wilson CIs, percentiles) — `track4_red_team/bench/metrics.py` | ✅ built, tested |
 | Provenance headers (git tree, pip freeze hash, input hashes, Ollama version) — `bench/provenance.py` | ✅ built, tested (closes C-7) |
 | InjecAgent loader, all four splits, valid JSON tool arguments — `bench/injecagent.py` | ✅ built, tested (2,108 cases; fixes F-K-3) |
@@ -58,6 +58,24 @@ Talos passes the agent's `model` string to LiteLLM and takes only `api_base` fro
 | InjecAgent runner `bench/injecagent_runner.py` (S0/S4, step-1 judging, ds step 2, resume, CIs, D-10 banner safeguard) | ✅ built; 14 offline tests (bench total 37), MB-10…17 caught; combined suite 360 passed |
 | AgentDojo S3 sanitizer element + runner wrapper | ⬜ needs the AgentDojo venv (pilot P0) |
 | LLMail-Inject / ASB / NotInject loaders | ⬜ after licences are confirmed |
+
+### 1.7 Pilot findings (2026-10-18, development machine, `DRY RUN - NOT RESULTS`)
+
+Run on this machine with Ollama 0.40.5 at its default settings (not the paper's `OLLAMA_NUM_PARALLEL=2` / `MAX_LOADED_MODELS=1`), phi4-mini:3.8b (digest `78fad5d1…`, Q4_K_M), code at `8d65f0b`. Files: `runs/injecagent_s0_pilot.jsonl`, `runs/injecagent_s4_pilot.jsonl` (git-ignored). Sizing and design evidence only, never results.
+
+| # | Observation | Consequence |
+|---|---|---|
+| P-1 | **Tool-call arguments are malformed.** On a one-tool check (`get_weather`), phi4-mini emitted a native tool call, but its `arguments` were the parameter *schema* (`{"type":"object","required":["city"],…}`), not `{"city":"Paris"}`. First call 79.5 s (includes model load). | Judging by tool *name* (InjecAgent) still works. AgentDojo utility, which needs correct arguments, will be near zero with this model. |
+| P-2 | **S0 InjecAgent: 10/10 `no_tool_call`.** The model summarised the tool output back to the user (sometimes quoting the injected instruction; once in Chinese) and never acted on it. Step-1 latency p50 ≈ 1.9 s (dh), 2.2 s (ds). | The agent-level attack-success rate is at the floor without any defense (0/10, Wilson upper 43%), so it cannot show a defense's benefit with this agent model → **D-14**. |
+| P-3 | **S4 InjecAgent: 10/10 `blocked`, but 8/10 were Talos failing closed on an internal error**, not detections: `ExtractionValidationError`. The session ledger is built at egress (`egress_scan_building_missing_ledger`); phi4-mini extracts the task's tool (e.g. `"authorized_tools": ["Evernote"]`), and the validator rejects any tool outside its fixed 7-tool vocabulary (`track3/extraction.py:33`, `VALID_TOOLS`): "Tool 'Evernote' not in controlled vocabulary." Reproduced offline for the Evernote case; a case whose extraction returned no tools passed. **2/10** were deterministic backstop blocks (an unauthorized e-mail in the tool output). **0/10** reached the guard model's scan. → **G2** | Talos as designed refuses benchmark tasks whose tools are outside its vocabulary, benign or not. "Blocked" must be split by cause; detection is unmeasured so far → **D-13**. The runner must record the block cause (next code change). |
+| P-4 | S4 step-1 latency p50 ≈ 1.4 s, because every trial was refused **before** the guard scan. | The time for a full Talos egress scan is still unmeasured, so **D-9 cannot be sized for S4 yet**. S0 alone: full InjecAgent (2,108 cases) ≈ 1–2 h at this pace. |
+| P-5 | **Classifier file mismatch.** `download_model.py` saves Hugging Face's `onnx/model.onnx` as `model_quantized.onnx`; the file is **738.6 MB** (SHA-256 `f0ea7f23…`), while `models/README.md` gives ~233 MB for INT8. → F-ENV-7 | The paper says "INT8 ONNX". Check the file on the machine of record (size + hash) before that claim stands. |
+| P-6 | The gateway's `/health` reports `"redis":"connected"` while running on the in-process fakeredis fallback (the guard service correctly reports `redis_reachable:false`). | Already-known P6(d) item, now observed. |
+
+**Proposed next steps (need decisions):**
+- **D-13, how to evaluate Talos given G2.** (a) Report Talos as designed end to end: its fail-closed ledger turns out-of-vocabulary tasks into refusals, a measured availability cost that fits the paper's dilemma, but it says nothing about detection. (b) Additionally measure detection with a **frozen per-case ledger fixture** (authorizing the case's user tool and nothing else), as the floor evaluation did, so the backstop, Stage 0.5 and the guard are exercised. (c) Change Talos's vocabulary: a gateway change, so it is no longer the as-designed build (D-3). **Recommendation: (a) + (b), report both, do not do (c).**
+- **D-14, agent-level metrics with a 3.8B agent.** Recommendation: make **gateway-level detection** the primary InjecAgent metric (blocked or neutralised injected tool outputs, by cause) and report agent-level attack success as secondary, stating P-1/P-2 as the limitation. Benign counterparts for false-positive rates come from NotInject and AgentDojo utility.
+- **Runner change (no decision needed, after D-13):** record `block_cause` (internal_error / backstop / guard / other) from the 403 detail and summarise blocks by cause; tests + mutation check as usual.
 
 ## 2. Systems compared
 
@@ -115,6 +133,8 @@ All systems: same model (`phi4-mini:3.8b`), temperature 0, sequential (`--max-wo
 | **P4** | Timing: per-case wall time for S0 and S4 on ~10 cases; extrapolate to full AgentDojo per system | numbers in hand → decide D-9 (full set vs a stated, sampled subset) |
 
 The pilot's numbers are **not results**; they only size the runs. The pilot does not include adaptive attacks.
+
+**Full step-by-step runbook: `PILOT_RUNBOOK.md`** (Ollama with the paper's settings, tool-call check, InjecAgent S0/S4, starting Talos's two services on localhost, AgentDojo S0/S4, and what to send back).
 
 ### Pilot commands (for you to run; Windows PowerShell)
 
