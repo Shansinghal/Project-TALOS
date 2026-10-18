@@ -21,6 +21,8 @@ Project Talos is a **reference AI gateway built as a research instrument**, not 
 4. **`TALOS_BUILD_AND_TEST_ROADMAP.md`** — authoritative for *phase ordering* (Phase 0→10).
 5. **`TALOS_MASTER_SOURCE_OF_TRUTH.md`** — **Background and rationale** (refreshed 2026-10-15/17). Its C1–C5 table follows the manuscript; its N1–N8 detail is supporting background only. Do not cite it for counts — use the ledger.
 
+**Commits (user instruction, 2026-10-18):** no AI co-author/attribution lines in commit messages or PR text. **Never rewrite history at or before `7739583`**: the paper's appendix and the immutable result headers cite those hashes (tag `baseline-locked` = `09c680e`, `310a5fb`, `3731bcc`, `593f3c5`, `5c6b7f8`, `470be55`, `965bed0`).
+
 **Keep the documents in sync (user instruction, 2026-10-17):** whenever work changes status, facts, plans or the manuscript, update the affected documents in the same step — the ledger, `PROJECT_TALOS_CONTEXT.md`, the roadmap, the master doc, and the `.claude-code/` docs (`Architecture.md`, `Implementation/Project_Flow.md`, `Test.md`, `Prompt.md`) — and keep repo and local copies identical.
 
 When two sources disagree: the manuscript governs claims; the ledger governs facts; the context file governs task state. If a conflict is material, **stop and surface it** (rule 10 below).
