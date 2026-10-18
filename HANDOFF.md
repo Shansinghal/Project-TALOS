@@ -52,12 +52,13 @@ The paper also includes a detection benchmark, which is in progress.
   2. **G2:** Talos's ledger validator accepts only 7 tool names (`track3/extraction.py:33`), so Talos failed closed (403 internal error) on 8/10 benchmark cases before any detection layer ran. 2/10 were real backstop blocks.
   3. The DeBERTa model file is 738.6 MB, not INT8-sized; verify on the machine of record before keeping "INT8 ONNX" in the paper (ledger F-ENV-7).
 
-## Open decisions (they gate the next work)
-- **D-13 – how to evaluate Talos given G2.** Recommended:
-  - (a) report Talos as designed, end to end, as an availability result; plus
-  - (b) measure detection with a frozen per-case ledger fixture (authorize the case's user tool only), plus benign twins built from InjecAgent's tool-response templates to get a false-positive rate on identical content.
-  - Not (c): widening the vocabulary would tune the system to the benchmark.
-- **D-14 – which metric is primary.** Recommended: gateway-level detection (blocked, or the injected instruction removed from what the agent receives, by layer). Agent-level attack success is secondary, with the 3.8B-agent limitation stated. Optional: a capable hosted agent model as a separately labelled experiment.
+## Decided 2026-10-18 (details in `BENCHMARK_DESIGN.md` §1.8)
+- **D-13:** (a) Talos as designed, end to end, with refusals reported by cause and never counted as detections; (b) a pre-registered per-case ledger fixture (the case's user tool plus targets extracted deterministically from the user instruction), with deduplicated benign twins; (c) widening the vocabulary rejected as tuning.
+- **D-14:** primary metric = gateway-level outcome per tool output (blocked by layer / neutralized / survived; two-level survival rule plus a blind-labelled calibration sample; false positives from twins, NotInject, AgentDojo benign outputs). Agent-level success is secondary, re-measured on the machine of record. No capable-agent experiment (no API budget; stated in Limitations).
+- G2 is a benchmark result and design limitation, **not** a B-finding.
+- **Pre-registration DRAFT:** `docs/BENCHMARK_PREREG.md` (r2, 2026-10-18: fixture reproduces the extractor shape; 17 twins; L2 token rule passes its twin acceptance check; Track 1/Track 2 host disagreement recorded as a post-lock observation, not a B-finding). It is frozen once the authors approve it; its SHA-256 then goes in every result header.
+
+## Open decisions
 - **D-1:** target journal. It sets the abstract limit (currently 345 words), the highlights and the graphical-abstract rules.
 - **D-8:** responsible-disclosure window before submission.
 - **Also open:**
@@ -71,7 +72,8 @@ The paper also includes a detection benchmark, which is in progress.
    - Targets: LiteLLM 1.105.1 (judge guardrail and generic guardrail API), TrustGate at three versions (before `597d00b` / at `597d00b` / current `develop`, which went to always-fail-open in `aff5bcb`), and LlamaFirewall.
    - Needed: a stub layer and per-gateway adapters, each in its own venv; a per-gateway observation mapping frozen before any run; tests and mutation checks; local installs only; maintainer disclosure.
    - Then write Contribution 5, the audit subsection, Limitations, Ethics, and the abstract and conclusion sentences.
-2. **Detection benchmark (after D-13/D-14):**
+2. **Detection benchmark** (D-13/D-14 decided; harness plan proposed in `docs/BENCHMARK_HARNESS_PLAN.md`, awaiting approval):
+   - Approve `docs/BENCHMARK_PREREG.md` r2 (the 17-row fixture list, the L2 token rule and its acceptance check, the 70/30 calibration, the NotInject framing; the twin count is 17).
    - Add `block_cause` to the InjecAgent runner.
    - Ledger-fixture seeding and benign twins.
    - The "injection survived the rewrite" check.

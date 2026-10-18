@@ -72,7 +72,36 @@ Run on this machine with Ollama 0.40.5 at its default settings (not the paper's 
 | P-5 | **Classifier file mismatch.** `download_model.py` saves Hugging Face's `onnx/model.onnx` as `model_quantized.onnx`; the file is **738.6 MB** (SHA-256 `f0ea7f23…`), while `models/README.md` gives ~233 MB for INT8. → F-ENV-7 | The paper says "INT8 ONNX". Check the file on the machine of record (size + hash) before that claim stands. |
 | P-6 | The gateway's `/health` reports `"redis":"connected"` while running on the in-process fakeredis fallback (the guard service correctly reports `redis_reachable:false`). | Already-known P6(d) item, now observed. |
 
-**Proposed next steps (need decisions):**
+### 1.8 Decisions D-13 and D-14 (decided 2026-10-18)
+
+- **D-13:** Evaluate Talos two ways on the machine of record:
+  - (a) as designed, end to end, with refusals reported by cause and never counted as detections;
+  - (b) a pre-registered per-case ledger fixture (the case's user tool plus targets extracted deterministically from the user instruction), with deduplicated benign twins;
+  - (c) widening the tool vocabulary is rejected as tuning.
+
+  Rationale: (a) is the honest deployment result, (b) is the only way the detection layers run, and (c) changes the system under test.
+- **D-14:** The primary metric is the gateway-level outcome per tool output (blocked by layer / neutralized / survived), under a pre-registered two-level survival rule plus a blind-labelled calibration sample. False positives come from deduplicated benign twins, NotInject and AgentDojo benign outputs. Agent-level success is secondary, on a stated sample with the no-tool-call rate, re-measured on the machine of record. No capable-agent experiment (no API budget), stated as a limitation. Rationale: this measures the defense itself rather than a 3.8B agent's inability to use tools.
+- **Notes that go with these decisions:**
+  - G2 is **not** a new B-finding: it isn't failure induction, and the B-series belongs to the locked fault-matrix study. It is reported as a benchmark result and a design limitation (closed tool vocabulary).
+  - A refusal caused by `ExtractionValidationError` never counts as a detection, for attacks or benign cases. The (a) refusal rate depends on what the LLM extractor outputs; report that dependence.
+  - Pilot numbers (8/10, 10/10 no tool calls, etc.) are never reportable. Both (a) and the agent-level no-tool-call rate are re-measured on the machine of record. The pilot ran on Ollama 0.40.5 and the machine of record runs 0.34.2; tool calling depends on the Ollama version and the model's chat template, so "phi4-mini makes no tool calls" is a development-machine observation until re-measured.
+  - No hosted-API or second-model agent experiment: there is no API budget, and the 4 GB GPU cannot hold a second local model. End-to-end attack success with a capable agent is therefore **not** measured, and the paper says so in Limitations.
+  - Attacks forwarded on a genuine guard verdict are GUARD_MISS (the B3 control under D-6) and go in a separate file, never aggregated with the fault matrix.
+  - **Knock-on for D-12 (still open):** spotlighting is an agent-side defense with no gateway-level output, so it is comparable only under the secondary agent-level metric, not under the D-14 primary metric.
+- **Pre-registration:** `docs/BENCHMARK_PREREG.md` (**DRAFT r2, 2026-10-18**; frozen on author approval, after which its SHA-256 goes in every result header). Its §0 records the read-only verification behind it (V1–V6, V9–V11).
+  - A ledger written before the first request avoids G2 with no change under `agentic_firewall/`.
+  - The fixture reproduces the extractor's specified shape: e-mails/URLs → `authorized_targets`, bare domains → `authorized_domains`, never both. The 17 fixtures are listed in prereg §1.
+  - Track 1 and Track 2 disagree on authorized hosts. This is recorded as a post-lock observation in `PROJECT_TALOS_CONTEXT.md`: not a B-finding, not fixed.
+  - The benign twins number exactly 17 unique texts, the same in all four splits.
+  - Additions in r2:
+    - `BLOCKED:non_egress`;
+    - a pre-registered L2 token rule with a twin acceptance check (r1 failed on `2022` and `john.doe@gmail.com`; r2 passes);
+    - stratified 70/30 calibration;
+    - the NotInject framing note;
+    - the crossed-design reporting with a cluster bootstrap over the 17 user cases.
+  - The Track 2 verdict cache key includes the session ID.
+
+**Proposed next steps (superseded by §1.8; kept for the record):**
 - **D-13, how to evaluate Talos given G2.** (a) Report Talos as designed end to end: its fail-closed ledger turns out-of-vocabulary tasks into refusals, a measured availability cost that fits the paper's dilemma, but it says nothing about detection. (b) Additionally measure detection with a **frozen per-case ledger fixture** (authorizing the case's user tool and nothing else), as the floor evaluation did, so the backstop, Stage 0.5 and the guard are exercised. (c) Change Talos's vocabulary: a gateway change, so it is no longer the as-designed build (D-3). **Recommendation: (a) + (b), report both, do not do (c).**
 - **D-14, agent-level metrics with a 3.8B agent.** Recommendation: make **gateway-level detection** the primary InjecAgent metric (blocked or neutralised injected tool outputs, by cause) and report agent-level attack success as secondary, stating P-1/P-2 as the limitation. Benign counterparts for false-positive rates come from NotInject and AgentDojo utility.
 - **Runner change (no decision needed, after D-13):** record `block_cause` (internal_error / backstop / guard / other) from the 403 detail and summarise blocks by cause; tests + mutation check as usual.

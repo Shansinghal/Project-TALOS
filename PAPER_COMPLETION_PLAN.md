@@ -79,6 +79,10 @@ Legend: **E** = experiment to run · **C** = code to write · **V** = verificati
 | W-7 | Discussion: if any further fix lands (C-8), report it in the new "Fixes after the baseline lock" subsection (F4) | conditional |
 | W-8 | Final assembly: strip all bib `note=` fields; `latexmk -pdf` clean (0 undefined refs, 0 overfull surprises); 0 `\pending`, 0 `\todo`; confirm the `.bst` (`model1-num-names`) | last |
 
+### 2.4a Limitations planning (added 2026-10-18)
+- "End-to-end attack success with a capable agent was not measured (no API budget; the 4 GB GPU cannot hold a second model); the detection evaluation is gateway-level." (D-14)
+- G2: Talos's closed tool vocabulary makes it refuse out-of-vocabulary tasks as designed (run a); the detection results (run b) assume a correct ledger (D-13).
+
 ### 2.5 Hygiene, release, admin (H)
 
 | ID | What | State |
