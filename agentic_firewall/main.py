@@ -298,6 +298,22 @@ async def extraction_timeout_error_handler(request: Request, exc: ExtractionTime
 # Endpoints
 # ======================================================================
 
+# G1: OpenAI tool-calling and sampling fields the agent sent are passed to the
+# upstream call unchanged. A field the agent did not send is not added, so a
+# request without them reaches litellm exactly as before. Explicit allowlist:
+# any other body field is still dropped.
+UPSTREAM_PASSTHROUGH_FIELDS: tuple = (
+    "tools",
+    "tool_choice",
+    "parallel_tool_calls",
+    "temperature",
+    "max_tokens",
+    "top_p",
+    "stop",
+    "seed",
+)
+
+
 @app.post("/chat/completions")
 async def chat_completions(request: Request) -> JSONResponse:
     """
@@ -379,6 +395,9 @@ async def chat_completions(request: Request) -> JSONResponse:
     )
 
     # ====== ALL CHECKS PASSED — Forward to upstream LLM ======
+    passthrough: Dict[str, Any] = {
+        field: body[field] for field in UPSTREAM_PASSTHROUGH_FIELDS if field in body
+    }
     try:
         response = await litellm.acompletion(
             model=model,
@@ -387,6 +406,7 @@ async def chat_completions(request: Request) -> JSONResponse:
             api_key=settings.litellm_master_key,
             metadata=body.get("metadata", {}),
             num_ctx=4096,
+            **passthrough,
         )
     except Exception as exc:
         err_str = str(exc)
