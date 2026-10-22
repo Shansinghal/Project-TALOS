@@ -10,7 +10,11 @@ This file is the operating contract for any AI coding agent on Project Talos. It
 
 Project Talos is a **reference AI gateway built as a research instrument**, not a product. It is a transparent reverse-proxy firewall for LLM agents (OpenAI-compatible, port 4000). The research question is: *what does a gateway do when the guard returns no usable verdict?* The paper (`talos-manuscript.tex`) measures this and proposes a deterministic-floor policy.
 
-- **Branch:** `ShantanuSinghal` (since 2026-10-17; fast-forwarded from `PranavVaish` `7739583`, so it contains the full study history; `PranavVaish` is unchanged). **Machine of record:** Intel Core i5-13500H, Windows, Python 3.11.9.
+- **Branches and remotes (user instruction 2026-10-21; D-15, decided by Pranav, awaiting Shantanu's agreement).** The research repo is `Shansinghal/Project-TALOS`, with two working branches: `ShantanuSinghal` (development machine; created 2026-10-17 by fast-forward from `PranavVaish` `7739583`, so it contains the full study history) and `PranavVaish` (machine of record). Since 2026-10-21, `TALOS/PranavVaish` may move past `7739583`, by fast-forward or normal merge only.
+  - **On the machine of record** the research repo is the remote **`TALOS`**, and local `PranavVaish` tracks `TALOS/PranavVaish`. `origin` there is `PranavVaish/Project-Talos` and is **never pushed to**. Every git command for this machine names `TALOS` explicitly; remotes are not renamed. (On the development machine the research repo is `origin`; HANDOFF §2.)
+  - **Sync by merge only:** `git merge --ff-only TALOS/ShantanuSinghal`, or a normal merge if the branches have diverged. Never rebase or squash.
+  - **The final merge into `main` must be a true merge commit** (`git merge --no-ff`), never a fast-forward, squash or rebase.
+- **Machines.** i5-14450HX / RTX 3050 6 GB = development machine (code, tests, sizing pilot; never paper numbers). **i5-13500H / RTX 3050 4 GB = machine of record** (Windows, Python 3.11.9, `D:\Project Talos`; every number in the paper).
 - **The instrument is not the contribution.** Every architectural component has prior art (see `.claude-code/Architecture.md` §8, the "Differs from" entry under each contribution). The contributions are C1–C5 (see `Architecture.md`).
 
 ## 2. Authoritative sources (precedence order)
@@ -21,7 +25,7 @@ Project Talos is a **reference AI gateway built as a research instrument**, not 
 4. **`TALOS_BUILD_AND_TEST_ROADMAP.md`** — authoritative for *phase ordering* (Phase 0→10).
 5. **`TALOS_MASTER_SOURCE_OF_TRUTH.md`** — **Background and rationale** (refreshed 2026-10-15/17). Its C1–C5 table follows the manuscript; its N1–N8 detail is supporting background only. Do not cite it for counts — use the ledger.
 
-**Commits (user instruction, 2026-10-18):** no AI co-author/attribution lines in commit messages or PR text. **Never rewrite history at or before `7739583`**: the paper's appendix and the immutable result headers cite those hashes (tag `baseline-locked` = `09c680e`, `310a5fb`, `3731bcc`, `593f3c5`, `5c6b7f8`, `470be55`, `965bed0`).
+**Commits (user instruction, 2026-10-18):** no AI co-author/attribution lines in commit messages or PR text. **Never rewrite any pushed commit, and never a commit that any result header cites** (one reason syncing is merge-only, §1). In particular, never rewrite history at or before `7739583`: the paper's appendix and the immutable result headers cite those hashes (tag `baseline-locked` = `09c680e`, `310a5fb`, `3731bcc`, `593f3c5`, `5c6b7f8`, `470be55`, `965bed0`).
 
 **Keep the documents in sync (user instruction, 2026-10-17):** whenever work changes status, facts, plans or the manuscript, update the affected documents in the same step — the ledger, `PROJECT_TALOS_CONTEXT.md`, the roadmap, the master doc, and the `.claude-code/` docs (`Architecture.md`, `Implementation/Project_Flow.md`, `Test.md`, `Prompt.md`) — and keep repo and local copies identical.
 

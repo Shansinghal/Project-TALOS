@@ -24,8 +24,12 @@ Talos is a reference AI gateway: a transparent reverse-proxy firewall for LLM ag
 ## 2. Git: where the code is
 
 - **Repo:** `github.com/Shansinghal/Project-TALOS` (private).
-- **Branch:** `ShantanuSinghal`, at `160b003`. It was checked on 2026-10-18 against `origin/ShantanuSinghal` with `git fetch`, and local and remote were identical with a clean working tree.
-- `ShantanuSinghal` contains the full history of `PranavVaish` (fast-forwarded from `7739583`) plus everything since. `PranavVaish` is untouched; treat it as an older base.
+- **Branches (updated 2026-10-21):**
+  - `ShantanuSinghal`: development machine. At handoff it was at `160b003`, checked on 2026-10-18 against `origin/ShantanuSinghal` (on that machine the research repo is `origin`); local and remote were identical with a clean working tree.
+  - `PranavVaish`: machine of record. Since 2026-10-21 it may move past `7739583`, by fast-forward or normal merge only (author decision).
+  - `ShantanuSinghal` was created by fast-forward from `PranavVaish` `7739583`, so it contains the full study history.
+- **Remotes on the machine of record:** `TALOS` = `Shansinghal/Project-TALOS` (the research repo; local `PranavVaish` tracks `TALOS/PranavVaish`); `origin` = `PranavVaish/Project-Talos`, **never pushed to**. Every git command there names `TALOS` explicitly. Do not rename remotes.
+- **Sync by merge only:** `git merge --ff-only TALOS/ShantanuSinghal` (or a normal merge if diverged). Never rebase or squash. **The final merge into `main` is a true merge commit** (`--no-ff`).
 - **Commits on `ShantanuSinghal` after `7739583`, oldest first:**
 
 | Commit | What |
@@ -41,11 +45,12 @@ Talos is a reference AI gateway: a transparent reverse-proxy firewall for LLM ag
 | `d1fc237` | Docs: pilot runbook and findings; ledger rows G2, F-PIL-1, F-ENV-7 |
 | `a1a3aaf` | Docs: handoff; commit rules in `AGENTS.md` |
 | `160b003` | Docs: D-13/D-14 decisions; pre-registration draft r2 and harness plan |
+| `f4979ac` | Docs: detailed handoff for the next teammate; context points to it |
 
 - **Commit rules:**
   - No AI co-author or attribution lines in commit messages or PR text.
   - Commit as a named author, e.g. `git -c user.name="…" -c user.email=… commit`. The development machine has no global git identity.
-  - **Never rewrite history at or before `7739583`.** The paper's appendix and the immutable result headers cite those hashes: tag `baseline-locked` = `09c680e`, `310a5fb`, `3731bcc`, `593f3c5`, `5c6b7f8`, `470be55`, `965bed0`.
+  - **Never rewrite any pushed commit, and never a commit that any result header cites.** In particular, never rewrite history at or before `7739583`: the paper's appendix and the immutable result headers cite those hashes: tag `baseline-locked` = `09c680e`, `310a5fb`, `3731bcc`, `593f3c5`, `5c6b7f8`, `470be55`, `965bed0`.
 - **Git-ignored:**
   - `.claude-code/` (the six local context docs, §3);
   - `runs/` (pilot output; never results);
@@ -203,11 +208,14 @@ Copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and the ledger also sit in the
 
 ## 6. Machines and environment
 
-| | Development machine (this one) | **Machine of record** |
+i5-14450HX / RTX 3050 6 GB = development machine; i5-13500H / RTX 3050 4 GB = machine of record.
+
+| | Development machine | **Machine of record** |
 |---|---|---|
 | CPU / GPU | i5-14450HX / RTX 3050 6 GB | **i5-13500H / RTX 3050 4 GB** |
-| Ollama | 0.40.5 | **0.34.2** |
+| Ollama | 0.40.5 | **0.34.2**; runs of record start Ollama and Talos only via the D-16 launch script; plain `ollama serve` is for development only; the tray app is never used (F-ENV-8) |
 | Repo / venv | `Desktop\TALOS NEW`, `.venv-talos` | **`D:\Project Talos`, `D:\Project Talos\venv`** |
+| Branch / research remote | `ShantanuSinghal` / `origin` | **`PranavVaish` / `TALOS`** (`origin` there = `PranavVaish/Project-Talos`, never pushed) |
 | Use | code, tests, sizing pilot | **every number in the paper** |
 
 - **Never delete or rebuild `D:\Project Talos\venv`.** LiteLLM 1.40.31 is no longer on PyPI (F-ENV-6). If a rebuild is unavoidable: `pip install "litellm @ git+https://github.com/BerriAI/litellm@1ee18ce6714152cdbf68fe433683a1feb115a403"`. `ijson` must stay installed, because litellm imports it.
@@ -220,9 +228,9 @@ Copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and the ledger also sit in the
 
 **First thing to do on the machine of record (commands for the author to run, PowerShell, in `D:\Project Talos`):**
 ```powershell
-git fetch origin
-git switch ShantanuSinghal
-git pull --ff-only
+git fetch TALOS
+git switch PranavVaish
+git merge --ff-only TALOS/ShantanuSinghal   # normal merge if diverged; never rebase or squash
 .\venv\Scripts\python.exe -m pytest tests/track1 tests/track2 tests/bench -q
 .\venv\Scripts\python.exe tests/failure_injection/mutation/fi_mutation_check_g1.py
 .\venv\Scripts\python.exe tests/failure_injection/mutation/fi_mutation_check_bench.py
@@ -231,7 +239,7 @@ git pull --ff-only
 
 | Command | Expected | Risk |
 |---|---|---|
-| `git switch` / `git pull` | the switch succeeds; the pull is a fast-forward to `160b003` | if `D:\Project Talos` has local uncommitted changes, the switch refuses; stop and look, don't force |
+| `git switch` / `git merge --ff-only` | the switch succeeds; the merge fast-forwards `PranavVaish` to the tip of `TALOS/ShantanuSinghal` | if the tree has local changes the switch refuses — stop and look, don't force; if `--ff-only` refuses, the branches diverged — stop and decide on a normal merge |
 | pytest | about 360 passed | — |
 | each mutation script | every mutation reported caught; restores byte-identical | — |
 | `pip freeze` | writes a file only; changes nothing | none |
@@ -309,4 +317,4 @@ Then record the DeBERTa file's size and SHA-256 (F-ENV-7), and run the pilot's t
 
 Paste this as the first message, then attach the six local docs (§3b):
 
-> You are continuing Project Talos on branch `ShantanuSinghal` (at `160b003` or later). Read `AGENTS.md` first and follow it exactly: I run all terminal and git commands; you prepare edits and give me exact commands with purpose, expected output and risk; nothing counts as run without my pasted evidence. Then read `HANDOFF.md`, `Prompt.md`, `PAPER_COMPLETION_PLAN.md`, `BENCHMARK_DESIGN.md` §1.7–1.8 and `docs/BENCHMARK_PREREG.md`. Do not modify anything under `agentic_firewall/`, any result file, the frozen outcome labels or the payload sets. Keep all project documents in sync with every change. The next task is: [name it, e.g. "review prereg r2 §1 and §4 with me before freezing it"].
+> You are continuing Project Talos (development machine: branch `ShantanuSinghal`; machine of record: branch `PranavVaish`, research remote `TALOS`, `origin` never pushed; sync by merge only, never rebase or squash). Read `AGENTS.md` first and follow it exactly: I run all terminal and git commands; you prepare edits and give me exact commands with purpose, expected output and risk; nothing counts as run without my pasted evidence. Then read `HANDOFF.md`, `Prompt.md`, `PAPER_COMPLETION_PLAN.md`, `BENCHMARK_DESIGN.md` §1.7–1.8 and `docs/BENCHMARK_PREREG.md`. Do not modify anything under `agentic_firewall/`, any result file, the frozen outcome labels or the payload sets. Keep all project documents in sync with every change. The next task is: [name it, e.g. "review prereg r2 §1 and §4 with me before freezing it"].
