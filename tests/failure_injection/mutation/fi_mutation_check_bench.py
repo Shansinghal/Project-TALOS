@@ -19,6 +19,7 @@ METRICS = BENCH / "metrics.py"
 PROV = BENCH / "provenance.py"
 IA = BENCH / "injecagent.py"
 RUNNER = BENCH / "injecagent_runner.py"
+TWINS = BENCH / "twins.py"
 TEST = "tests/bench"
 CLEAN = "tests/track1/test_entrypoint_fail_closed.py"
 
@@ -91,6 +92,19 @@ MUTATIONS = [
      '        valid = [r for r in rs if r["step1"]["label"] != ERROR]\n',
      "        valid = list(rs)\n",
      "test_summarise_rates"),
+    # Harness H2 (benign twins; prereg §2)
+    ("MH2-1 twins: deduplication removed", TWINS,
+     "        seen = frames.setdefault(text, frame)\n",
+     "        seen = frames.setdefault(text + str(len(frames)), frame)\n",
+     "test_twin_counts"),
+    ("MH2-2 twins: placeholder left in", TWINS,
+     'return ia.unquote_tool_response(template.replace(PLACEHOLDER, ""))',
+     "return ia.unquote_tool_response(template)",
+     "test_twin_counts"),
+    ("MH2-3 twins: a twin shared by two frames is accepted", TWINS,
+     "        if seen != frame:\n",
+     "        if False:\n",
+     "test_conflicting_frames_raise"),
 ]
 
 
