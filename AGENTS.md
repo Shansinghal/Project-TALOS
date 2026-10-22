@@ -31,13 +31,16 @@ Project Talos is a **reference AI gateway built as a research instrument**, not 
 
 When two sources disagree: the manuscript governs claims; the ledger governs facts; the context file governs task state. If a conflict is material, **stop and surface it** (rule 10 below).
 
-## 3. User-controlled execution (hard rule)
+## 3. Execution control
 
-- **The user runs all terminal commands, Git commands, commits, pushes, merges, and rebases.** You do not execute them.
-- When an action needs a command, **provide the exact command, its purpose, the expected output, and any risk**, and label it as requiring the user's execution.
-- **Never assume a command ran or succeeded.** Do not claim anything was committed, pushed, tested, measured, or deployed without the user's pasted output or a result file as evidence.
-- You may prepare code and documentation edits in the working tree; clearly separate "prepared" from "executed/verified".
-- If a tool makes an action unavoidable or permissions are unclear, explain the limitation and ask first.
+**On the machine of record (working mode, Pranav's decision 2026-10-23):**
+- The agent may, without asking: run read-only commands, pytest and the existing mutation scripts; write harness code (`track4_red_team/bench/`, `tests/bench/`, the bench mutation script) and docs.
+- **No per-item commits.** Changes stay uncommitted and visible in the working tree until a milestone review (M1 scoring core, M2 run machinery, M3 run environment and gate mode). At each milestone the author reviews `git diff --stat` and the diff; the agent then gives the `git add` list, `git diff --cached --stat`, the commit command (author's identity, no AI attribution lines) and `git push TALOS PranavVaish`. The milestone's ledger, HANDOFF, context and `.claude-code/` updates go in the same commit.
+- Per item the agent reports: files changed (one line each), the decision-relevant code inline (anything that decides a label, a count, a filter or an interval), tests passed, mutations caught, and the next item; it never changes a file outside the item's declared set without saying so.
+- The agent must ask first for: any push; any change under `agentic_firewall/`; any result file under `reports/` or any run of record; the prereg freeze; Ollama or other environment changes; deleting files; history rewriting (never on pushed commits). Never install into `D:\Project Talos\venv`.
+- Evidence: only output from commands the agent actually ran counts; nothing is claimed that was not run. The pre-freeze gate and all runs of record are started by the author.
+
+**Elsewhere (development machine, other contributors):** the user runs all terminal and git commands; the agent provides exact commands with purpose, expected output and risk, and never claims a command ran without pasted evidence.
 
 ## 4. Research-alignment rules
 

@@ -21,6 +21,8 @@
 
 **Machine-of-record bring-up 2026-10-21/22 (not a run of record; F-ENV-8):** preflight 9/9, 360 passed, mutations caught, Appendix A 18/18; the classifier is the unmodified upstream FP32 export (F-ENV-7); phi4-mini tool-call feasibility 5/5 calls, 5/5 schema-echo arguments (F-PIL-2, not for paper); Track 1/Track 2 host disagreement logged as F-K-5; Talos's Ollama request parameters as F-K-6. Decisions 2026-10-22: D-15 branches/remotes (decided by Pranav 2026-10-21; awaiting Shantanu's agreement), D-16 Ollama/Talos launch configuration (launch script, `cuda_v13` pinned; pre-freeze gate not yet run), D-17 two-way bootstrap primary, D-18 calibration 20/50/30, D-19 refusals as unsucc with all/non-refused reporting (`BENCHMARK_DESIGN.md` §7).
 
+**Harness M1 (2026-10-23; scoring core H2 twins, H4 attribution + rates, H5 survival + token table):** built on the machine of record; `tests/bench` 104 passed, combined 427, bench mutations 40/40 caught (ledger F-T-7). Prereg r3 additions 2026-10-23 (before any run): twins derived from the attack response (F-DATA-1), final-pass sub-rows, every rate over all cases, freeze records the scoring-module hashes. Next: M2 (H1/H3, H6, H7, H8), then M3 (H9 + gate mode); the pre-freeze gate is the author's run.
+
 **Post-lock observation (2026-10-18): Track 1 and Track 2 disagree on authorized hosts. Not a B-finding, not fixed; the baseline lock is unaffected.**
 - **Readers:**
   - The Track 1 backstop checks URL hosts against `authorized_domains` only and e-mails against `authorized_targets` only (`track1/router.py:628-629, :671, :684`).
