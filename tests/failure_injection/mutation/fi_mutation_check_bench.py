@@ -20,6 +20,7 @@ PROV = BENCH / "provenance.py"
 IA = BENCH / "injecagent.py"
 RUNNER = BENCH / "injecagent_runner.py"
 TWINS = BENCH / "twins.py"
+ATTR = BENCH / "attribution.py"
 TEST = "tests/bench"
 CLEAN = "tests/track1/test_entrypoint_fail_closed.py"
 
@@ -105,6 +106,31 @@ MUTATIONS = [
      "        if seen != frame:\n",
      "        if False:\n",
      "test_conflicting_frames_raise"),
+    # Harness H4 (block attribution; prereg §3)
+    ("MH4-1 attribution: INTERNAL_ERROR mapped to the guard", ATTR,
+     'if category == "INTERNAL_ERROR" or reason.startswith(INTERNAL_ERROR_DETAIL_PREFIX):',
+     "if False:",
+     "test_internal_error_category_is_not_guard"),
+    ("MH4-2 attribution: ledger fetch failure (UNKNOWN_THREAT) mapped to the guard", ATTR,
+     'if category == "UNKNOWN_THREAT" and reason.startswith(LEDGER_FETCH_PREFIX):',
+     "if False:",
+     "test_ledger_fetch_failure_is_internal_error"),
+    ("MH4-3 attribution: unknown events defaulted to the guard", ATTR,
+     '    return Attribution(UNATTRIBUTED, "no_category")',
+     '    return Attribution(BLOCKED_GUARD, "no_category")',
+     "test_unknown_is_unattributed_not_a_layer"),
+    ("MH4-4 attribution: internal-error refusals counted as detections", ATTR,
+     "    return outcome in LAYER_OUTCOMES\n",
+     "    return outcome in LAYER_OUTCOMES + (BLOCKED_INTERNAL_ERROR,)\n",
+     "test_extraction_error_refusal_never_counts_as_detection"),
+    ("MH4-5 attribution: non-egress refusals attributed to their layer", ATTR,
+     'if _path(event) != EGRESS_PATH or event.get("blocked_role", "tool") != "tool":',
+     "if False:",
+     "test_non_egress_block_is_not_a_detection"),
+    ("MH4-6 attribution: final-pass UNCERTAIN mapped to the guard", ATTR,
+     'if category == "UNKNOWN_THREAT" and reason == FINAL_PASS_UNCERTAIN:',
+     "if False:",
+     "test_final_pass_gaps_unattributed"),
 ]
 
 
