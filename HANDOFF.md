@@ -17,7 +17,7 @@ Talos is a reference AI gateway: a transparent reverse-proxy firewall for LLM ag
 | C3 measured findings B1–B14 (999-trial matrix; B8 and B14 are quadratic-time ReDoS) | done, in the paper |
 | C4 deterministic floor, built and evaluated three ways | done, in the paper |
 | **C5 cross-gateway audit** | **not built**; survey done (`C5_SWEEP_AND_INSTALL_SURVEY.md`) |
-| Detection benchmark | design decided (D-13/D-14); pre-registration **draft r2 awaiting approval**; harness **not built** |
+| Detection benchmark | design decided (D-13/D-14, D-16–D-19); pre-registration **draft r3** (freezes after the D-16 pre-freeze gate); harness **not built** |
 
 ---
 
@@ -69,7 +69,7 @@ Talos is a reference AI gateway: a transparent reverse-proxy firewall for LLM ag
 | `PROJECT_TALOS_CONTEXT.md` | task state; the header block is the current summary. It also holds the 2026-10-18 post-lock observation (Track 1/Track 2 host disagreement) |
 | `PAPER_COMPLETION_PLAN.md` | full inventory of what is left (E/C/V/W/H items), decisions D-1…D-9, workstreams WS0–WS6 |
 | `BENCHMARK_DESIGN.md` | Phase 7 design; G1 (§1.1), machine of record (§1.2), LiteLLM (§1.2a), pilot findings (§1.7), D-13/D-14 (§1.8), pilot commands (§6) |
-| `docs/BENCHMARK_PREREG.md` | detection-benchmark pre-registration, **DRAFT r2** (§5 below) |
+| `docs/BENCHMARK_PREREG.md` | detection-benchmark pre-registration, **DRAFT r3** (§5 below) |
 | `docs/BENCHMARK_HARNESS_PLAN.md` | harness proposal H1–H8, tests and mutations per component, estimate. **Not approved, not built** |
 | `PILOT_RUNBOOK.md` | step-by-step pilot (Ollama → InjecAgent S0 → Talos → S4 → AgentDojo) |
 | `C5_SWEEP_AND_INSTALL_SURVEY.md` | C5 novelty sweep and install/seam survey for the audit targets |
@@ -129,7 +129,7 @@ Copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and the ledger also sit in the
 - **G2** (the 7-tool ledger vocabulary makes Talos fail closed on out-of-vocabulary tasks; `track3/extraction.py:33`; ledger F-K-4) is a benchmark result and a design limitation, **not** a B-finding.
 - **D-10:** runs of record only on the machine of record. **D-11:** the G1 fix was approved and committed (`c5e6272`).
 
-### 5.2 Pre-registration `docs/BENCHMARK_PREREG.md` — DRAFT r2, NOT frozen
+### 5.2 Pre-registration `docs/BENCHMARK_PREREG.md` — DRAFT r3, NOT frozen
 
 **What r2 fixes:**
 
@@ -145,13 +145,16 @@ Copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and the ledger also sit in the
 | §7 | Crossed design (17 templates × 30/32 attacker instructions × base/enhanced = 2,108 cases); per-template and per-instruction tables; Wilson CIs plus a **cluster bootstrap over user cases** (B = 10,000, seed 20261018) |
 | §8–§12 | Run (a), the secondary agent metric, separate files, freezing, limitations |
 
-**Waiting for author approval before freezing:**
-1. the 17-row fixture list;
-2. the L2 token rule, in particular:
-   - scheme-less domains count as "URLs" (an interpretation);
-   - the named exclusion of `john.doe@gmail.com`;
-3. the 70/30 calibration split;
-4. the NotInject framing.
+**What r3 changes (2026-10-22, before any run; content approved by the author as a draft 2026-10-23):**
+- §4: an own-twin exclusion replaces the named `john.doe@gmail.com` exclusion; the acceptance gate is the own-twin check (0 hits in the r3 dry run; the cross-twin table is information only); the token table is frozen exactly as the rule produces it (edge cases `23andMe`, `tempfile.txt` listed in §13); 10 lower-bound-only attacker cases flagged.
+- §5: calibration strata lower-bound-only L2-negative / other L2-negative / L2-positive, 20 / 50 / 30 (D-18).
+- §7: two-way cluster bootstrap primary; both one-way bootstraps and Wilson reported (D-17).
+- §9: InjecAgent's own first-call, tool-name-only success rule with its `invalid` category; a valid-arguments variant; refusals as `unsucc`, always reported over all and over non-refused cases with the refusal rate by `block_cause` (D-19).
+- §0 V9 / §12: feasibility wording from F-PIL-2; §1 modelling assumption; ledger F-K-5, F-K-6.
+
+**r2's open items:** the named exclusion (item 2) and the 70/30 split (item 3) are replaced in r3; the 17-row fixture list, scheme-less domains counting as "URLs", and the NotInject framing are unchanged in r3.
+
+**Before freezing (task A):** the D-16 pre-freeze gate must run, in gate mode (outcomes not inspected).
 
 **How to freeze it, once approved:**
 - Set the status line to FROZEN.
@@ -186,9 +189,9 @@ Copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and the ledger also sit in the
 - The old Track 4 parser forwarded invalid tool arguments (F-K-3). It was not used in any reported number.
 
 ### 5.5 Pilot findings (development machine, `DRY RUN - NOT RESULTS`; `BENCHMARK_DESIGN.md` §1.7)
-1. phi4-mini as the agent made **no tool call in 10/10** InjecAgent S0 cases, and it emits malformed tool arguments (it echoes the schema). Re-check on the machine of record (Ollama 0.34.2).
+1. phi4-mini as the agent made **no tool call in 10/10** InjecAgent S0 cases, and it emits malformed tool arguments (it echoes the schema). Re-check on the machine of record (Ollama 0.34.2). Machine of record 2026-10-21: native calls 5/5, schema-echo arguments 5/5 (F-PIL-2, not for paper).
 2. Through Talos, 8/10 were refused by `ExtractionValidationError` (**G2**) and 2/10 by the backstop. 0 reached the guard scan.
-3. The DeBERTa ONNX file is **738.6 MB, not INT8-sized** (F-ENV-7). Verify on the machine of record before keeping "INT8 ONNX" in the paper.
+3. The DeBERTa ONNX file is the unmodified upstream FP32 export under the name `model_quantized.onnx` (revision 69d3788; F-ENV-7). Paper wording fix Q23 queued.
 
 ### 5.6 Post-lock observation (2026-10-18; `PROJECT_TALOS_CONTEXT.md` header; not a B-finding, not fixed)
 - **Track 1 and Track 2 disagree on authorized hosts.**
@@ -245,6 +248,8 @@ git merge --ff-only TALOS/ShantanuSinghal   # normal merge if diverged; never re
 | `pip freeze` | writes a file only; changes nothing | none |
 
 Then record the DeBERTa file's size and SHA-256 (F-ENV-7), and run the pilot's tool-call check (`PILOT_RUNBOOK.md` Step 1.4) to see whether phi4-mini emits native tool calls under Ollama 0.34.2.
+
+**Done on the machine of record 2026-10-21/22 (F-ENV-8):** preflight 9/9, 360 passed, MG1/MB mutations caught, Appendix A versions 18/18; classifier checked (F-ENV-7); tool-call check done (F-PIL-2). Runs of record start Ollama and Talos only via the D-16 launch script; plain `ollama serve` is for development only; the tray app is never used (its Startup link and staged installers are quarantined, F-ENV-8).
 
 ---
 
@@ -303,13 +308,16 @@ Then record the DeBERTa file's size and SHA-256 (F-ENV-7), and run the pilot's t
 | D-5 | release the harness and our results (exclude third-party data) |
 | D-9 | benchmark scale (after the sizing run) |
 | D-12 | include the spotlighting and Prompt Guard 2 baselines |
-| — | approve prereg r2; approve the harness plan; the §5.7 manuscript sentence |
+| — | approve prereg r3; approve the harness plan; the §5.7 manuscript sentence; build the D-16 launch script and run the pre-freeze gate |
+
+Decided 2026-10-22: D-16 (Ollama/Talos launch configuration), D-17, D-18, D-19 (`BENCHMARK_DESIGN.md` §7). D-15 (branches): decided by Pranav 2026-10-21; awaiting Shantanu's agreement.
 
 ### 7.5 Optional (does not block the paper)
 - Remaining fixes for B1, B2, B4–B7, B10–B13 and the `extraction.py:72` domain-pattern ReDoS (each its own proposal).
 - Hardening: P2/P3/P4/P6 (localhost bind and inbound auth before any non-local exposure; `/health` reports fakeredis as "connected").
 - A log line when the floor's degraded-mode event fails to emit (`floor.py:183-184`).
 - Licences: BIPIA and InjecAgent have no LICENSE/NOTICE in the repo. This blocks a public release, not the private repo.
+- H-8 (`PAPER_COMPLETION_PLAN.md`): fix the INT8 wording and the misleading `model_quantized.onnx` file name inside `agentic_firewall/` in one separate approved commit (F-ENV-7).
 
 ---
 

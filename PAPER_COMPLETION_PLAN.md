@@ -78,6 +78,7 @@ Legend: **E** = experiment to run · **C** = code to write · **V** = verificati
 | W-6 | Smaller review fixes from the 2026-10-17 review: header comment, T=30 repetition wording (F-M-13), B14 "a fourth pair", Data availability file list, `@article` → `@inproceedings` for AgentDojo/Greshake/Hackett | ready to draft |
 | W-7 | Discussion: if any further fix lands (C-8), report it in the new "Fixes after the baseline lock" subsection (F4) | conditional |
 | W-8 | Final assembly: strip all bib `note=` fields; `latexmk -pdf` clean (0 undefined refs, 0 overfull surprises); 0 `\pending`, 0 `\todo`; confirm the `.bst` (`model1-num-names`) | last |
+| W-9 | **Queued manuscript corrections (ledger §0):** the next manuscript pass applies **Q23 first** (factual correction: the classifier is FP32, not INT8), **then Q24** (Table 2 row + note for the real-guard control's inferred Ollama configuration), to `paper/talos-manuscript.tex`; the same edits go to Overleaf (owner to confirm) | queued 2026-10-23 |
 
 ### 2.4a Limitations planning (added 2026-10-18)
 - "End-to-end attack success with a capable agent was not measured (no API budget; the 4 GB GPU cannot hold a second model); the detection evaluation is gateway-level." (D-14)
@@ -94,6 +95,7 @@ Legend: **E** = experiment to run · **C** = code to write · **V** = verificati
 | H-5 | Release package (if D-5 = release): LICENSE for harness/code, NOTICE + attribution for BIPIA/InjecAgent (or exclude the data), remove example secrets, document P6(e) | release blocker only |
 | H-6 | Responsible disclosure log for E-1 (dates, channel, responses), sent by **you**, never by automation | part of E-1 |
 | H-7 | Admin statements: funding, competing interests, AI declaration (Elsevier wording), CRediT (present), bios | author input |
+| H-8 | The classifier is the FP32 upstream export (F-ENV-7) but the system under test calls it INT8 and names the file `model_quantized.onnx`. Fix the README (`agentic_firewall/track3/models/README.md:4,6,10`), the docstrings (`track3/ml_classifier.py:5`, `track3/models/download_model.py:4`) **and the misleading file name** (`download_model.py:36`, `ml_classifier.py:43,57`, `tests/track3/test_ml_classifier.py:48`, and the file itself) **in one separate approved commit**, with tests; optionally pin `download_model.py` to revision `69d3788…`. Timing to be approved (it changes code under `agentic_firewall/`) | release blocker only |
 
 ### 2.6 Not required for the paper's claims (optional; do not block submission)
 

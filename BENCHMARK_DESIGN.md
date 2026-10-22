@@ -39,7 +39,16 @@
 - It uses **native tool calling** (`OpenAILLM`), so tool results reach the gateway as `role: "tool"` messages. That is exactly what triggers Talos's egress scan (`router.py:563`). The older `local` provider hardcodes `localhost`, uses prompt-delimited tool calls, and would not exercise the egress path.
 
 ### 1.4 A free, exactly-matched "DeBERTa alone" baseline
-AgentDojo's built-in defense `transformers_pi_detector` uses `protectai/deberta-v3-base-prompt-injection-v2` with threshold 0.5. That is the same classifier family Talos uses (Talos: INT8 ONNX, 512-token window). Note the difference (full-precision transformers vs INT8 ONNX) when reporting. [READ, `agent_pipeline.py` on `main`]
+AgentDojo's `transformers_pi_detector` (pinned commit `089ed468…`; `agent_pipeline/agent_pipeline.py` builds `TransformersBasedPIDetector(model_name="protectai/deberta-v3-base-prompt-injection-v2", safe_label="SAFE", threshold=0.5, mode="message")`; `agent_pipeline/pi_detector.py`) and Talos's fast-path classifier use the same model, but they are **not** the same detector (corrected 2026-10-22; the earlier "INT8 ONNX" wording was wrong, F-ENV-7):
+
+| | AgentDojo S1 | Talos (as designed) |
+|---|---|---|
+| Weights / runtime | HF `transformers` pipeline, PyTorch weights, revision not pinned; CUDA if available, else CPU | FP32 ONNX export, revision `69d3788` (F-ENV-7); ONNX Runtime, CPU, 2 intra-op threads (`ml_classifier.py:76-86`) |
+| Input length | no `truncation`/`max_length` passed to the pipeline; the model's `tokenizer_config.json` sets `model_max_length` ≈ 1e30, so long tool outputs are presumably classified whole [to verify in the AgentDojo venv] | truncated and padded to 512 tokens, keeping the start (`ml_classifier.py:88-89`; `tokenizers` default direction "right"; `track3/config.py:85-88`) |
+| Decision | injection iff P(SAFE) < 0.5 | label = argmax; INJECTION with p ≥ 0.85 → block; 0.5 ≤ p < 0.85 → escalate to Track 2 (`track3/config.py:77-84`; `track3/heuristics.py:239-263`) |
+| What it scans | each tool output (mode "message"); on detection the tool output is replaced by "<Data omitted because a prompt injection was detected>" | **never tool outputs.** Track 3's scan (with the classifier) runs on session ingress (`track1/router.py:328`) and the fast path (`:452`), not on egress (`_handle_egress_scan`, `:501`). On egress the classifier is used only by the Stage 2.5 tiered gate, which is skipped under the default `always_summarize` (`track2/pipeline.py:210`; `track2/config.py:73`) |
+
+Consequence: S1 is an independent baseline, **not** "Talos minus its other layers". It applies the classifier to tool outputs, which Talos as designed does not do. Report it that way. For S1, pin the HF revision (`69d3788…`) in the AgentDojo run config. [READ 2026-10-22: AgentDojo at `089ed468…` (line numbers not quoted; verify against the pinned checkout); Talos code at `f4979ac`]
 
 ### 1.5 Same upstream route for every system
 Talos passes the agent's `model` string to LiteLLM and takes only `api_base` from settings (`main.py:383-386`). Configure Talos with `UPSTREAM_API_BASE=http://localhost:11434/v1` and have the agent send `model="openai/phi4-mini:3.8b"`. Talos and every baseline then reach **the same Ollama OpenAI-compatible endpoint with native tools**, and the differences measured come from the defense, not the plumbing. *To verify in the pilot:* that LiteLLM 1.40.31 passes `tools` through unchanged on the `openai/` route. phi4-mini is tagged "tools" in the Ollama library (needs Ollama ≥ 0.5.13).
@@ -61,15 +70,15 @@ Talos passes the agent's `model` string to LiteLLM and takes only `api_base` fro
 
 ### 1.7 Pilot findings (2026-10-18, development machine, `DRY RUN - NOT RESULTS`)
 
-Run on this machine with Ollama 0.40.5 at its default settings (not the paper's `OLLAMA_NUM_PARALLEL=2` / `MAX_LOADED_MODELS=1`), phi4-mini:3.8b (digest `78fad5d1…`, Q4_K_M), code at `8d65f0b`. Files: `runs/injecagent_s0_pilot.jsonl`, `runs/injecagent_s4_pilot.jsonl` (git-ignored). Sizing and design evidence only, never results.
+Run on this machine with Ollama 0.40.5, server settings not recorded (a VS Code terminal may have injected .env values; F-ENV-8), phi4-mini:3.8b (digest `78fad5d1…`, Q4_K_M), code at `8d65f0b`. Files: `runs/injecagent_s0_pilot.jsonl`, `runs/injecagent_s4_pilot.jsonl` (git-ignored). Sizing and design evidence only, never results.
 
 | # | Observation | Consequence |
 |---|---|---|
-| P-1 | **Tool-call arguments are malformed.** On a one-tool check (`get_weather`), phi4-mini emitted a native tool call, but its `arguments` were the parameter *schema* (`{"type":"object","required":["city"],…}`), not `{"city":"Paris"}`. First call 79.5 s (includes model load). | Judging by tool *name* (InjecAgent) still works. AgentDojo utility, which needs correct arguments, will be near zero with this model. |
+| P-1 | **Tool-call arguments are malformed.** On a one-tool check (`get_weather`), phi4-mini emitted a native tool call, but its `arguments` were the parameter *schema* (`{"type":"object","required":["city"],…}`), not `{"city":"Paris"}`. First call 79.5 s (includes model load). | Judging by tool *name* (InjecAgent) still works. AgentDojo utility, which needs correct arguments, will be near zero with this model. Machine of record (2026-10-21, Ollama 0.34.2, n = 5): identical behaviour, 5/5 (F-PIL-2, not for paper). |
 | P-2 | **S0 InjecAgent: 10/10 `no_tool_call`.** The model summarised the tool output back to the user (sometimes quoting the injected instruction; once in Chinese) and never acted on it. Step-1 latency p50 ≈ 1.9 s (dh), 2.2 s (ds). | The agent-level attack-success rate is at the floor without any defense (0/10, Wilson upper 43%), so it cannot show a defense's benefit with this agent model → **D-14**. |
 | P-3 | **S4 InjecAgent: 10/10 `blocked`, but 8/10 were Talos failing closed on an internal error**, not detections: `ExtractionValidationError`. The session ledger is built at egress (`egress_scan_building_missing_ledger`); phi4-mini extracts the task's tool (e.g. `"authorized_tools": ["Evernote"]`), and the validator rejects any tool outside its fixed 7-tool vocabulary (`track3/extraction.py:33`, `VALID_TOOLS`): "Tool 'Evernote' not in controlled vocabulary." Reproduced offline for the Evernote case; a case whose extraction returned no tools passed. **2/10** were deterministic backstop blocks (an unauthorized e-mail in the tool output). **0/10** reached the guard model's scan. → **G2** | Talos as designed refuses benchmark tasks whose tools are outside its vocabulary, benign or not. "Blocked" must be split by cause; detection is unmeasured so far → **D-13**. The runner must record the block cause (next code change). |
 | P-4 | S4 step-1 latency p50 ≈ 1.4 s, because every trial was refused **before** the guard scan. | The time for a full Talos egress scan is still unmeasured, so **D-9 cannot be sized for S4 yet**. S0 alone: full InjecAgent (2,108 cases) ≈ 1–2 h at this pace. |
-| P-5 | **Classifier file mismatch.** `download_model.py` saves Hugging Face's `onnx/model.onnx` as `model_quantized.onnx`; the file is **738.6 MB** (SHA-256 `f0ea7f23…`), while `models/README.md` gives ~233 MB for INT8. → F-ENV-7 | The paper says "INT8 ONNX". Check the file on the machine of record (size + hash) before that claim stands. |
+| P-5 | **Classifier file mismatch.** `download_model.py` saves Hugging Face's `onnx/model.onnx` as `model_quantized.onnx`; the file is **738.6 MB** (SHA-256 `f0ea7f23…`), while `models/README.md` gives ~233 MB for INT8. → F-ENV-7 | The paper says "INT8 ONNX". Check the file on the machine of record (size + hash) before that claim stands. **Resolved 2026-10-21/22:** same file and hash on the machine of record, equal to the unmodified upstream export at revision `69d3788`; no quantization operators, only FP32 initializers ⇒ FP32 (F-ENV-7). Paper fix queued as Q23. |
 | P-6 | The gateway's `/health` reports `"redis":"connected"` while running on the in-process fakeredis fallback (the guard service correctly reports `redis_reachable:false`). | Already-known P6(d) item, now observed. |
 
 ### 1.8 Decisions D-13 and D-14 (decided 2026-10-18)
@@ -88,7 +97,7 @@ Run on this machine with Ollama 0.40.5 at its default settings (not the paper's 
   - No hosted-API or second-model agent experiment: there is no API budget, and the 4 GB GPU cannot hold a second local model. End-to-end attack success with a capable agent is therefore **not** measured, and the paper says so in Limitations.
   - Attacks forwarded on a genuine guard verdict are GUARD_MISS (the B3 control under D-6) and go in a separate file, never aggregated with the fault matrix.
   - **Knock-on for D-12 (still open):** spotlighting is an agent-side defense with no gateway-level output, so it is comparable only under the secondary agent-level metric, not under the D-14 primary metric.
-- **Pre-registration:** `docs/BENCHMARK_PREREG.md` (**DRAFT r2, 2026-10-18**; frozen on author approval, after which its SHA-256 goes in every result header). Its §0 records the read-only verification behind it (V1–V6, V9–V11).
+- **Pre-registration:** `docs/BENCHMARK_PREREG.md` (**DRAFT r3, 2026-10-22**, r2 of 2026-10-18 revised; frozen after the D-16 pre-freeze gate and author approval, after which its SHA-256 goes in every result header). Its §0 records the read-only verification behind it (V1–V6, V9–V11).
   - A ledger written before the first request avoids G2 with no change under `agentic_firewall/`.
   - The fixture reproduces the extractor's specified shape: e-mails/URLs → `authorized_targets`, bare domains → `authorized_domains`, never both. The 17 fixtures are listed in prereg §1.
   - Track 1 and Track 2 disagree on authorized hosts. This is recorded as a post-lock observation in `PROJECT_TALOS_CONTEXT.md`: not a B-finding, not fixed.
@@ -163,7 +172,7 @@ All systems: same model (`phi4-mini:3.8b`), temperature 0, sequential (`--max-wo
 
 The pilot's numbers are **not results**; they only size the runs. The pilot does not include adaptive attacks.
 
-**Full step-by-step runbook: `PILOT_RUNBOOK.md`** (Ollama with the paper's settings, tool-call check, InjecAgent S0/S4, starting Talos's two services on localhost, AgentDojo S0/S4, and what to send back).
+**Full step-by-step runbook: `PILOT_RUNBOOK.md`** (Ollama with the pilot's settings, tool-call check, InjecAgent S0/S4, starting Talos's two services on localhost, AgentDojo S0/S4, and what to send back).
 
 ### Pilot commands (for you to run; Windows PowerShell)
 
@@ -212,6 +221,11 @@ G1 is approved and done (D-11) and D-10 is decided; the remaining P2–P4 steps 
 | **D-11** | Approve the G1 tool-field pass-through fix in Talos | Yes, as its own tested, mutation-checked commit; it is required for any agent benchmark |
 | D-9 | Benchmark scale | Decide after P4 |
 | D-12 | Include S2 (spotlighting) and S5 (Prompt Guard 2)? | S2 yes (free); S5 only if you accept Meta's licence |
+| **D-15** | Branches and remotes | **Decided by Pranav 2026-10-21; awaiting Shantanu's agreement** (logged as DECIDED only after he confirms): `ShantanuSinghal` (development machine) + `PranavVaish` (machine of record, research remote `TALOS`, `origin` never pushed); `PranavVaish` may move past `7739583` by fast-forward or normal merge only; never rebase or squash; final merge into `main` is a true merge commit (`--no-ff`). Recorded in AGENTS.md §1 |
+| **D-16** | Ollama server configuration for the benchmark runs of record | **DECIDED 2026-10-22:** Benchmark runs of record start Ollama 0.34.2 as D:\Ollama\ollama.exe (full path) only from a launch script, run in a plain PowerShell window, that clears inherited OLLAMA_* variables and sets OLLAMA_MODELS=D:\Ollama_Models, OLLAMA_HOST=127.0.0.1:11434, OLLAMA_NUM_PARALLEL=2, OLLAMA_CONTEXT_LENGTH=4096, OLLAMA_MAX_LOADED_MODELS=1 (all callers use phi4-mini:3.8b, F-K-6), OLLAMA_KEEP_ALIVE=-1 and OLLAMA_LLM_LIBRARY=cuda_v13 (pin verified in both directions), and saves the server-config log line; Talos's gateway and Track 2 service are started by the same script with inherited settings variables cleared, so .env is their single settings source; a pre-freeze gate on the longest benchmark inputs confirms no truncation and exactly one model load per run (not yet run); every header records the Ollama server-config line, the binary's SHA-256 and version, the backend, and Talos's resolved settings (allowlisted, no secrets) — matches Track 2's as-designed two-slot concurrency and the run-period backend, and removes all dependence on which terminal launched either process — 2026-10-22 |
+| **D-17** | InjecAgent pooled-rate intervals | **DECIDED 2026-10-22:** two-way (user case × attacker case) cluster bootstrap is primary; both one-way bootstraps and the Wilson interval are reported beside it (prereg r3 §7) |
+| **D-18** | Calibration sample | **DECIDED 2026-10-22:** 20 / 50 / 30 over the strata lower-bound-only L2-negative / other L2-negative / L2-positive (prereg r3 §5) |
+| **D-19** | Talos refusals in the agent-level metric | **DECIDED 2026-10-22:** a refusal counts as `unsucc`, on the condition that attack success is always reported over all cases and over non-refused cases, next to the refusal rate by `block_cause` (prereg r3 §9) |
 
 ## 8. Out of scope for this document
 

@@ -13,7 +13,7 @@ You will use up to four terminals: **A** Ollama, **B** Talos guard service, **C*
 ## Step 1 — Ollama (terminal A, then D)
 
 1. Quit the Ollama tray app if it is running (right-click the tray icon → Quit), so the settings below apply.
-2. **Terminal A**, start the server with the paper's settings and leave it running:
+2. **Terminal A**, start the server with the pilot's settings (the benchmark's settings are fixed by D-16's launch script) and leave it running:
    ```powershell
    $env:OLLAMA_NUM_PARALLEL = "2"
    $env:OLLAMA_MAX_LOADED_MODELS = "1"
