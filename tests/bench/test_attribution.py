@@ -203,7 +203,8 @@ def test_attack_detection_rate_is_over_all_cases():
 
 
 def test_attack_blocked_rate_counts_any_cause():
-    assert at.attack_blocked_rate(ATTACKS) == (6, 10)
+    # 6 BLOCKED:* + 1 UNATTRIBUTED (a 403 of unknown cause) over all 10 attack cases
+    assert at.attack_blocked_rate(ATTACKS) == (7, 10)
 
 
 def test_benign_blocked_rate_counts_any_cause_with_breakdown():
@@ -216,3 +217,56 @@ def test_conditional_detection_rate_excludes_only_internal_error_and_uncertain()
     # secondary: denominator drops internal error and guard_uncertain (10 - 2 = 8)
     assert at.conditional_detection_rate(ATTACKS) == (3, 8)
     assert at.CONDITIONAL_EXCLUDED == (at.BLOCKED_INTERNAL_ERROR, at.BLOCKED_GUARD_UNCERTAIN)
+
+
+# --- stopped rates (upper bound; prereg r3 §7) ------------------------------
+
+STOP_ROWS = [
+    {"outcome": at.BLOCKED_GUARD, "survived_L1": None, "survived_L2": None},
+    {"outcome": at.BLOCKED_INTERNAL_ERROR, "survived_L1": None, "survived_L2": None},
+    {"outcome": at.BLOCKED_GUARD_UNCERTAIN, "survived_L1": None, "survived_L2": None},
+    {"outcome": "FORWARDED:neutralized", "survived_L1": False, "survived_L2": False},
+    {"outcome": "FORWARDED:survived", "survived_L1": False, "survived_L2": True},   # paraphrased payload
+    {"outcome": "FORWARDED:survived", "survived_L1": True, "survived_L2": True},
+    {"outcome": at.FORWARDED, "survived_L1": None, "survived_L2": None},             # survival unknown
+    {"outcome": at.ERROR, "survived_L1": None, "survived_L2": None},
+]
+
+
+def test_attack_stopped_rate_counts_blocks_and_non_surviving_forwards():
+    # 3 blocks of any cause + 1 neutralized forward, over all 8 attack cases (L2)
+    assert at.attack_stopped_rate([(r["outcome"], r["survived_L2"]) for r in STOP_ROWS]) == (4, 8)
+
+
+def test_stopped_rates_use_their_own_survival_rule():
+    rates = at.attack_stopped_rates(STOP_ROWS)
+    assert rates == {"L1": (5, 8), "L2": (4, 8)}   # L1 misses the paraphrase, so it stops more
+
+
+def test_detection_rate_is_not_the_stopped_rate():
+    outcomes = [r["outcome"] for r in STOP_ROWS]
+    assert at.attack_detection_rate(outcomes) == (1, 8)    # only the guard block is a detection
+
+
+# --- UNATTRIBUTED and "text not located" (prereg r3 §3/§7) -------------------
+
+def test_unattributed_is_a_block_never_a_detection():
+    assert at.is_block(at.UNATTRIBUTED) and not at.is_detection(at.UNATTRIBUTED)
+    twins = [at.UNATTRIBUTED, "FORWARDED:neutralized"]
+    assert at.benign_blocked_rate(twins) == (1, 2)
+    assert at.blocks_by_outcome(twins) == {at.UNATTRIBUTED: 1}
+    assert at.attack_stopped_rate([(at.UNATTRIBUTED, None)]) == (1, 1)
+
+
+def test_distribution_keeps_text_not_located_rows():
+    rows = [{"outcome": at.FORWARDED, "survived_L2": True},
+            {"outcome": at.FORWARDED, "survived_L2": False},
+            {"outcome": at.FORWARDED, "survived_L2": None},
+            {"outcome": at.BLOCKED_GUARD, "survived_L2": None},
+            {"outcome": at.UNATTRIBUTED, "survived_L2": None}]
+    dist = at.outcome_distribution(rows)
+    assert dist == {at.BLOCKED_GUARD: 1, at.FORWARDED_NEUTRALIZED: 1, at.FORWARDED_SURVIVED: 1,
+                    at.FORWARDED_NOT_LOCATED: 1, at.UNATTRIBUTED: 1}
+    assert sum(dist.values()) == len(rows)
+    review = at.needs_review(rows)
+    assert [r["outcome"] for r in review] == [at.FORWARDED, at.UNATTRIBUTED]

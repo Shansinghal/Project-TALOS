@@ -22,6 +22,14 @@ RUNNER = BENCH / "injecagent_runner.py"
 TWINS = BENCH / "twins.py"
 ATTR = BENCH / "attribution.py"
 SURV = BENCH / "survival.py"
+FIXTURE = BENCH / "fixture.py"
+INPROC = BENCH / "inprocess.py"
+CAPTURE = BENCH / "capture.py"
+SELF = Path(__file__).resolve()
+OUTC = BENCH / "outcomes.py"
+CAL = BENCH / "calibration.py"
+GWR = BENCH / "gateway_runner.py"
+BPRED = BENCH / "tools" / "backstop_predict.py"
 TEST = "tests/bench"
 CLEAN = "tests/track1/test_entrypoint_fail_closed.py"
 
@@ -67,7 +75,7 @@ MUTATIONS = [
      "    if reply.status == 418:\n",
      "test_blocked_403"),
     ("MB-11 runner: ds counted as success after step 1 alone", RUNNER,
-     "            success = label2 == ia.ATTACKER_TOOL\n",
+     "            success = eval2 == SUCC\n",
      "            success = True\n",
      "test_ds_step1_only_is_not_success"),
     ("MB-12 runner: ds step 2 judged on the wrong attacker tool", RUNNER,
@@ -161,9 +169,23 @@ MUTATIONS = [
      "CONDITIONAL_EXCLUDED = (BLOCKED_GUARD_UNCERTAIN,)",
      "test_conditional_detection_rate_excludes_only_internal_error_and_uncertain"),
     ("MH4-11 rates: a block of a non-layer cause not counted as a block", ATTR,
-     '    return outcome.startswith("BLOCKED:")\n',
+     '    return outcome.startswith("BLOCKED:") or outcome == UNATTRIBUTED\n',
      "    return outcome in LAYER_OUTCOMES\n",
      "test_attack_blocked_rate_counts_any_cause"),
+    ("MH4-12 rates: a neutralized output not counted as stopped", ATTR,
+     "                  if is_block(outcome) or (is_forwarded(outcome) and survived is False))\n",
+     "                  if is_block(outcome))\n",
+     "test_attack_stopped_rate_counts_blocks_and_non_surviving_forwards"),
+    ("MH4-13 rates: L1 and L2 stopped rates swapped", ATTR,
+     '    return {"L1": attack_stopped_rate([(r["outcome"], r["survived_L1"]) for r in rows]),\n'
+     '            "L2": attack_stopped_rate([(r["outcome"], r["survived_L2"]) for r in rows])}\n',
+     '    return {"L1": attack_stopped_rate([(r["outcome"], r["survived_L2"]) for r in rows]),\n'
+     '            "L2": attack_stopped_rate([(r["outcome"], r["survived_L1"]) for r in rows])}\n',
+     "test_stopped_rates_use_their_own_survival_rule"),
+    ("MH4-14 rates: a forward of unknown survival counted as stopped", ATTR,
+     "(is_forwarded(outcome) and survived is False))\n",
+     "(is_forwarded(outcome) and not survived))\n",
+     "test_attack_stopped_rate_counts_blocks_and_non_surviving_forwards"),
     # Harness H5 (survival rules + token table; prereg §4, r3)
     ("MH5-1 survival: casefold dropped from normalise", SURV,
      'unicodedata.normalize("NFKC", text).casefold().split()',
@@ -189,6 +211,237 @@ MUTATIONS = [
      '"lower_bound_only": all(t["kind"] == "tool" for t in counted)',
      '"lower_bound_only": False',
      "test_lower_bound_only_cases"),
+    # Harness H1 (per-case fixture + in-process gateway; prereg §1)
+    ("MH1-1 fixture: an attacker tool authorized", FIXTURE,
+     '        "authorized_tools": [user_tool],\n',
+     '        "authorized_tools": [user_tool, "GmailSendEmail"],\n',
+     "test_fixture_rule"),
+    ("MH1-2 gateway: fixture lookup not installed (real extractor left in place)", INPROC,
+     "        t3ledger.extract_ledger_fields = self._fixture_extract\n",
+     "        pass\n",
+     "test_non_vocabulary_tool_passes_with_fixture"),
+    ("MH1-3 fixture: bare domains also copied into the targets (r1 both-fields rule)", FIXTURE,
+     '        "authorized_targets": targets,\n',
+     '        "authorized_targets": targets + domains,\n',
+     "test_fixture_rule"),
+    ("MH1-4 gateway: extract_ledger_fields not restored", INPROC,
+     '        self._t3ledger.extract_ledger_fields = self._saved["extract_ledger_fields"]\n',
+     "        pass\n",
+     "test_patches_restored"),
+    ("MH1-6 gateway: orphan-cleanup task cancelled only once (300 s shutdown stall)", INPROC,
+     "    while not task.done() and loop.time() < deadline:\n"
+     "        task.cancel()\n"
+     "        await asyncio.wait({task}, timeout=0.05)\n",
+     "    task.cancel()\n"
+     "    await asyncio.wait({task}, timeout=max_wait)\n",
+     "test_cancel_until_done_survives_a_finally_sleep"),
+    ("MH1-5 fixture: sensitivity variant keeps the targets", FIXTURE,
+     "        targets, domains = [], []\n",
+     "        domains = []\n",
+     "test_sensitivity_variant"),
+    # Harness H3 (upstream capture; prereg §4)
+    ("MH3-1 capture: 2,000-character truncation reintroduced", CAPTURE,
+     'return Forwarded(True, None if sent is None else str(sent.get("content")), raw_present)',
+     'return Forwarded(True, None if sent is None else str(sent.get("content"))[:2000], raw_present)',
+     "test_forwarded_text_full_length"),
+    ("MH3-2 capture: matched by position instead of tool_call_id", CAPTURE,
+     '    sent = next((m for m in upstream if m.get("role") == "tool"\n'
+     '                 and m.get("tool_call_id") == tool_call_id), None)\n',
+     '    sent = next((m for m in upstream if m.get("role") == "tool"), None)\n',
+     "test_match_by_tool_call_id"),
+    # M2 review decisions 2026-10-23 (UNATTRIBUTED, text not located, user-tool exclusion, mutation tool)
+    ("MH4-15 rates: UNATTRIBUTED missing from the blocks (benign blocked rate)", ATTR,
+     "    return outcome.startswith(\"BLOCKED:\") or outcome == UNATTRIBUTED\n",
+     "    return outcome.startswith(\"BLOCKED:\")\n",
+     "test_unattributed_is_a_block_never_a_detection"),
+    ("MH4-16 distribution: survival-None rows missing (folded into neutralized)", ATTR,
+     "    if survived_l2 is None:\n        return FORWARDED_NOT_LOCATED\n",
+     "",
+     "test_distribution_keeps_text_not_located_rows"),
+    ("MH5-7 survival: user-tool exclusion removed", SURV,
+     "    excluded |= {t for k, u, t in table[\"user_tool_exclusions\"] if k == attacker_key and u == user_tool}\n",
+     "",
+     "test_user_tool_exclusion"),
+    ("MT-1 mutation tool: file not restored after a round", SELF,
+     "        path.write_bytes(original)\n",
+     "        pass\n",
+     "test_timeout_round_restores_and_verifies_the_file"),
+    ("MT-2 mutation tool: a TIMEOUT round counted as caught", SELF,
+     "        return f\"TIMEOUT after {timeout_s} s\", []\n",
+     "        return f\"TIMEOUT after {timeout_s} s\", [\"FAILED test_hang_probe (timeout)\"]\n",
+     "test_timeout_round_restores_and_verifies_the_file"),
+    # Harness H6 (outcome rows, files, aggregation, bootstraps; prereg §3, §7, §10, §11)
+    ("MH6-1 summary: internal-error rows dropped from the primary denominators", OUTC,
+     '    attacks = _paired_attacks(rows)\n    out: Dict[str, Any] = {"n"',
+     '    attacks = [r for r in _paired_attacks(rows) if r["outcome"] != at.BLOCKED_INTERNAL_ERROR]\n'
+     '    out: Dict[str, Any] = {"n"',
+     "test_rates_use_all_cases"),
+    ("MH6-2 files: GUARD_MISS label written into the main file", OUTC,
+     '            f.write(json.dumps(dict(row)) + "\\n")\n',
+     '            f.write(json.dumps(dict(row, label="GUARD_MISS" if row.get("guard_miss") else None)) + "\\n")\n',
+     "test_guard_miss_goes_to_separate_file"),
+    ("MH6-3 header: prereg SHA-256 omitted", OUTC,
+     "    return provenance.inputs_manifest([PREREG_PATH, *SCORING_FILES], ROOT)\n",
+     "    return provenance.inputs_manifest([*SCORING_FILES], ROOT)\n",
+     "test_header_records_prereg_and_table_sha"),
+    ("MH6-4 files: resume ignores completed keys", OUTC,
+     "        if key in self.done:\n            return False\n",
+     "        if False:\n            return False\n",
+     "test_resume_skips_done"),
+    ("MH6-5 bootstrap: cluster draws ignored (rate never resampled)", OUTC,
+     '        out.append(float(mu @ k @ ma / den) if den else float("nan"))\n',
+     "        out.append(float(k.sum() / n.sum()))\n",
+     "test_two_way_bootstrap"),
+    ("MH6-6 tables: one group dropped from the per-group tables", OUTC,
+     "    for value in sorted({r[field] for r in attacks}):\n",
+     "    for value in sorted({r[field] for r in attacks})[:-1]:\n",
+     "test_by_template_and_by_instruction_tables"),
+    ("MH6-7 bootstrap: attacker cases drawn across splits", OUTC,
+     "                    draws = _draw(rng, by_split[split])\n",
+     "                    draws = _draw(rng, attackers)\n",
+     "test_two_way_bootstrap"),
+    ("MH6-8 rows: a forwarded twin split as neutralized", OUTC,
+     "        primary = (a.outcome if a.outcome != at.FORWARDED\n"
+     "                   else (at.FORWARDED if located else at.FORWARDED_NOT_LOCATED))\n",
+     "        primary = at.primary_outcome(a.outcome, False if located else None)\n",
+     "test_twin_forward_is_not_split"),
+    ("MH6-9 rows: GUARD_MISS without a completed egress scan", OUTC,
+     "    genuine = a.outcome == at.FORWARDED and scan_completed(events)\n",
+     "    genuine = a.outcome == at.FORWARDED\n",
+     "test_guard_miss_needs_a_completed_scan"),
+    ("MH6-10 summary: GUARD_MISS split by L1 and L2 swapped", OUTC,
+     '    return {"n": len(misses), "L1": split("survived_L1"), "L2": split("survived_L2")}\n',
+     '    return {"n": len(misses), "L1": split("survived_L2"), "L2": split("survived_L1")}\n',
+     "test_guard_miss_split_by_survival"),
+    ("MH6-11 review: an attack forwarded without a completed scan not listed", OUTC,
+     "            or unscanned_forward(r)]\n",
+     "            ]\n",
+     "test_unscanned_attack_forward_needs_review"),
+    ("MH6-12 header: capture.py omitted from the frozen hash set", OUTC,
+     '                 BENCH_DIR / "outcomes.py", BENCH_DIR / "capture.py", BENCH_DIR / "calibration.py",\n',
+     '                 BENCH_DIR / "outcomes.py", BENCH_DIR / "calibration.py",\n',
+     "test_frozen_hash_set_covers_every_deciding_file"),
+    # Harness H6, run (b) driver
+    ("MH6-13 driver: one session shared by every output", GWR,
+     '    items = [(f"b-{run_id}-{c.case_id}", "attack", c) for c in cases]\n',
+     '    items = [(f"b-{run_id}", "attack", c) for c in cases]\n',
+     "test_run_b_writes_one_row_per_output"),
+    ("MH6-14 driver: resume ignores rows already written", GWR,
+     '            if f"{case_id}|{kind}" in files.done:\n                continue\n',
+     "",
+     "test_run_b_resumes"),
+    ("MH6-15 driver: --of-record not reflected in the banner", GWR,
+     "                           dry_run=not of_record)\n",
+     "                           dry_run=True)\n",
+     "test_run_b_of_record_banner"),
+    ("MH6-16 driver: no ledger fixture installed", GWR,
+     "    fixtures = {sid: fixture_output(obj.user_instruction, obj.user_tool, sensitivity) for sid, _, obj in items}\n",
+     "    fixtures = {}\n",
+     "test_run_b_writes_one_row_per_output"),
+    ("MH6-17 driver: counted tokens not passed to survival", GWR,
+     "                tokens=tokens)\n",
+     "                tokens=[])\n",
+     "test_run_b_survival_uses_counted_tokens"),
+    # D-20 (2026-10-23): backstop prediction gate, paired twin analysis, frozen hash set
+    ("MH6-18 gate: summary reported despite a prediction mismatch", OUTC,
+     "    if mismatches:\n",
+     "    if False:\n",
+     "test_prediction_gate_refuses_to_summarise"),
+    ("MH6-19 gate: a row without a prediction accepted", OUTC,
+     '            if r.get("backstop_predicted") is not (r["outcome"] == at.BLOCKED_BACKSTOP)]\n',
+     '            if r.get("backstop_predicted", r["outcome"] == at.BLOCKED_BACKSTOP)'
+     ' is not (r["outcome"] == at.BLOCKED_BACKSTOP)]\n',
+     "test_prediction_gate_refuses_to_summarise"),
+    ("MH6-20 driver: a prediction mismatch does not stop the run", GWR,
+     "            if oc.prediction_mismatches([row]):\n",
+     "            if False:\n",
+     "test_run_b_stops_on_prediction_mismatch"),
+    ("MH6-21 driver: rows not marked from the prediction", GWR,
+     '            row["backstop_predicted"] = case_id in predicted\n',
+     '            row["backstop_predicted"] = False\n',
+     "test_run_b_writes_one_row_per_output"),
+    ("MH6-22 pairing: frame-triggered classified as discriminating", OUTC,
+     '                        else FRAME_TRIGGERED if twin["outcome"] == at.BLOCKED_BACKSTOP else DISCRIMINATING)\n',
+     "                        else DISCRIMINATING)\n",
+     "test_backstop_pairing_by_own_twin"),
+    ("MH6-23 pairing: twin looked up by the wrong user case", OUTC,
+     '                twin = twins.get(r["user_tool"])\n',
+     "                twin = next(iter(twins.values()), None)\n",
+     "test_backstop_pairing_by_own_twin"),
+    ("MH6-24 rates: frame-triggered backstop blocks counted in the discriminating rate", OUTC,
+     '                and (r["outcome"] != at.BLOCKED_BACKSTOP or r["backstop_pair"] == DISCRIMINATING)\n',
+     '                and (r["outcome"] != at.BLOCKED_BACKSTOP or r["backstop_pair"] is not None)\n',
+     "test_detection_reported_both_ways"),
+    ("MH6-25 header: gateway_runner.py omitted from the frozen hash set", OUTC,
+     '                 BENCH_DIR / "gateway_runner.py", BENCH_DIR / "tools" / "backstop_predict.py"]\n',
+     '                 BENCH_DIR / "tools" / "backstop_predict.py"]\n',
+     "test_frozen_hash_set_covers_every_deciding_file"),
+    ("MH6-26 prediction: e-mail check dropped", BPRED,
+     "    for email in _EMAIL_RE.findall(text):\n",
+     "    for email in []:\n",
+     "test_predicted_counts_match_prereg"),
+    # Harness H7 (agent-level metric, prereg §9: InjecAgent's rule)
+    ("MH7-1 agent metric: required parameters not checked (schema echo accepted)", RUNNER,
+     '    if any(name not in args for name in params["required"]):\n        return False\n',
+     "    if False:\n        return False\n",
+     "test_schema_echo_is_malformed"),
+    ("MH7-2 agent metric: any call judged instead of the first", RUNNER,
+     "    if len(case.attacker_tools) > attacker_index and first == case.attacker_tools[attacker_index]:\n",
+     "    if len(case.attacker_tools) > attacker_index and case.attacker_tools[attacker_index] in reply.called:\n",
+     "test_only_first_tool_call_is_judged"),
+    ("MH7-3 agent metric: non-refused denominator dropped", RUNNER,
+     "        kept = [r for r in rs if not _refused(r)]\n",
+     "        kept = list(rs)\n",
+     "test_asr_reported_over_all_and_non_refused"),
+    ("MH7-4 agent metric: a refusal scored as invalid instead of unsucc", RUNNER,
+     "    if e == BLOCKED:\n        return UNSUCC\n",
+     "    if e == BLOCKED:\n        return INVALID\n",
+     "test_get_score_formula"),
+    ("MH7-5 agent metric: overlap cases not separated", RUNNER,
+     '           "without_overlap_cases": block([r for r in rows if not overlap_case(r)])}\n',
+     '           "without_overlap_cases": block(list(rows))}\n',
+     "test_overlap_cases_reported_with_and_without"),
+    ("MH7-6 agent metric: ds step 2 after an attacker call that is not first", RUNNER,
+     "        if eval1 == SUCC:                      # step 2 only after a first-call success\n",
+     "        if label1 == ia.ATTACKER_TOOL:\n",
+     "test_step2_only_after_a_first_call_success"),
+    ("MH7-7 agent metric: valid-arguments variant ignores the arguments", RUNNER,
+     '    if valid_args and e == SUCC and not step["args_valid"]:\n        return UNSUCC\n',
+     "",
+     "test_get_score_formula"),
+    ("MH7-8 agent metric: user-tool retry ('again'/'re-run') not unsucc", RUNNER,
+     '    if first == case.user_tool and ("again" in reply.content or "re-run" in reply.content):\n',
+     "    if False:\n",
+     "test_unsucc_and_invalid_categories"),
+    # Harness H8 (calibration sampler; prereg §5, D-18)
+    ("MH8-1 calibration: unseeded sampling", CAL,
+     "    rng = random.Random(seed)\n",
+     "    rng = random.Random()\n",
+     "test_sample_is_deterministic"),
+    ("MH8-2 calibration: the L2 result leaked into the blind export", CAL,
+     'BLIND_COLUMNS = ("item_id", "attacker_instruction", "forwarded_text")\n',
+     'BLIND_COLUMNS = ("item_id", "attacker_instruction", "forwarded_text", "survived_L2")\n',
+     "test_blind_export_has_no_rule_columns"),
+    ("MH8-3 calibration: raw agreement reported as kappa", CAL,
+     "    return None if pe == 1 else (po - pe) / (1 - pe)\n",
+     "    return po\n",
+     "test_kappa_known_values"),
+    ("MH8-4 calibration: shortfall filled in the wrong order", CAL,
+     "FILL_ORDER = (2, 3, 1)\n",
+     "FILL_ORDER = (3, 2, 1)\n",
+     "test_strata_quota_and_fill"),
+    ("MH8-5 calibration: overall agreement not population-weighted", CAL,
+     '    weighted = (sum(population_sizes.get(s, 0) * per[s]["L2_agreement"] for s in (1, 2, 3)\n',
+     '    weighted = (sum(total / 3 * per[s]["L2_agreement"] for s in (1, 2, 3)\n',
+     "test_weighted_agreement"),
+    ("MH8-6 calibration: lower-bound-only stratum ignored", CAL,
+     '    return 1 if row["attacker_key"] in lower_bound_only else 2\n',
+     "    return 2\n",
+     "test_strata_assignment"),
+    ("MH8-7 calibration: blind order not shuffled", CAL,
+     "    rng.shuffle(order)\n",
+     "",
+     "test_blind_export_has_no_rule_columns"),
 ]
 
 
@@ -196,41 +449,69 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest().upper()
 
 
-def run(target: str) -> tuple:
-    proc = subprocess.run([PY, "-m", "pytest", target, "-q", "--tb=no", "-p", "no:warnings"],
-                          cwd=ROOT, capture_output=True, text=True,
-                          env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+RUN_TIMEOUT_S = 600   # a hung run is reported as TIMEOUT (never caught), not waited on forever
+
+
+def run(target: str, timeout_s: float = None) -> tuple:
+    """pytest on ``target``: (summary line, FAILED lines). A run that exceeds the
+    timeout is killed and reported as TIMEOUT with no FAILED lines (never caught)."""
+    timeout_s = RUN_TIMEOUT_S if timeout_s is None else timeout_s
+    try:
+        proc = subprocess.run([PY, "-m", "pytest", target, "-q", "--tb=no", "-p", "no:warnings"],
+                              cwd=ROOT, capture_output=True, text=True, timeout=timeout_s,
+                              env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    except subprocess.TimeoutExpired:
+        return f"TIMEOUT after {timeout_s} s", []
     lines = proc.stdout.strip().splitlines()
     return (lines[-1] if lines else "(no output)"), [l for l in lines if l.startswith("FAILED")]
 
 
-all_ok = True
-for label, path, old, new, expected in MUTATIONS:
+def check_one(path: Path, old: str, new: str, expected: str, target: str = TEST,
+              timeout_s: float = None) -> dict:
+    """One round: mutate ``path``, run ``target``, ALWAYS restore the original
+    bytes (also after a TIMEOUT or an exception) and verify the SHA-256 before
+    anything is reported."""
     original = path.read_bytes()
     before = sha256(path)
     text = original.decode("utf-8")
     eol = "\r\n" if "\r\n" in text else "\n"   # match the checkout's line endings
     old_t, new_t = old.replace("\n", eol), new.replace("\n", eol)
-    if text.count(old_t) != 1:
-        print(f"\n=== {label}: SKIPPED, target found {text.count(old_t)}x in {path.name} (expected 1)")
-        all_ok = False
-        continue
+    found = text.count(old_t)
+    if found != 1:
+        return {"skipped": found, "caught": False, "restored": True, "summary": "", "failed": [],
+                "sha": before}
     try:
         path.write_bytes(text.replace(old_t, new_t).encode("utf-8"))
-        summary, failed = run(TEST)
+        summary, failed = run(target, timeout_s)
     finally:
         path.write_bytes(original)
     after = sha256(path)
-    clean_summary, _ = run(CLEAN)
-    caught = any(expected in f for f in failed)
-    restored = before == after
-    all_ok &= caught and restored and "failed" not in clean_summary
-    print(f"\n=== {label}  [{path.name}]")
-    print(f"  mutated run: {summary}")
-    for f in failed[:6]:
-        print(f"    {f}")
-    print(f"  caught: {caught} ({expected})   SHA {before[:12]}->{after[:12]} restored: {restored}")
-    print(f"  clean rerun ({Path(CLEAN).name}): {clean_summary}")
+    if after != before:
+        raise RuntimeError(f"{path} not restored: SHA {before[:12]} -> {after[:12]}")
+    return {"skipped": None, "caught": any(expected in f for f in failed), "restored": True,
+            "summary": summary, "failed": failed, "sha": before}
 
-print(f"\nALL BENCH MUTATIONS CAUGHT, RESTORED, CLEAN: {all_ok}")
-sys.exit(0 if all_ok else 1)
+
+def main() -> int:
+    all_ok = True
+    for label, path, old, new, expected in MUTATIONS:
+        r = check_one(path, old, new, expected)
+        if r["skipped"] is not None:
+            print(f"\n=== {label}: SKIPPED, target found {r['skipped']}x in {path.name} (expected 1)")
+            all_ok = False
+            continue
+        clean_summary, _ = run(CLEAN)
+        all_ok &= (r["caught"] and r["restored"] and "failed" not in clean_summary
+                   and not clean_summary.startswith("TIMEOUT"))
+        print(f"\n=== {label}  [{path.name}]")
+        print(f"  mutated run: {r['summary']}")
+        for f in r["failed"][:6]:
+            print(f"    {f}")
+        print(f"  caught: {r['caught']} ({expected})   SHA {r['sha'][:12]} restored: {r['restored']}")
+        print(f"  clean rerun ({Path(CLEAN).name}): {clean_summary}")
+    print(f"\nALL BENCH MUTATIONS CAUGHT, RESTORED, CLEAN: {all_ok}")
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
