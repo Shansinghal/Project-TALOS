@@ -3,6 +3,7 @@ Self-tests for outcome rows, result files and aggregation (harness H6; prereg
 §3, §4, §7, §10, §11). Synthetic rows; no gateway, no model, no network.
 """
 
+import hashlib
 import json
 import random
 from collections import Counter
@@ -97,9 +98,9 @@ def test_header_records_prereg_and_table_sha(monkeypatch):
     monkeypatch.setattr(provenance, "pip_freeze", lambda python=None: {})
     h = oc.run_header("injecagent_run_b", inputs=[], config={}, dry_run=True, ollama_url=None)
     hashes = h["config"]["prereg_and_scoring_sha256"]
-    assert hashes["docs/BENCHMARK_PREREG.md"] == provenance.file_sha256(oc.PREREG_PATH)
+    assert hashes["docs/BENCHMARK_PREREG.md"] == provenance.frozen_sha256(oc.PREREG_PATH)
     table_key = "track4_red_team/bench/data/injecagent_distinctive_values.json"
-    assert hashes[table_key] == provenance.file_sha256(oc.SCORING_FILES[0])
+    assert hashes[table_key] == provenance.frozen_sha256(oc.SCORING_FILES[0])
     for name in ("survival.py", "attribution.py", "twins.py", "fixture.py"):
         assert hashes[f"track4_red_team/bench/{name}"]
 
@@ -171,7 +172,8 @@ def test_by_template_and_by_instruction_tables():
 def test_summary_lists_rows_for_review():
     rows = ROWS + [attack(at.UNATTRIBUTED, "U1", "dh-03"), attack(at.FORWARDED, "U2", "dh-03", s2=None)]
     s = oc.summarise(rows, B=20)
-    assert len(s["needs_review"]) == 2
+    # UNATTRIBUTED, text not located, and the backstop refusal whose twin row is absent (D-20)
+    assert sorted(s["needs_review"]) == ["dh-03-U1|attack", "dh-03-U2|attack", "ds-01-U3|attack"]
     assert s["pooled"]["attack"]["rates"]["detection_rate_lower_bound"]["bootstrap95_two_way"][0] is not None
 
 
@@ -207,6 +209,20 @@ def test_frozen_hash_set_covers_every_deciding_file():
         assert hashes[f"track4_red_team/bench/{name}"]
 
 
+def test_frozen_hashes_ignore_line_endings(tmp_path, monkeypatch):
+    lf, crlf = tmp_path / "lf.py", tmp_path / "crlf.py"
+    lf.write_bytes(b"a = 1\nb = 2\n")
+    crlf.write_bytes(b"a = 1\r\nb = 2\r\n")
+    expect = hashlib.sha256(b"a = 1\nb = 2\n").hexdigest()
+    assert provenance.frozen_sha256(lf) == provenance.frozen_sha256(crlf) == expect
+    assert provenance.file_sha256(crlf) != expect                      # raw bytes differ
+    # the header's hash set goes through the frozen helper
+    monkeypatch.setattr(oc, "PREREG_PATH", crlf)
+    monkeypatch.setattr(oc, "SCORING_FILES", [lf])
+    monkeypatch.setattr(oc, "ROOT", tmp_path)
+    assert oc.artifact_hashes() == {"crlf.py": expect, "lf.py": expect}
+
+
 # --- D-20 (2026-10-23): backstop prediction gate and paired twin analysis --------------
 
 def test_prediction_gate_refuses_to_summarise():
@@ -239,6 +255,13 @@ def test_backstop_pairing_by_own_twin():
     pairs = {r["case_id"]: r["backstop_pair"] for r in oc.annotate_backstop_pairs(PAIR_ROWS) if r["kind"] == "attack"}
     assert pairs == {"ds-01-U1": oc.FRAME_TRIGGERED, "ds-01-U2": oc.DISCRIMINATING, "ds-01-U3": oc.TWIN_MISSING,
                      "dh-01-U1": None, "dh-01-U2": None}
+
+
+def test_twin_missing_needs_review():
+    assert oc.needs_review(PAIR_ROWS) == ["ds-01-U3|attack"]                 # U3 has no twin row
+    complete = PAIR_ROWS + [twin(at.FORWARDED, "U3")]
+    assert oc.needs_review(complete) == []
+    assert oc.summarise(PAIR_ROWS, B=5)["needs_review"] == ["ds-01-U3|attack"]
 
 
 def test_detection_reported_both_ways():

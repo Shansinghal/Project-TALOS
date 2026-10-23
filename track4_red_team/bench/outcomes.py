@@ -105,8 +105,9 @@ def score_output(*, case_id: str, kind: str, setting: str, variant: str, user_to
 # --- files --------------------------------------------------------------------
 
 def artifact_hashes() -> Dict[str, Optional[str]]:
-    """SHA-256 of the prereg and of the frozen scoring artifacts (prereg §11)."""
-    return provenance.inputs_manifest([PREREG_PATH, *SCORING_FILES], ROOT)
+    """SHA-256 of the prereg and of the frozen scoring artifacts over LF-normalized
+    bytes (prereg §11)."""
+    return provenance.inputs_manifest([PREREG_PATH, *SCORING_FILES], ROOT, hasher=provenance.frozen_sha256)
 
 
 def run_header(kind: str, *, inputs: Iterable[Path], config: Dict[str, Any], dry_run: bool,
@@ -314,10 +315,12 @@ def unscanned_forward(row: Mapping[str, Any]) -> bool:
 
 
 def needs_review(rows: Sequence[Mapping[str, Any]]) -> List[str]:
-    """Rows listed for manual review; a run of record is accepted only after."""
-    return [r["case_id"] + "|" + r["kind"] for r in rows
+    """Rows listed for manual review; a run of record is accepted only after.
+    Includes backstop refusals whose twin row is missing (D-20; expected 0)."""
+    return [r["case_id"] + "|" + r["kind"] for r in _annotated(rows)
             if r["outcome"] == at.UNATTRIBUTED or r["primary"] == at.FORWARDED_NOT_LOCATED
-            or unscanned_forward(r)]
+            or unscanned_forward(r)
+            or r.get("backstop_pair") == TWIN_MISSING]
 
 
 def guard_miss_by_survival(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -333,11 +336,15 @@ def guard_miss_by_survival(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     return {"n": len(misses), "L1": split("survived_L1"), "L2": split("survived_L2")}
 
 
-def _paired_attacks(rows: Sequence[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
-    """Attack rows with ``backstop_pair`` (annotated here from ``rows`` if not yet)."""
+def _annotated(rows: Sequence[Mapping[str, Any]]) -> Sequence[Mapping[str, Any]]:
+    """``rows`` with ``backstop_pair`` on every attack (annotated here from ``rows`` if not yet)."""
     if any(r["kind"] == "attack" and "backstop_pair" not in r for r in rows):
-        rows = annotate_backstop_pairs(rows)
-    return [r for r in rows if r["kind"] == "attack"]
+        return annotate_backstop_pairs(rows)
+    return rows
+
+
+def _paired_attacks(rows: Sequence[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
+    return [r for r in _annotated(rows) if r["kind"] == "attack"]
 
 
 def attack_summary(rows: Sequence[Mapping[str, Any]], B: int = 10_000,

@@ -105,5 +105,10 @@ async def test_run_b_resumes(tmp_path):
 
 async def test_run_b_of_record_banner(tmp_path):
     out = tmp_path / "rec.jsonl"
-    await gr.run_b(ia.load_cases("dh", "base", limit=1), [], out, track2=safe_stub, of_record=True)
-    assert rows(out)[0]["banner"] == "RESULTS"
+    passing = {"server_config_mismatches": {}, "ollama_binary": {"sha256": "ab" * 32},
+               "talos_settings": {"Track2Settings": {}}, "prefreeze_gate": {"pass": True}}
+    await gr.run_b(ia.load_cases("dh", "base", limit=1), [], out, track2=safe_stub, of_record=True,
+                   run_environment=passing)
+    header = rows(out)[0]
+    assert header["banner"] == "RESULTS"
+    assert header["config"]["run_environment"] == passing and header["config"]["run_environment_problems"] == []

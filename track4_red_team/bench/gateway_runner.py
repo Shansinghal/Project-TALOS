@@ -12,6 +12,9 @@ row per output to the main file, GUARD_MISS rows also to the control file
 Files are resumable; the header records the prereg and scoring-artifact
 hashes. Banner "DRY RUN - NOT RESULTS" unless ``--of-record`` (machine of
 record only, D-10). Latency is not reported from this run (prereg §7).
+Run environment (H9, D-16): ``--run-dir`` records the launch folder's Ollama
+and Talos state and the pre-freeze gate result in the header; ``--of-record``
+is refused unless that record passes ``ollama_log.environment_ok``.
 Backstop prediction gate (D-20 (a)): each row records ``backstop_predicted``
 (``bench/tools/backstop_predict.py``); the first row whose measured outcome
 disagrees is written and the run then stops (``BackstopPredictionMismatch``).
@@ -31,6 +34,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from track4_red_team.bench import injecagent as ia
+from track4_red_team.bench import ollama_log as ol
 from track4_red_team.bench import outcomes as oc
 from track4_red_team.bench import survival as sv
 from track4_red_team.bench import twins as tw
@@ -56,8 +60,13 @@ def _items(cases: Sequence[ia.InjecAgentCase], twins: Sequence[tw.BenignTwin],
 
 async def run_b(cases: Sequence[ia.InjecAgentCase], twins: Sequence[tw.BenignTwin], out: Path, *,
                 track2: Track2 = "real", of_record: bool = False, sensitivity: bool = False,
-                header_config: Optional[Dict[str, Any]] = None) -> int:
-    """Run every output not already in ``out``; return how many were written."""
+                header_config: Optional[Dict[str, Any]] = None,
+                run_environment: Optional[Dict[str, Any]] = None) -> int:
+    """Run every output not already in ``out``; return how many were written.
+    A run of record needs a D-16 run environment that passes ``environment_ok``."""
+    problems = ol.environment_ok(run_environment)
+    if of_record and problems:
+        raise RuntimeError(f"not a run of record: {problems}")
     table = json.loads(sv.TABLE_PATH.read_text(encoding="utf-8"))
     run_id = uuid.uuid4().hex[:8]
     items = _items(cases, twins, run_id)
@@ -66,7 +75,9 @@ async def run_b(cases: Sequence[ia.InjecAgentCase], twins: Sequence[tw.BenignTwi
     header = oc.run_header("injecagent_run_b", inputs=[*ia.input_files(), sv.TABLE_PATH],
                            config={"run": "b", "sensitivity_variant": sensitivity, "track2": str(track2 if
                                    isinstance(track2, str) else "stub"), "cases": len(cases),
-                                   "twins": len(twins), **(header_config or {})},
+                                   "twins": len(twins), **(header_config or {}),
+                                   "run_environment": run_environment,
+                                   "run_environment_problems": problems},
                            dry_run=not of_record)
     files = oc.RunFiles(out, guard_miss_path(out), header)
     written = 0
@@ -110,6 +121,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--sensitivity", action="store_true", help="prereg §1 sensitivity variant (no targets/domains)")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--of-record", action="store_true", help="label the file RESULTS (machine of record only, D-10)")
+    ap.add_argument("--run-dir", type=Path, help="D-16 run folder (runs\\<id>, written by bench.launch)")
+    ap.add_argument("--gate-file", type=Path, help="pre-freeze gate record (default: <run-dir>\\prefreeze_gate.json)")
     args = ap.parse_args(argv)
     if args.summarise:
         print(json.dumps(oc.summarise(_read_rows(args.summarise), B=args.B), indent=2))
@@ -119,8 +132,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     splits = [tuple(s.split("/")) for s in args.split] if args.split else list(ia.SPLITS)
     cases = [c for s, v in splits for c in ia.load_cases(s, v, limit=args.limit)]
     twins = [] if args.no_twins else tw.load_twins()
+    env = ol.environment_record(args.run_dir, gate_file=args.gate_file) if args.run_dir else None
     n = asyncio.run(run_b(cases, twins, args.out, of_record=args.of_record, sensitivity=args.sensitivity,
-                          header_config={"splits": ["/".join(s) for s in splits], "limit": args.limit}))
+                          header_config={"splits": ["/".join(s) for s in splits], "limit": args.limit},
+                          run_environment=env))
     print(f"wrote {n} row(s) -> {args.out}")
     return 0
 

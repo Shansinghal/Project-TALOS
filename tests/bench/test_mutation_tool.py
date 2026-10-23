@@ -8,6 +8,9 @@ SHA-256 verified before anything is reported.
 import hashlib
 import importlib.util
 import os
+import signal
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -42,10 +45,68 @@ def test_timeout_round_restores_and_verifies_the_file(tmp_path, monkeypatch):
     seen = tmp_path / "seen_during_run.txt"
     monkeypatch.setenv("BENCH_HANG_PROBE", f"{victim}|{seen}")
 
-    r = mod.check_one(victim, "VALUE = 1\n", "VALUE = 2\n", "test_hang_probe", target=PROBE, timeout_s=5)
+    journal = tmp_path / "journal"
+    r = mod.check_one(victim, "VALUE = 1\n", "VALUE = 2\n", "test_hang_probe", target=PROBE, timeout_s=5,
+                      journal_dir=journal)
 
     assert r["summary"].startswith("TIMEOUT") and r["failed"] == []
     assert r["caught"] is False                        # a hung round is never counted as caught
     assert seen.read_bytes().replace(b"\r\n", b"\n") == b"VALUE = 2\n"   # the mutation was live
     assert victim.read_bytes() == original             # restored ...
     assert r["sha"] == hashlib.sha256(original).hexdigest().upper()      # ... and SHA verified
+    assert not journal.exists()                        # journal cleared after the check
+
+
+# --- crash journal (M3 item B) ----------------------------------------------------------
+
+def _kill_tree(proc):
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        os.killpg(proc.pid, signal.SIGKILL)
+    proc.wait(timeout=30)
+
+
+def test_killed_round_is_restored_on_next_start(tmp_path):
+    victim, seen, journal = tmp_path / "victim.py", tmp_path / "seen.txt", tmp_path / "journal"
+    victim.write_bytes(b"VALUE = 1\n")
+    original = victim.read_bytes()
+    env = {**os.environ, "BENCH_HANG_PROBE": f"{victim}|{seen}", "BENCH_MUTATION_JOURNAL": str(journal)}
+    driver = (f"import importlib.util, pathlib; s = importlib.util.spec_from_file_location('m', r'{SCRIPT}'); "
+              f"m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
+              f"m.check_one(pathlib.Path(r'{victim}'), 'VALUE = 1\\n', 'VALUE = 2\\n', 'x', "
+              f"target='{PROBE}', timeout_s=120)")
+    proc = subprocess.Popen([sys.executable, "-c", driver], cwd=ROOT, env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=(sys.platform != "win32"))
+    deadline = time.monotonic() + 90
+    while not seen.exists() and time.monotonic() < deadline:
+        time.sleep(0.2)
+    assert seen.exists(), "the mutated round never started"
+    _kill_tree(proc)                                   # crash mid-round: no finally runs
+
+    assert victim.read_bytes() == b"VALUE = 2\n"       # left mutated by the crash
+    assert (journal / "journal.json").exists()
+
+    nxt = subprocess.run([sys.executable, str(SCRIPT), "--recover-only"], cwd=ROOT, env=env,
+                         capture_output=True, text=True, timeout=60)
+    assert nxt.returncode == 0, nxt.stdout + nxt.stderr
+    assert victim.read_bytes() == original             # byte-identical
+    assert not journal.exists()
+
+
+def test_recovery_refuses_a_bad_backup(tmp_path, monkeypatch):
+    mod = load_script()
+    victim, journal = tmp_path / "victim.py", tmp_path / "journal"
+    victim.write_bytes(b"VALUE = 2\n")                 # as a crash would have left it
+    mod.write_journal(victim, b"VALUE = 1\n", hashlib.sha256(b"VALUE = 1\n").hexdigest().upper(), journal)
+    (journal / "backup.bin").write_bytes(b"VALUE = 9\n")   # backup no longer matches its SHA
+    monkeypatch.setattr(mod, "JOURNAL_DIR", journal)
+    ran = []
+    monkeypatch.setattr(mod, "MUTATIONS", [("sentinel", victim, "x", "y", "z")])
+    monkeypatch.setattr(mod, "check_one", lambda *a, **k: ran.append(a))
+
+    assert mod.main([]) == 2                           # refuses to run ...
+    assert ran == []                                   # ... no round started
+    assert victim.read_bytes() == b"VALUE = 2\n"       # nothing written from a bad backup
+    assert (journal / "journal.json").exists()         # journal kept for the author

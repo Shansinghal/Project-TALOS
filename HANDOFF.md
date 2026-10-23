@@ -17,7 +17,7 @@ Talos is a reference AI gateway: a transparent reverse-proxy firewall for LLM ag
 | C3 measured findings B1–B14 (999-trial matrix; B8 and B14 are quadratic-time ReDoS) | done, in the paper |
 | C4 deterministic floor, built and evaluated three ways | done, in the paper |
 | **C5 cross-gateway audit** | **not built**; survey done (`C5_SWEEP_AND_INSTALL_SURVEY.md`) |
-| Detection benchmark | design decided (D-13/D-14, D-16–D-21); pre-registration **draft r3** (freezes after the D-16 pre-freeze gate); harness M1 + M2 built (M3 = H9 + gate mode next; H10 optional, not built) |
+| Detection benchmark | design decided (D-13/D-14, D-16–D-21); pre-registration **draft r3** (freezes after the D-16 pre-freeze gate); harness M1–M3 built (next: the pre-freeze gate, author's run; H10 optional, not built) |
 
 ---
 
@@ -56,6 +56,7 @@ Talos is a reference AI gateway: a transparent reverse-proxy firewall for LLM ag
 | `c8bd3ee` | Bench H4: block attribution (prereg §3) |
 | `693e023` | Docs: machine-of-record bring-up, D-16…D-19, prereg r3 draft, harness H9 |
 | `aafc323` | Bench M1: scoring core (H2 twins, H4 attribution + rates, H5 survival + token table). Its message was damaged when pasted; it is pushed and not amended; the intended message is recorded in ledger F-T-7 |
+| `2bed011` | Bench M2: run machinery (H1, H3, H6 + run (b) driver, H7, H8) and D-20 prediction gate |
 
 - **Commit rules:**
   - No AI co-author or attribution lines in commit messages or PR text.
@@ -174,7 +175,7 @@ Copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and the ledger also sit in the
 - The distinctive-token table and the fixture code are frozen separately when the harness is built.
 - A freeze was prepared once on 2026-10-18 and **reversed at the author's request**, so the prereg is still DRAFT.
 
-### 5.3 Harness `docs/BENCHMARK_HARNESS_PLAN.md` — approved 2026-10-23; M1 (H2, H4, H5) and M2 (H1, H3, H6, H7, H8) built
+### 5.3 Harness `docs/BENCHMARK_HARNESS_PLAN.md` — approved 2026-10-23; M1 (H2, H4, H5), M2 (H1, H3, H6, H7, H8) and M3 (H9 + gate mode) built
 
 | Component | Scope |
 |---|---|
@@ -189,7 +190,7 @@ Copies of `AGENTS.md`, `PROJECT_TALOS_CONTEXT.md` and the ledger also sit in the
 | H9 | Run environment: D-16 launch script, environment headers, pre-freeze gate in gate mode |
 
 - Every component has self-tests and named mutations.
-- **Order and milestones:** M1 = H2 → H4 → H5 (scoring core; **built**, `tests/bench` 104 passed, bench mutations 40/40, ledger F-T-7); M2 = H1/H3 → H6 → H7 → H8 (run machinery; **built 2026-10-23**, including the run (b) driver `bench/gateway_runner.py` and the D-20 prediction gate and paired twin analysis; counts in ledger F-T-8); M3 = H9 + gate mode. H10 (optional Track 2 component evaluation, D-21) is planned, not built.
+- **Order and milestones:** M1 = H2 → H4 → H5 (scoring core; **built**, `tests/bench` 104 passed, bench mutations 40/40, ledger F-T-7); M2 = H1/H3 → H6 → H7 → H8 (run machinery; **built 2026-10-23**, including the run (b) driver `bench/gateway_runner.py` and the D-20 prediction gate and paired twin analysis; counts in ledger F-T-8; committed `2bed011`); M3 = H9 + gate mode (**built 2026-10-23**: `bench/launch.py`, `bench/ollama_log.py`, `bench/gate.py`; plus LF-normalized frozen hashes with a scoped `.gitattributes`, and the mutation tool's crash journal; counts in ledger F-T-9). H10 (optional Track 2 component evaluation, D-21) is planned, not built.
 - **D-20/D-21 (2026-10-23):** under the §1 fixture the backstop refuses, by prediction from inputs and code (F-DATA-3), 5/17 twins, 186/510 dh and 544/544 ds outputs per variant; the guard sees 648/2,108. The fixture is kept; a run stops if the measured backstop decisions differ from the prediction; detection is reported with all backstop blocks and with discriminating blocks only (prereg §3, §7, §8a, §12 item 13). Each milestone is reviewed as a diff and committed once (AGENTS.md §3).
 - **Estimate:** about 5.5–6.5 working days.
 - **Then:** a 10-case sizing dry run on the development machine, followed by all tests and mutations re-run on the machine of record, then the runs of record (scale = D-9).
@@ -269,7 +270,7 @@ Then record the DeBERTa file's size and SHA-256 (F-ENV-7), and run the pilot's t
 
 ### 7.1 Detection benchmark (WS2)
 1. Prereg r3 is a DRAFT (r3 additions 2026-10-23 in its §13); it is frozen after the D-16 pre-freeze gate (author's run), recording the SHA-256 of the token table and the scoring modules (§11).
-2. Harness plan approved 2026-10-23. M1 (H2, H4, H5) and M2 (H1/H3, H6, H7, H8) built; next M3 (H9 + gate mode); each with tests and mutation checks (`tests/failure_injection/mutation/fi_mutation_check_bench.py`).
+2. Harness plan approved 2026-10-23. M1 (H2, H4, H5), M2 (H1/H3, H6, H7, H8) and M3 (H9 + gate mode) built, each with tests and mutation checks (`tests/failure_injection/mutation/fi_mutation_check_bench.py`). **Next: the D-16 pre-freeze gate (author's run, machine of record):** in a plain PowerShell window (not VS Code; tray app quit) `venv\Scripts\python.exe -m track4_red_team.bench.launch start --run-id <id> --no-talos`; in a second plain window `venv\Scripts\python.exe -m track4_red_team.bench.launch harness --run-id <id> -- -m track4_red_team.bench.gate --run-dir runs\<id> --n 20`. The gate prints PASS/FAIL and gate fields only.
 3. The distinctive-token table is generated by the rule (`track4_red_team/bench/data/injecagent_distinctive_values.json`, frozen exactly as produced; author review before the freeze); its own-twin acceptance check passes (0 hits).
 4. Add `block_cause` to the existing HTTP runner (run a).
 5. Sizing dry run on 10 cases (it measures the Track 2 scan time per case, which the pilot never reached), then decide **D-9** (scale).

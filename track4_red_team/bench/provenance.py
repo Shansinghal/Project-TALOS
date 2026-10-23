@@ -22,7 +22,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,9 +46,18 @@ def file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def inputs_manifest(paths: Iterable[Path], root: Path = ROOT) -> Dict[str, Optional[str]]:
+def frozen_sha256(path: Path) -> str:
+    """SHA-256 of a frozen artifact over its LF-normalized bytes (every CRLF
+    becomes LF before hashing; prereg §11), so the hash does not depend on the
+    checkout's line endings (``core.autocrlf``)."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def inputs_manifest(paths: Iterable[Path], root: Path = ROOT,
+                    hasher: Callable[[Path], str] = file_sha256) -> Dict[str, Optional[str]]:
     """SHA-256 per input file, keyed by a root-relative POSIX path. A missing
-    or unreadable file is recorded as None (and is then visible in the header)."""
+    or unreadable file is recorded as None (and is then visible in the header).
+    Frozen artifacts pass ``hasher=frozen_sha256``."""
     out: Dict[str, Optional[str]] = {}
     for p in paths:
         p = Path(p)
@@ -57,7 +66,7 @@ def inputs_manifest(paths: Iterable[Path], root: Path = ROOT) -> Dict[str, Optio
         except ValueError:
             key = p.as_posix()
         try:
-            out[key] = file_sha256(p)
+            out[key] = hasher(p)
         except OSError:
             out[key] = None
     return dict(sorted(out.items()))

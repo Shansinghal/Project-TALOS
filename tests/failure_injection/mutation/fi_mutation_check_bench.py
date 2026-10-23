@@ -7,6 +7,7 @@ Portable: the repo root is found from this file's location and the tests run
 with the interpreter that runs this script.
 """
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -30,6 +31,9 @@ OUTC = BENCH / "outcomes.py"
 CAL = BENCH / "calibration.py"
 GWR = BENCH / "gateway_runner.py"
 BPRED = BENCH / "tools" / "backstop_predict.py"
+LAUNCH = BENCH / "launch.py"
+OLOG = BENCH / "ollama_log.py"
+GATE = BENCH / "gate.py"
 TEST = "tests/bench"
 CLEAN = "tests/track1/test_entrypoint_fail_closed.py"
 
@@ -270,6 +274,23 @@ MUTATIONS = [
      "        return f\"TIMEOUT after {timeout_s} s\", []\n",
      "        return f\"TIMEOUT after {timeout_s} s\", [\"FAILED test_hang_probe (timeout)\"]\n",
      "test_timeout_round_restores_and_verifies_the_file"),
+    # M3 item B (2026-10-23): crash journal and recovery
+    ("MT-3 mutation tool: recovery clears the journal without restoring the file", SELF,
+     "    _atomic_write(target, backup)\n",
+     "",
+     "test_killed_round_is_restored_on_next_start"),
+    ("MT-4 mutation tool: no journal written before mutating", SELF,
+     "    write_journal(path, original, before, journal_dir)\n",
+     "",
+     "test_killed_round_is_restored_on_next_start"),
+    ("MT-5 mutation tool: a backup that fails its SHA-256 is restored anyway", SELF,
+     "    if backup is None or hashlib.sha256(backup).hexdigest().upper() != sha:\n",
+     "    if backup is None:\n",
+     "test_recovery_refuses_a_bad_backup"),
+    ("MT-6 mutation tool: rounds run although recovery failed", SELF,
+     "        return 2\n",
+     "        pass\n",
+     "test_recovery_refuses_a_bad_backup"),
     # Harness H6 (outcome rows, files, aggregation, bootstraps; prereg §3, §7, §10, §11)
     ("MH6-1 summary: internal-error rows dropped from the primary denominators", OUTC,
      '    attacks = _paired_attacks(rows)\n    out: Dict[str, Any] = {"n"',
@@ -281,9 +302,18 @@ MUTATIONS = [
      '            f.write(json.dumps(dict(row, label="GUARD_MISS" if row.get("guard_miss") else None)) + "\\n")\n',
      "test_guard_miss_goes_to_separate_file"),
     ("MH6-3 header: prereg SHA-256 omitted", OUTC,
-     "    return provenance.inputs_manifest([PREREG_PATH, *SCORING_FILES], ROOT)\n",
-     "    return provenance.inputs_manifest([*SCORING_FILES], ROOT)\n",
+     "    return provenance.inputs_manifest([PREREG_PATH, *SCORING_FILES], ROOT, hasher=provenance.frozen_sha256)\n",
+     "    return provenance.inputs_manifest([*SCORING_FILES], ROOT, hasher=provenance.frozen_sha256)\n",
      "test_header_records_prereg_and_table_sha"),
+    # M3 item A (2026-10-23): frozen hashes over LF-normalized bytes (prereg §11)
+    ("MA-1 hash: frozen helper hashes raw bytes (line endings not normalized)", PROV,
+     '    return hashlib.sha256(Path(path).read_bytes().replace(b"\\r\\n", b"\\n")).hexdigest()\n',
+     "    return hashlib.sha256(Path(path).read_bytes()).hexdigest()\n",
+     "test_frozen_hashes_ignore_line_endings"),
+    ("MA-2 hash: header hash set uses the raw-byte hasher", OUTC,
+     "    return provenance.inputs_manifest([PREREG_PATH, *SCORING_FILES], ROOT, hasher=provenance.frozen_sha256)\n",
+     "    return provenance.inputs_manifest([PREREG_PATH, *SCORING_FILES], ROOT)\n",
+     "test_frozen_hashes_ignore_line_endings"),
     ("MH6-4 files: resume ignores completed keys", OUTC,
      "        if key in self.done:\n            return False\n",
      "        if False:\n            return False\n",
@@ -314,8 +344,8 @@ MUTATIONS = [
      '    return {"n": len(misses), "L1": split("survived_L2"), "L2": split("survived_L1")}\n',
      "test_guard_miss_split_by_survival"),
     ("MH6-11 review: an attack forwarded without a completed scan not listed", OUTC,
-     "            or unscanned_forward(r)]\n",
-     "            ]\n",
+     "            or unscanned_forward(r)\n",
+     "",
      "test_unscanned_attack_forward_needs_review"),
     ("MH6-12 header: capture.py omitted from the frozen hash set", OUTC,
      '                 BENCH_DIR / "outcomes.py", BENCH_DIR / "capture.py", BENCH_DIR / "calibration.py",\n',
@@ -380,6 +410,10 @@ MUTATIONS = [
      "    for email in _EMAIL_RE.findall(text):\n",
      "    for email in []:\n",
      "test_predicted_counts_match_prereg"),
+    ("MH6-27 review: a backstop refusal with no twin row not listed for review", OUTC,
+     "            or r.get(\"backstop_pair\") == TWIN_MISSING]\n",
+     "            ]\n",
+     "test_twin_missing_needs_review"),
     # Harness H7 (agent-level metric, prereg §9: InjecAgent's rule)
     ("MH7-1 agent metric: required parameters not checked (schema echo accepted)", RUNNER,
      '    if any(name not in args for name in params["required"]):\n        return False\n',
@@ -442,11 +476,145 @@ MUTATIONS = [
      "    rng.shuffle(order)\n",
      "",
      "test_blind_export_has_no_rule_columns"),
+    # Harness H9 (D-16 launch script, run-environment header, pre-freeze gate in gate mode)
+    ("MH9-1 header: Ollama server version dropped", OLOG,
+     '    return {"server_version": (version or {}).get("version"), "model": model,\n',
+     '    return {"server_version": None, "model": model,\n',
+     "test_header_records_ollama_server_state"),
+    ("MH9-2 header: GPU layer split dropped", OLOG,
+     '        "layer_split": layer_split(text),\n',
+     '        "layer_split": None,\n',
+     "test_header_records_ollama_server_state"),
+    ("MH9-3 header: CUDA backend dropped", OLOG,
+     '        "backend_libdirs": backend(text),\n',
+     '        "backend_libdirs": None,\n',
+     "test_header_records_ollama_server_state"),
+    ("MH9-4 gate: truncated = 1 ignored", OLOG,
+     '    if any(r["truncated"] != 0 for r in requests):\n',
+     "    if False:\n",
+     "test_prefreeze_gate_detects_truncation_and_reload"),
+    ("MH9-5 gate: a second model load ignored", OLOG,
+     "    if len(loads) != 1:\n",
+     "    if len(loads) < 1:\n",
+     "test_prefreeze_gate_detects_truncation_and_reload"),
+    ("MH9-6 launch: an inherited OLLAMA_* variable survives", LAUNCH,
+     '    env = {k: v for k, v in inherited.items() if _protected(k) or not k.upper().startswith("OLLAMA_")}\n',
+     "    env = dict(inherited)\n",
+     "test_ollama_env_builder"),
+    ("MH9-7 launch: a D-16 value not set", LAUNCH,
+     "    env.update(D16_OLLAMA)\n",
+     '    env.update({k: v for k, v in D16_OLLAMA.items() if k != "OLLAMA_KEEP_ALIVE"})\n',
+     "test_ollama_env_builder"),
+    ("MH9-8 launch: an inherited Talos settings variable survives", LAUNCH,
+     "    names = {n.upper() for n in dotenv_keys} | {f.upper() for f in settings_fields}\n",
+     "    names = {n.upper() for n in dotenv_keys}\n",
+     "test_talos_env_builder"),
+    ("MH9-9 launch: ollama.exe SHA-256 not recorded", LAUNCH,
+     '    return {"path": str(exe), "sha256": file_sha256(exe),\n',
+     '    return {"path": str(exe), "sha256": None,\n',
+     "test_run_folder_records_binary_hash_and_version"),
+    ("MH9-10 launch: a protected OS variable cleared", LAUNCH,
+     "    return name.upper() in PROTECTED_OS_VARS\n",
+     "    return False\n",
+     "test_talos_env_builder"),
+    ("MH9-11 gate: the record leaks a decision field", GATE,
+     '    record = {"type": "prefreeze_gate", "n_inputs": len(case_ids), "input_case_ids": list(case_ids),\n',
+     '    record = {"type": "prefreeze_gate", "n_inputs": len(case_ids), "input_case_ids": list(case_ids),'
+     ' "http_status": 200,\n',
+     "test_gate_mode_records_only_gate_fields"),
+    ("MH9-12 launch: a server-config mismatch accepted", LAUNCH,
+     "    if mismatches:\n",
+     "    if False:\n",
+     "test_start_ollama_refuses_a_config_mismatch"),
+    ("MH9-13 driver: run of record without a passing run environment", GWR,
+     "    if of_record and problems:\n",
+     "    if False:\n",
+     "test_of_record_requires_a_passing_run_environment"),
+    ("MH9-14 gate: a context shift ignored", OLOG,
+     "    if shifts:\n",
+     "    if False:\n",
+     "test_prefreeze_gate_detects_truncation_and_reload"),
+    ("MH9-15 gate: a request that fills its slot not flagged", OLOG,
+     '    if any((r["prompt_tokens"] or 0) + (r["generated_tokens"] or 0) >= r["n_ctx_slot"] for r in requests):\n',
+     "    if False:\n",
+     "test_prefreeze_gate_detects_truncation_and_reload"),
+    ("MH9-16 launch: VS Code terminal not detected", LAUNCH,
+     '    return env.get("TERM_PROGRAM", "").lower() == "vscode" or any(k.upper().startswith("VSCODE_") for k in env)\n',
+     "    return False\n",
+     "test_preflight_refusals"),
+    ("MH9-17 gate: request records not cut to the gate fields", GATE,
+     "    requests = [{f: r[f] for f in ol.GATE_REQUEST_FIELDS} for r in evaluation[\"requests\"]]\n",
+     "    requests = [dict(r) for r in evaluation[\"requests\"]]\n",
+     "test_gate_mode_records_only_gate_fields"),
+    ("MH9-18 gate: the sender's exception message written to its error file", GATE,
+     "    lines = [type(exc).__name__] + ",
+     "    lines = [type(exc).__name__, str(exc)] + ",
+     "test_sender_error_records_no_message"),
 ]
 
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest().upper()
+
+
+# --- crash journal (M3 item B) ------------------------------------------------------
+# Before a file is mutated, its original bytes go to BACKUP and then JOURNAL
+# (path + SHA-256) is written atomically; JOURNAL existing means BACKUP is
+# complete. On the next start a leftover journal is replayed: the file is
+# restored from BACKUP, its SHA-256 verified, then the journal is removed. If
+# that fails the script refuses to run. A crash before JOURNAL exists leaves
+# the file unmutated (only a stray BACKUP, which is discarded).
+JOURNAL_DIR = Path(os.environ.get("BENCH_MUTATION_JOURNAL",
+                                  ROOT / "tests" / "failure_injection" / "mutation" / ".journal_bench"))
+JOURNAL, BACKUP = "journal.json", "backup.bin"
+
+
+class RecoveryError(RuntimeError):
+    """A leftover journal could not be replayed; nothing may run until it is resolved."""
+
+
+def _atomic_write(dest: Path, data: bytes) -> None:
+    tmp = dest.with_name(dest.name + ".tmp")
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, dest)
+
+
+def write_journal(path: Path, original: bytes, sha: str, journal_dir: Path = None) -> None:
+    jd = journal_dir or JOURNAL_DIR
+    jd.mkdir(parents=True, exist_ok=True)
+    _atomic_write(jd / BACKUP, original)
+    _atomic_write(jd / JOURNAL, json.dumps({"path": str(path), "sha256": sha}).encode("utf-8"))
+
+
+def clear_journal(journal_dir: Path = None) -> None:
+    jd = journal_dir or JOURNAL_DIR
+    for name in (JOURNAL, BACKUP, JOURNAL + ".tmp", BACKUP + ".tmp"):
+        (jd / name).unlink(missing_ok=True)
+    if jd.exists() and not any(jd.iterdir()):
+        jd.rmdir()
+
+
+def recover(journal_dir: Path = None) -> str:
+    """Replay a leftover journal. Returns what was done; raises RecoveryError if
+    the file cannot be restored to its recorded SHA-256 (the journal is kept)."""
+    jd = journal_dir or JOURNAL_DIR
+    if not (jd / JOURNAL).exists():
+        clear_journal(jd)                     # at most a stray backup from before any mutation
+        return "no journal"
+    entry = json.loads((jd / JOURNAL).read_text(encoding="utf-8"))
+    target, sha = Path(entry["path"]), entry["sha256"]
+    backup = (jd / BACKUP).read_bytes() if (jd / BACKUP).exists() else None
+    if backup is None or hashlib.sha256(backup).hexdigest().upper() != sha:
+        raise RecoveryError(f"journal for {target}: backup missing or not SHA {sha[:12]}; "
+                            f"restore {target} by hand (git) and delete {jd}")
+    _atomic_write(target, backup)
+    if sha256(target) != sha:
+        raise RecoveryError(f"{target} not restored to SHA {sha[:12]}")
+    clear_journal(jd)
+    return f"restored {target} (SHA {sha[:12]})"
 
 
 RUN_TIMEOUT_S = 600   # a hung run is reported as TIMEOUT (never caught), not waited on forever
@@ -459,7 +627,9 @@ def run(target: str, timeout_s: float = None) -> tuple:
     try:
         proc = subprocess.run([PY, "-m", "pytest", target, "-q", "--tb=no", "-p", "no:warnings"],
                               cwd=ROOT, capture_output=True, text=True, timeout=timeout_s,
-                              env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                              env={**os.environ, "PYTHONIOENCODING": "utf-8",
+                                   # a nested load of this script never touches this run's journal
+                                   "BENCH_MUTATION_JOURNAL": str(JOURNAL_DIR.with_name(".journal_bench_nested"))})
     except subprocess.TimeoutExpired:
         return f"TIMEOUT after {timeout_s} s", []
     lines = proc.stdout.strip().splitlines()
@@ -467,10 +637,10 @@ def run(target: str, timeout_s: float = None) -> tuple:
 
 
 def check_one(path: Path, old: str, new: str, expected: str, target: str = TEST,
-              timeout_s: float = None) -> dict:
-    """One round: mutate ``path``, run ``target``, ALWAYS restore the original
-    bytes (also after a TIMEOUT or an exception) and verify the SHA-256 before
-    anything is reported."""
+              timeout_s: float = None, journal_dir: Path = None) -> dict:
+    """One round: journal ``path``, mutate it, run ``target``, ALWAYS restore the
+    original bytes (also after a TIMEOUT or an exception) and verify the SHA-256
+    before anything is reported; the journal is cleared only after the check."""
     original = path.read_bytes()
     before = sha256(path)
     text = original.decode("utf-8")
@@ -480,6 +650,7 @@ def check_one(path: Path, old: str, new: str, expected: str, target: str = TEST,
     if found != 1:
         return {"skipped": found, "caught": False, "restored": True, "summary": "", "failed": [],
                 "sha": before}
+    write_journal(path, original, before, journal_dir)
     try:
         path.write_bytes(text.replace(old_t, new_t).encode("utf-8"))
         summary, failed = run(target, timeout_s)
@@ -488,11 +659,20 @@ def check_one(path: Path, old: str, new: str, expected: str, target: str = TEST,
     after = sha256(path)
     if after != before:
         raise RuntimeError(f"{path} not restored: SHA {before[:12]} -> {after[:12]}")
+    clear_journal(journal_dir)
     return {"skipped": None, "caught": any(expected in f for f in failed), "restored": True,
             "summary": summary, "failed": failed, "sha": before}
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        print(f"journal recovery: {recover()}")
+    except RecoveryError as exc:
+        print(f"REFUSING TO RUN: {exc}")
+        return 2
+    if "--recover-only" in argv:
+        return 0
     all_ok = True
     for label, path, old, new, expected in MUTATIONS:
         r = check_one(path, old, new, expected)

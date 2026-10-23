@@ -1,0 +1,7 @@
+# Frozen detection-benchmark artifacts, their tests and the pre-registration:
+# LF in the repository and in every checkout (prereg §11; frozen hashes are
+# also taken over LF-normalized bytes). Scoped on purpose: nothing under
+# agentic_firewall/ or elsewhere is affected.
+track4_red_team/bench/** text=auto eol=lf
+tests/bench/** text=auto eol=lf
+docs/BENCHMARK_PREREG.md text=auto eol=lf
