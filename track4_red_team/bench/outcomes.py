@@ -58,7 +58,9 @@ BENCH_DIR = Path(__file__).resolve().parent
 SCORING_FILES = [sv.TABLE_PATH, BENCH_DIR / "survival.py", BENCH_DIR / "attribution.py",
                  BENCH_DIR / "twins.py", BENCH_DIR / "fixture.py",
                  BENCH_DIR / "outcomes.py", BENCH_DIR / "capture.py", BENCH_DIR / "calibration.py",
-                 BENCH_DIR / "gateway_runner.py", BENCH_DIR / "tools" / "backstop_predict.py"]
+                 BENCH_DIR / "gateway_runner.py", BENCH_DIR / "tools" / "backstop_predict.py",
+                 # which runs count (a filter on runs; decided 2026-10-23)
+                 BENCH_DIR / "gate.py", BENCH_DIR / "ollama_log.py", BENCH_DIR / "launch.py"]
 SEED = 20261018
 SPLIT_ORDER = ("dh", "ds")
 

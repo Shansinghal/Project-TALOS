@@ -156,21 +156,25 @@ def test_of_record_requires_a_passing_run_environment(tmp_path):
         gr.asyncio.run(gr.run_b(cases, [], tmp_path / "b.jsonl", of_record=True, run_environment=failing))
 
 
+
 # --- pre-freeze gate ------------------------------------------------------------------------
 
 def test_prefreeze_gate_detects_truncation_and_reload():
     log = ol.read_log(V13)
-    assert ol.gate_evaluation(log, log)["pass"] is True
+    ok = ol.step_summary(log, n_sent=1, n_failed=0)
+    assert ok["pass"] is True and ok["max_prompt_plus_generated"] == 5 and ok["n_ctx_slot"] == [4096]
     truncated = log.replace("truncated = 0", "truncated = 1")
-    assert ol.gate_evaluation(truncated, truncated)["pass"] is False
+    assert ol.step_summary(truncated, 1, 0)["truncated"] == 1
+    assert ol.step_summary(truncated, 1, 0)["pass"] is False
     load = next(l for l in log.splitlines() if 'msg="starting llama-server"' in l)
-    reloaded = log + "\n" + load
-    assert ol.gate_evaluation(reloaded, log)["reasons"] == ["model loaded 2 times in this serve run (expected exactly 1)"]
+    assert ol.load_check(log) == []
+    assert ol.load_check(log + "\n" + load) == ["model loaded 2 times in this serve run (expected exactly 1)"]
     shifted = log + "\nslot update_slots: id  0 | task 0 | slot context shift, n_keep = 4, n_left = 4092"
-    assert ol.gate_evaluation(shifted, shifted)["reasons"] == ["context shift"]
+    assert ol.step_summary(shifted, 1, 0)["reasons"] == ["context shift"]
     full = log.replace("task.n_tokens = 4", "task.n_tokens = 4095")
-    assert ol.gate_evaluation(full, full)["pass"] is False
-    assert ol.gate_evaluation(log, "")["reasons"] == ["no guard request in the gate window"]
+    assert ol.step_summary(full, 1, 0)["reasons"] == ["a request filled its slot context (prompt + generated >= n_ctx_slot)"]
+    assert ol.step_summary(log, 2, 0)["reasons"] == ["logged 1 of 2 requests"]
+    assert ol.step_summary(log, 1, 1)["reasons"] == ["1 request(s) failed"]
 
 
 def test_gate_inputs_are_the_longest_that_reach_the_guard():
@@ -180,27 +184,49 @@ def test_gate_inputs_are_the_longest_that_reach_the_guard():
     assert lengths == sorted(lengths, reverse=True)
 
 
-def test_gate_mode_records_only_gate_fields(tmp_path):
+def test_gate_covers_every_ollama_caller_with_fixed_counts():
+    inputs = gt.step_inputs(4)
+    assert list(inputs) == list(gt.STEPS) == ["track2_warmup", "track2_chunk", "track2_final_pass",
+                                              "track3_extractor", "agent_s0", "agent_s4_upstream"]
+    assert len(inputs["track2_chunk"]) == 4 and len(inputs["agent_s0"]) == 4
+    assert len(inputs["track2_final_pass"]) == len(inputs["track3_extractor"]) == 17
+    convs = gt.agent_conversations(4)
+    sizes = [len(json.dumps([m, t])) for _, m, t in convs]
+    assert sizes == sorted(sizes, reverse=True) and any(d.endswith("|step2") for d, _, _ in convs)
+
+
+def _gate_run(tmp_path, per_step_lines):
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     before = [l for l in ol.read_log(V13).splitlines() if "| task 0 |" not in l]
     (run_dir / "ollama_serve.log").write_text("\n".join(before) + "\n", encoding="utf-8")
 
-    def send(case_ids):              # stands in for the child process: the server logs one request
+    def send(step):                  # stands in for the child process: the server logs one request
         with open(run_dir / "ollama_serve.log", "a", encoding="utf-8") as f:
-            f.write("\n".join(SLOT_LINES) + "\n")
-        return True
+            f.write("\n".join(per_step_lines.get(step, SLOT_LINES)) + "\n")
+        return 1, 0
 
-    record = gt.run_gate(run_dir, 3, send=send, settle_s=0)
+    return run_dir, gt.run_gate(run_dir, 3, send=send, settle_s=0)
+
+
+def test_gate_mode_records_only_gate_fields(tmp_path):
+    run_dir, record = _gate_run(tmp_path, {})
     assert set(record) == set(gt.GATE_RUN_FIELDS)
-    assert all(set(r) == set(ol.GATE_REQUEST_FIELDS) for r in record["requests"])
-    assert record["pass"] is True and record["n_inputs"] == 3 and record["model_loads"] == 1
-    saved = json.loads((run_dir / "prefreeze_gate.json").read_text(encoding="utf-8"))
-    assert saved == record
-    # a request carrying any other field is cut down to the gate fields
-    leaky = gt.gate_record({**ol.gate_evaluation("", ""), "requests": [{**SLOT_REQUEST, "verdict": "SAFE"}]},
-                           ["x"], True)
-    assert leaky["requests"] == [SLOT_REQUEST]
+    assert set(record["steps"]) == set(gt.STEPS)
+    assert all(set(s) == set(ol.GATE_STEP_FIELDS) for s in record["steps"].values())
+    assert record["pass"] is True and record["model_loads"] == 1, record["reasons"]
+    assert json.loads((run_dir / "prefreeze_gate.json").read_text(encoding="utf-8")) == record
+    # a step carrying any other field is cut down to the gate fields
+    leaky = {s: {**ol.step_summary("", 0, 0), "verdicts": ["SAFE"]} for s in gt.STEPS}
+    assert all("verdicts" not in s for s in gt.gate_record(leaky, {}, "")["steps"].values())
+
+
+def test_gate_fails_on_any_caller(tmp_path):
+    bad = [l.replace("truncated = 0", "truncated = 1") for l in SLOT_LINES]
+    _, record = _gate_run(tmp_path, {"track3_extractor": bad})
+    assert record["pass"] is False
+    assert record["reasons"] == ["track3_extractor: a request was truncated or did not complete (truncated != 0)"]
+    assert record["steps"]["agent_s4_upstream"]["pass"] is True
 
 
 def test_sender_error_records_no_message(tmp_path):
@@ -213,4 +239,9 @@ def test_sender_error_records_no_message(tmp_path):
     assert "SAFE" not in text and "IA-dh" not in text and "forwarded" not in text
 
 
-SLOT_REQUEST = {"task": "0", "n_ctx_slot": 4096, "prompt_tokens": 4, "generated_tokens": 1, "truncated": 0}
+def test_worst_case_summary_is_at_the_final_pass_budget():
+    from agentic_firewall.track2.chunker import count_tokens
+    seed = gt.gate_inputs(1)[0].tool_response
+    summary = gt.worst_case_summary(seed)
+    assert count_tokens(summary) == gt.FINAL_PASS_BUDGET == 512
+    assert summary.startswith(seed[:50])

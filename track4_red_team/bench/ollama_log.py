@@ -55,7 +55,10 @@ _RELEASE = re.compile(r"\| task (\d+) \| stop processing: n_tokens = \d+, trunca
 _CONTEXT_SHIFT = re.compile(r"^slot .*context.shift", re.I)
 _OLLAMA_TRUNCATION = re.compile(r"truncating input prompt", re.I)
 
-GATE_REQUEST_FIELDS = ("task", "n_ctx_slot", "prompt_tokens", "generated_tokens", "truncated")
+# Per gate step (one Ollama caller): aggregates only, so nothing per request
+# (e.g. a verdict's length) is recorded. n_sent is fixed by the step's inputs.
+GATE_STEP_FIELDS = ("n_sent", "n_failed", "n_logged", "max_prompt_tokens", "max_prompt_plus_generated",
+                    "n_ctx_slot", "truncated", "context_shift_lines", "truncation_lines", "pass", "reasons")
 
 
 def decode_log(data: bytes) -> str:
@@ -123,8 +126,8 @@ def model_load_times(text: str) -> List[str]:
     return _LOAD.findall(text)
 
 
-def guard_requests(text: str) -> List[Dict[str, Any]]:
-    """One record per llama-server task, in prompt order, with the gate fields only."""
+def slot_requests(text: str) -> List[Dict[str, Any]]:
+    """One record per llama-server task, in prompt order (internal: the gate keeps aggregates only)."""
     order: List[str] = []
     rec: Dict[str, Dict[str, Any]] = {}
     for line in text.splitlines():
@@ -147,34 +150,46 @@ def guard_requests(text: str) -> List[Dict[str, Any]]:
     return [rec[k] for k in order]
 
 
-def gate_evaluation(full_log: str, window: str, expected_n_ctx: int = EXPECTED_N_CTX_SLOT) -> Dict[str, Any]:
-    """Pre-freeze gate (D-16): within ``window`` every guard request has
-    ``truncated = 0`` and the expected slot context, there is no context shift
-    and no Ollama prompt truncation; over the whole serve log the model was
-    loaded exactly once. Gate fields only."""
-    requests = guard_requests(window)
-    loads = model_load_times(full_log)
+def step_summary(window: str, n_sent: int, n_failed: int,
+                 expected_n_ctx: int = EXPECTED_N_CTX_SLOT) -> Dict[str, Any]:
+    """One gate step (one Ollama caller, a fixed number of requests): every
+    request was logged and completed with ``truncated = 0``, the expected slot
+    context and prompt + generated below it; no context shift, no prompt
+    truncation, no failed request. Aggregates only (``GATE_STEP_FIELDS``)."""
+    requests = slot_requests(window)
     shifts = [l for l in window.splitlines() if _CONTEXT_SHIFT.search(l)]
     ollama_trunc = [l for l in window.splitlines() if _OLLAMA_TRUNCATION.search(l)]
+    totals = [(r["prompt_tokens"] or 0) + (r["generated_tokens"] or 0) for r in requests]
     reasons = []
-    if not requests:
-        reasons.append("no guard request in the gate window")
+    if n_failed:
+        reasons.append(f"{n_failed} request(s) failed")
+    if len(requests) != n_sent:
+        reasons.append(f"logged {len(requests)} of {n_sent} requests")
     if any(r["truncated"] != 0 for r in requests):
         reasons.append("a request was truncated or did not complete (truncated != 0)")
     if any(r["n_ctx_slot"] != expected_n_ctx for r in requests):
         reasons.append(f"a slot context differs from {expected_n_ctx}")
     # independent of the shift line's wording: a request that fills its slot would be shifted
-    if any((r["prompt_tokens"] or 0) + (r["generated_tokens"] or 0) >= r["n_ctx_slot"] for r in requests):
+    if any(t >= r["n_ctx_slot"] for t, r in zip(totals, requests)):
         reasons.append("a request filled its slot context (prompt + generated >= n_ctx_slot)")
     if shifts:
         reasons.append("context shift")
     if ollama_trunc:
         reasons.append("Ollama truncated an input prompt")
-    if len(loads) != 1:
-        reasons.append(f"model loaded {len(loads)} times in this serve run (expected exactly 1)")
-    return {"requests": requests, "model_loads": len(loads), "model_load_times": loads,
+    return {"n_sent": n_sent, "n_failed": n_failed, "n_logged": len(requests),
+            "max_prompt_tokens": max((r["prompt_tokens"] for r in requests), default=None),
+            "max_prompt_plus_generated": max(totals, default=None),
+            "n_ctx_slot": sorted({r["n_ctx_slot"] for r in requests}),
+            "truncated": sum(r["truncated"] != 0 for r in requests),
             "context_shift_lines": len(shifts), "truncation_lines": len(ollama_trunc),
             "pass": not reasons, "reasons": reasons}
+
+
+def load_check(full_log: str) -> List[str]:
+    """Over the whole serve run the model is loaded exactly once (a second load
+    means some caller asked for a different context or the model was evicted)."""
+    loads = model_load_times(full_log)
+    return [] if len(loads) == 1 else [f"model loaded {len(loads)} times in this serve run (expected exactly 1)"]
 
 
 # --- run-environment record (header) ---------------------------------------------------
