@@ -134,6 +134,10 @@ def attribute(status: Optional[int], detail: Optional[str],
         return Attribution(ERROR, "http_503")
     if status != 403:
         return Attribution(ERROR, f"http_{status}")
+    if str(detail or "").startswith(UPSTREAM_403_PREFIX):
+        # main.py:410-416: the gateway decided to forward; the 403 reports an
+        # upstream error. Not a block: scored by the forwarded text, reviewed.
+        return Attribution(FORWARDED, REFUSED_AFTER_UPSTREAM)
 
     if event is None:
         return Attribution(UNATTRIBUTED, "no_event")

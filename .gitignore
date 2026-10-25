@@ -55,3 +55,8 @@ reports/failure_injection/*.calib.jsonl
 # OS
 Thumbs.db
 .DS_Store
+
+# Mutation-tool crash journals (tests/failure_injection/mutation). Ignored, so before any
+# commit confirm no mutation run is active and the folder is gone (it holds a backup of a
+# file that may still be mutated).
+tests/failure_injection/mutation/.journal_bench*/
