@@ -12,15 +12,14 @@ pattern to its quadratic form) make the matching bounded-cost test hang/fail.
 
 from __future__ import annotations
 
-import math
 import re
-import statistics
 import time
 from contextlib import contextmanager
 
 import pytest
 
 from agentic_firewall.track2 import preprocessor as pp
+from tests import scaling_timing as st
 
 # Frozen copies of the ORIGINAL (pre-fix) patterns, for equivalence comparison.
 OLD_HIDDEN = re.compile(
@@ -34,8 +33,7 @@ OLD_B64_STANDALONE = re.compile(
 
 WALL_BOUND_S = 2.0
 SCALE_SIZES = (10_000, 50_000, 100_000)
-SCALE_REPS = 5
-K_MAX = 1.2
+K_MAX = 1.2                   # unchanged; fitted on CPU time (tests/scaling_timing.py)
 
 
 def test_hidden_pattern_is_re2_engine():
@@ -70,24 +68,13 @@ def test_pattern_bounded_cost(label: str) -> None:
     assert time.perf_counter() - t < WALL_BOUND_S
 
 
-def _fit_k(sizes, times) -> float:
-    xs = [math.log(n) for n in sizes]
-    ys = [math.log(t) for t in times]
-    mx, my = statistics.fmean(xs), statistics.fmean(ys)
-    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
-
-
-def _elapsed(label: str, text: str) -> float:
-    t = time.perf_counter()
-    _run_pattern(label, text)
-    return time.perf_counter() - t
-
-
 @pytest.mark.parametrize("label", list(_WORST))
 def test_pattern_scaling_is_linear(label: str) -> None:
-    mins = [min(_elapsed(label, _WORST[label](n)) for _ in range(SCALE_REPS)) for n in SCALE_SIZES]
-    k = _fit_k(SCALE_SIZES, mins)
-    assert k <= K_MAX, f"{label}: fitted k={k:.3f} (sizes {SCALE_SIZES}, min times {mins})"
+    # CPU time per call in ~1 s blocks, sizes round-robin, min per size (tests/scaling_timing.py)
+    texts = {n: _WORST[label](n) for n in SCALE_SIZES}
+    mins = st.interleaved_min_cpu(SCALE_SIZES, lambda n: lambda: _run_pattern(label, texts[n]))
+    k = st.fit_k(SCALE_SIZES, mins)
+    assert k <= K_MAX, f"{label}: fitted k={k:.3f} on CPU time (sizes {SCALE_SIZES}, min CPU s/call {mins})"
 
 
 # --- output equivalence ---

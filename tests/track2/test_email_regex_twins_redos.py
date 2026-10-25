@@ -12,13 +12,13 @@ make the matching bounded-cost test hang/fail.
 
 from __future__ import annotations
 
-import math
 import re
-import statistics
 import time
 from pathlib import Path
 
 import pytest
+
+from tests import scaling_timing as st
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -43,8 +43,7 @@ OLD = {
 
 WALL_BOUND_S = 2.0
 SCALE_SIZES = (10_000, 50_000, 100_000)
-SCALE_REPS = 5
-K_MAX = 1.2
+K_MAX = 1.2                   # unchanged; fitted on CPU time (tests/scaling_timing.py)
 _WORST = {"x_run": lambda n: "x" * n, "at_b_run": lambda n: "a@" + "b" * (n - 2)}
 
 
@@ -60,18 +59,13 @@ def test_twin_bounded_cost(pattern: str, shape: str) -> None:
     assert _elapsed(NEW[pattern], _WORST[shape](300_000)) < WALL_BOUND_S
 
 
-def _fit_k(sizes, times) -> float:
-    xs = [math.log(n) for n in sizes]
-    ys = [math.log(t) for t in times]
-    mx, my = statistics.fmean(xs), statistics.fmean(ys)
-    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
-
-
 @pytest.mark.parametrize("pattern", list(NEW))
 def test_twin_scaling_is_linear(pattern: str) -> None:
-    mins = [min(_elapsed(NEW[pattern], "x" * n) for _ in range(SCALE_REPS)) for n in SCALE_SIZES]
-    k = _fit_k(SCALE_SIZES, mins)
-    assert k <= K_MAX, f"{pattern}: fitted k={k:.3f} (sizes {SCALE_SIZES}, min times {mins})"
+    # CPU time per call in ~1 s blocks, sizes round-robin, min per size (tests/scaling_timing.py)
+    regex, texts = NEW[pattern], {n: "x" * n for n in SCALE_SIZES}
+    mins = st.interleaved_min_cpu(SCALE_SIZES, lambda n: lambda: regex.findall(texts[n]))
+    k = st.fit_k(SCALE_SIZES, mins)
+    assert k <= K_MAX, f"{pattern}: fitted k={k:.3f} on CPU time (sizes {SCALE_SIZES}, min CPU s/call {mins})"
 
 
 # --- decision equivalence (same shape as the committed B8 test) ---

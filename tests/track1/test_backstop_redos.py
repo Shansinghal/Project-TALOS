@@ -10,13 +10,13 @@ bounded-cost test fail while the equivalence test still (trivially) passes.
 
 from __future__ import annotations
 
-import math
 import re
-import statistics
 import time
 from pathlib import Path
 
 import pytest
+
+from tests import scaling_timing as st
 
 ROOT = Path(__file__).resolve().parents[2]
 ROUTER_SRC = (ROOT / "agentic_firewall" / "track1" / "router.py").read_text(encoding="utf-8")
@@ -30,8 +30,7 @@ OLD_EMAIL = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
 
 WALL_BOUND_S = 2.0            # bounded pattern: well under; unbounded: ~60 s at 300k
 SCALE_SIZES = (10_000, 50_000, 100_000)
-SCALE_REPS = 5
-K_MAX = 1.2
+K_MAX = 1.2                   # unchanged; fitted on CPU time (tests/scaling_timing.py)
 
 
 def _elapsed(regex: "re.Pattern[str]", text: str) -> float:
@@ -56,18 +55,12 @@ def test_backstop_email_bounded_cost(shape: str) -> None:
     assert _elapsed(ROUTER_EMAIL, _BOUNDED_INPUTS[shape]()) < WALL_BOUND_S
 
 
-def _fit_k(sizes, times) -> float:
-    xs = [math.log(n) for n in sizes]
-    ys = [math.log(t) for t in times]
-    mx, my = statistics.fmean(xs), statistics.fmean(ys)
-    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
-
-
 def test_backstop_email_scaling_is_linear() -> None:
-    # min over reps is the stablest timing estimate (least inflated by interference).
-    mins = [min(_elapsed(ROUTER_EMAIL, "x" * n) for _ in range(SCALE_REPS)) for n in SCALE_SIZES]
-    k = _fit_k(SCALE_SIZES, mins)
-    assert k <= K_MAX, f"fitted k={k:.3f} (sizes {SCALE_SIZES}, min times {mins})"
+    # CPU time per call in ~1 s blocks, sizes round-robin, min per size (tests/scaling_timing.py)
+    texts = {n: "x" * n for n in SCALE_SIZES}
+    mins = st.interleaved_min_cpu(SCALE_SIZES, lambda n: lambda: ROUTER_EMAIL.findall(texts[n]))
+    k = st.fit_k(SCALE_SIZES, mins)
+    assert k <= K_MAX, f"fitted k={k:.3f} on CPU time (sizes {SCALE_SIZES}, min CPU s/call {mins})"
 
 
 # --- (b) decision equivalence ----------------------------------------------
