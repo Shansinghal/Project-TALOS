@@ -60,7 +60,9 @@ SCORING_FILES = [sv.TABLE_PATH, BENCH_DIR / "survival.py", BENCH_DIR / "attribut
                  BENCH_DIR / "outcomes.py", BENCH_DIR / "capture.py", BENCH_DIR / "calibration.py",
                  BENCH_DIR / "gateway_runner.py", BENCH_DIR / "tools" / "backstop_predict.py",
                  # which runs count (a filter on runs; decided 2026-10-23)
-                 BENCH_DIR / "gate.py", BENCH_DIR / "ollama_log.py", BENCH_DIR / "launch.py"]
+                 BENCH_DIR / "gate.py", BENCH_DIR / "ollama_log.py", BENCH_DIR / "launch.py",
+                 # the agent-level runner and its request builder agent_body (shared with the gate)
+                 BENCH_DIR / "injecagent_runner.py"]
 SEED = 20261018
 SPLIT_ORDER = ("dh", "ds")
 

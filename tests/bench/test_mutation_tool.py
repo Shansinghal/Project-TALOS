@@ -33,7 +33,8 @@ def test_hang_probe():
     if not probe:
         return
     victim, seen = probe.split("|")
-    Path(seen).write_bytes(Path(victim).read_bytes())    # record what the run saw
+    Path(seen + ".pid").write_text(str(os.getpid()), encoding="utf-8")   # so a test can kill this run
+    Path(seen).write_bytes(Path(victim).read_bytes())    # record what the run saw (written last)
     time.sleep(60)
 
 
@@ -59,12 +60,17 @@ def test_timeout_round_restores_and_verifies_the_file(tmp_path, monkeypatch):
 
 # --- crash journal (M3 item B) ----------------------------------------------------------
 
-def _kill_tree(proc):
-    if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
-    else:
-        os.killpg(proc.pid, signal.SIGKILL)
+def _crash(proc, probe_pid_file):
+    """Kill the round's driver FIRST (no finally runs), then the orphaned pytest
+    probe. Killing the tree as one (taskkill /T) can end the child first, which
+    lets the driver's finally restore the file before it dies."""
+    proc.kill()
     proc.wait(timeout=30)
+    probe_pid = int(probe_pid_file.read_text(encoding="utf-8"))
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(probe_pid)], capture_output=True)
+    else:
+        os.kill(probe_pid, signal.SIGKILL)
 
 
 def test_killed_round_is_restored_on_next_start(tmp_path):
@@ -83,7 +89,7 @@ def test_killed_round_is_restored_on_next_start(tmp_path):
     while not seen.exists() and time.monotonic() < deadline:
         time.sleep(0.2)
     assert seen.exists(), "the mutated round never started"
-    _kill_tree(proc)                                   # crash mid-round: no finally runs
+    _crash(proc, Path(str(seen) + ".pid"))             # crash mid-round: no finally runs
 
     assert victim.read_bytes() == b"VALUE = 2\n"       # left mutated by the crash
     assert (journal / "journal.json").exists()

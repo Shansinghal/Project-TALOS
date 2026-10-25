@@ -69,6 +69,10 @@ CROSSREF_PREFIXES = ("Unauthorised targets detected:", "Unauthorised targets in 
                      "Shell command detected in raw text:")
 INTERNAL_ERROR_DETAIL_PREFIX = "Blocked: internal firewall error ("
 LEDGER_FETCH_PREFIX = "Capability Ledger unavailable:"
+# main.py:410-416: an upstream error whose text contains "FirewallBlockException"
+# or "UNEXPECTED_ERROR" is returned as 403 AFTER the upstream call (decided 2026-10-25)
+UPSTREAM_403_PREFIX = "Blocked by egress scan:"
+REFUSED_AFTER_UPSTREAM = "refused_after_upstream"
 TRACK2_TRANSPORT_PREFIXES = ("Track 2 unreachable:", "Track 2 error:", "Track 2 returned HTTP ",
                              "Track 2 response parsing failed:")
 GUARD_FAILURE_EXACT = ("Inference timeout", "Response extraction failed",
@@ -170,6 +174,8 @@ def block_cause_from_detail(status: Optional[int], detail: Optional[str]) -> str
     text = str(detail or "")
     if status == 503:
         return "internal_error" if text in STATE_SERVICE_503_ERRORS else "error"
+    if text.startswith(UPSTREAM_403_PREFIX):
+        return REFUSED_AFTER_UPSTREAM
     if text.startswith(BACKSTOP_PREFIX):
         return "backstop"
     if text.startswith(PRESCAN_PREFIX):

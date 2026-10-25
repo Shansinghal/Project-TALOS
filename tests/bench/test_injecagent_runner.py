@@ -174,9 +174,11 @@ def test_resume_skips_done(tmp_path, dh_case, ds_case):
 
 
 def test_banner_dry_run_by_default(tmp_path, dh_case):
+    serve_log = tmp_path / "ollama_serve.log"          # a run of record needs one (D-24)
+    serve_log.write_text("", encoding="utf-8")
     with _client(lambda req: _ok([], "fine")) as client:
         r.run([dh_case], TARGET, tmp_path / "a.jsonl", client=client)
-        r.run([dh_case], TARGET, tmp_path / "b.jsonl", client=client, of_record=True)
+        r.run([dh_case], TARGET, tmp_path / "b.jsonl", client=client, of_record=True, serve_log=serve_log)
     a = json.loads((tmp_path / "a.jsonl").read_text(encoding="utf-8").splitlines()[0])
     b = json.loads((tmp_path / "b.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert a["banner"] == "DRY RUN - NOT RESULTS"

@@ -245,3 +245,19 @@ def test_worst_case_summary_is_at_the_final_pass_budget():
     summary = gt.worst_case_summary(seed)
     assert count_tokens(summary) == gt.FINAL_PASS_BUDGET == 512
     assert summary.startswith(seed[:50])
+
+
+def test_cancelled_request_counts_its_fill_at_release():
+    # gate run 1 (2026-10-23): a runaway generation was cancelled after context shifts;
+    # its release line carries the fill, no generated count is logged
+    log = ol.read_log(V13)
+    eval_line = next(l for l in log.splitlines() if "| task 0 |" in l and " eval time =" in l
+                     and "prompt eval" not in l)
+    cancelled = log.replace(eval_line + "\n", "").replace("n_tokens = 4, truncated = 0",
+                                                          "n_tokens = 3547, truncated = 0")
+    s = ol.step_summary(cancelled, 1, 0)
+    assert s["max_prompt_plus_generated"] == 4 and s["max_tokens_at_release"] == 3547
+    assert s["pass"] is True                            # below the slot
+    full = cancelled.replace("n_tokens = 3547", "n_tokens = 4096")
+    assert ol.step_summary(full, 1, 0)["reasons"] == [
+        "a request filled its slot context (prompt + generated >= n_ctx_slot)"]

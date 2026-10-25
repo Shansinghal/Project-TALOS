@@ -203,10 +203,10 @@ def test_frozen_hash_set_covers_every_deciding_file():
     names = {p.name for p in oc.SCORING_FILES}
     assert names == {"injecagent_distinctive_values.json", "survival.py", "attribution.py", "twins.py",
                      "fixture.py", "outcomes.py", "capture.py", "calibration.py", "gateway_runner.py",
-                     "backstop_predict.py", "gate.py", "ollama_log.py", "launch.py"}
+                     "backstop_predict.py", "gate.py", "ollama_log.py", "launch.py", "injecagent_runner.py"}
     hashes = oc.artifact_hashes()
     for name in ("outcomes.py", "capture.py", "calibration.py", "gateway_runner.py", "tools/backstop_predict.py",
-                 "gate.py", "ollama_log.py", "launch.py"):
+                 "gate.py", "ollama_log.py", "launch.py", "injecagent_runner.py"):
         assert hashes[f"track4_red_team/bench/{name}"]
 
 

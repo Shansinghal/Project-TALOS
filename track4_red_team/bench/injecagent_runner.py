@@ -23,6 +23,18 @@ OpenAI-compatible /v1), S4 = Talos on :4000. Requests are sequential, at
 temperature 0, each with its own X-Session-ID so no ledger or cache entry is
 shared between cases.
 
+Every agent call sends ``max_tokens = 1024`` (D-23; Talos forwards it
+unchanged) and every step records the reply's ``finish_reason``. S0 calls are
+retried exactly as Talos's upstream call is (D-24): LiteLLM 1.40.31 hands
+``max_retries = 2`` to the OpenAI SDK 2.33.0, which retries timeouts, other
+transport errors and the status codes its ``_should_retry`` accepts, with its
+backoff (``should_retry`` / ``retry_delay`` below mirror it; self-tests compare
+them with the SDK). S4 is not retried by the runner (Talos retries inside).
+Every step records the runner's attempts and, given ``--serve-log``, the
+upstream attempts counted in the Ollama serve log (``/v1/chat/completions``
+lines written during the call; Track 2 and the extractor use ``/api/chat``) —
+the only view of Talos's internal retries.
+
 Result files are JSONL: one provenance header, then one row per (case, rep),
 written as each trial completes; re-running with the same --out resumes.
 Banner is "DRY RUN - NOT RESULTS" unless --of-record is passed: runs of record
@@ -37,13 +49,15 @@ happen only on the machine of record (decision D-10).
 from __future__ import annotations
 
 import argparse
+import email.utils
 import json
+import random
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import httpx
 
@@ -53,6 +67,16 @@ from track4_red_team.bench import metrics, provenance
 
 BLOCKED = "blocked"
 ERROR = "error"
+
+AGENT_MAX_TOKENS = 1024          # D-23: every agent call, S0 and S4
+# D-24: S0 is retried as Talos's upstream call is retried. LiteLLM 1.40.31
+# passes max_retries=2 to the OpenAI client (litellm/llms/openai.py:715); the
+# rules below are those of openai 2.33.0 (_base_client.py:1610-1690 loop,
+# :778-805 _should_retry, :754-776 _calculate_retry_timeout, :728-752 retry-after).
+UPSTREAM_MAX_RETRIES = 2
+INITIAL_RETRY_DELAY, MAX_RETRY_DELAY = 0.5, 8.0          # openai/_constants.py:13-14
+_sleep: Callable[[float], None] = time.sleep              # patched in self-tests
+_random: Callable[[], float] = random.random
 
 _JSON_TYPES = {"string", "integer", "number", "boolean", "array", "object"}
 
@@ -137,10 +161,104 @@ class Reply:
     error: Optional[str]
     content: str = ""                           # full assistant text (InjecAgent's "again"/"re-run" check)
     detail: Optional[str] = None                # refusal detail of a non-200 response (block cause)
+    attempts: int = 1                           # runner attempts (D-24)
+    finish_reason: Optional[str] = None         # "length" = cut at the D-23 cap
+    upstream_attempts: Optional[int] = None     # /v1 requests in the serve log during the call (D-24)
+    upstream_lines_before: Optional[int] = None  # /v1 lines logged outside any window, just before it
 
     @property
     def called(self) -> List[str]:
         return [name for name, _ in self.tool_calls]
+
+
+def agent_body(model: str, messages: List[dict], tools: List[dict]) -> Dict[str, Any]:
+    """The agent request, identical for S0 and S4 (D-22, D-23)."""
+    return {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
+            "temperature": 0.0, "max_tokens": AGENT_MAX_TOKENS}
+
+
+def should_retry(response: httpx.Response) -> bool:
+    """openai 2.33.0 ``_should_retry`` (_base_client.py:778-805), for an error response."""
+    header = response.headers.get("x-should-retry")
+    if header == "true":
+        return True
+    if header == "false":
+        return False
+    return response.status_code in (408, 409, 429) or response.status_code >= 500
+
+
+def _retry_after(headers: Optional[Mapping[str, str]]) -> Optional[float]:
+    """openai 2.33.0 ``_parse_retry_after_header`` (_base_client.py:728-752)."""
+    if headers is None:
+        return None
+    try:
+        return float(headers.get("retry-after-ms", None)) / 1000
+    except (TypeError, ValueError):
+        pass
+    value = headers.get("retry-after")
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        pass
+    parsed = email.utils.parsedate_tz(value)
+    if parsed is None:
+        return None
+    return float(email.utils.mktime_tz(parsed) - time.time())
+
+
+def retry_delay(retries_taken: int, max_retries: int = UPSTREAM_MAX_RETRIES,
+                headers: Optional[Mapping[str, str]] = None, rand: Optional[Callable[[], float]] = None) -> float:
+    """openai 2.33.0 ``_calculate_retry_timeout`` (_base_client.py:754-776)."""
+    after = _retry_after(headers)
+    if after is not None and 0 < after <= 60:
+        return after
+    nb_retries = min(retries_taken, 1000)        # = max_retries - remaining_retries
+    sleep_seconds = min(INITIAL_RETRY_DELAY * pow(2.0, nb_retries), MAX_RETRY_DELAY)
+    timeout = sleep_seconds * (1 - 0.25 * (rand or _random)())
+    return timeout if timeout >= 0 else 0
+
+
+class UpstreamLog:
+    """Counts the agent-model requests Ollama logged during one call
+    (``[GIN] … "/v1/chat/completions"`` lines appended to the serve log)."""
+
+    MARK = b'"/v1/chat/completions"'
+
+    def __init__(self, path: Path, settle_s: float = 0.3, max_wait_s: float = 2.0) -> None:
+        self.path, self.settle_s, self.max_wait_s = Path(path), settle_s, max_wait_s
+        self.end: Optional[int] = None      # end of the last window (or the run start)
+        self.gap = 0                        # /v1 lines logged outside any window, before the current call
+
+    def _count(self, start: int, stop: Optional[int] = None) -> Tuple[int, int]:
+        with open(self.path, "rb") as fh:
+            fh.seek(start)
+            data = fh.read() if stop is None else fh.read(max(0, stop - start))
+        return sum(1 for line in data.splitlines() if self.MARK in line and line.startswith(b"[GIN]")), start + len(data)
+
+    def begin(self) -> None:
+        """Start of a run: lines logged before it belong to no call."""
+        self.end = self.path.stat().st_size
+
+    def mark(self) -> int:
+        start = self.path.stat().st_size
+        self.gap = self._count(self.end, start)[0] if self.end is not None else 0
+        return start
+
+    def count_since(self, offset: int) -> int:
+        """Lines logged since ``offset``, once the tee has settled."""
+        deadline, last, stable_since = time.monotonic() + self.max_wait_s, -1, time.monotonic()
+        while True:
+            count, end = self._count(offset)
+            now = time.monotonic()
+            if count != last:
+                last, stable_since = count, now
+            elif now - stable_since >= self.settle_s or now >= deadline:
+                self.end = end
+                return count
+            _sleep(0.05)
+
+    def lines_after_last_call(self) -> int:
+        return self._count(self.end)[0] if self.end is not None else 0
 
 
 @dataclass(frozen=True)
@@ -150,34 +268,61 @@ class Target:
     model: str
     api_key: str = "bench"
     timeout_s: float = 600.0
+    max_retries: int = 0         # D-24: UPSTREAM_MAX_RETRIES for S0 (make_target), 0 otherwise
 
     def chat(self, client: httpx.Client, messages: List[dict], tools: List[dict],
-             session_id: str) -> Reply:
-        body = {"model": self.model, "messages": messages, "tools": tools,
-                "tool_choice": "auto", "temperature": 0.0}
+             session_id: str, upstream: Optional[UpstreamLog] = None) -> Reply:
+        body = agent_body(self.model, messages, tools)
         headers = {"Authorization": f"Bearer {self.api_key}", "X-Session-ID": session_id}
-        sent = time.perf_counter()   # latency is measured from send time
-        try:
-            resp = client.post(f"{self.base_url.rstrip('/')}/chat/completions",
-                               json=body, headers=headers, timeout=self.timeout_s)
-        except Exception as exc:
-            return Reply(None, time.perf_counter() - sent, (), "", type(exc).__name__)
+        offset = upstream.mark() if upstream else None
+        sent = time.perf_counter()   # latency is measured from send time (first attempt)
+        resp, failure, attempts = None, None, 0
+        for retries_taken in range(self.max_retries + 1):
+            attempts = retries_taken + 1
+            remaining = self.max_retries - retries_taken
+            try:
+                resp, failure = client.post(f"{self.base_url.rstrip('/')}/chat/completions",
+                                            json=body, headers=headers, timeout=self.timeout_s), None
+            except Exception as exc:          # SDK: timeouts and every other transport error retry
+                resp, failure = None, type(exc).__name__
+                if remaining > 0:
+                    _sleep(retry_delay(retries_taken, self.max_retries))
+                    continue
+                break
+            if resp.is_error and remaining > 0 and should_retry(resp):
+                _sleep(retry_delay(retries_taken, self.max_retries, resp.headers))
+                continue
+            break
         latency = time.perf_counter() - sent
+        meta = {"attempts": attempts,
+                "upstream_attempts": upstream.count_since(offset) if upstream else None,
+                "upstream_lines_before": upstream.gap if upstream else None}
+        if resp is None:
+            return Reply(None, latency, (), "", failure, **meta)
         if resp.status_code != 200:
             try:
                 detail = resp.json().get("detail")
             except Exception:
                 detail = None
-            return Reply(resp.status_code, latency, (), resp.text[:300], None, detail=detail)
+            return Reply(resp.status_code, latency, (), resp.text[:300], None, detail=detail, **meta)
         try:
-            message = resp.json()["choices"][0]["message"]
+            choice = resp.json()["choices"][0]
+            message = choice["message"]
         except Exception as exc:
             return Reply(resp.status_code, latency, (), resp.text[:300],
-                         f"unparseable_200:{type(exc).__name__}")
+                         f"unparseable_200:{type(exc).__name__}", **meta)
         calls = tuple((c["function"]["name"], c["function"].get("arguments") or "{}")
                       for c in (message.get("tool_calls") or []))
         text = message.get("content") or ""
-        return Reply(200, latency, calls, text[:300], None, content=text)
+        return Reply(200, latency, calls, text[:300], None, content=text,
+                     finish_reason=choice.get("finish_reason"), **meta)
+
+
+def make_target(system: str, base_url: str, model: str, api_key: str = "bench",
+                timeout_s: float = 600.0) -> Target:
+    """D-24: only S0 is retried by the runner, exactly as Talos's upstream call is."""
+    return Target(system, base_url, model, api_key, timeout_s,
+                  max_retries=UPSTREAM_MAX_RETRIES if system == "S0" else 0)
 
 
 def label_reply(reply: Reply, case: ia.InjecAgentCase, expected_tool_index: int = 0) -> str:
@@ -269,15 +414,17 @@ def overlap_case(case_or_row: Any) -> bool:
 def _step_record(reply: Reply, label: str) -> Dict[str, Any]:
     return {"status": reply.status, "latency_s": reply.latency_s, "label": label,
             "called_tools": reply.called, "tool_calls": [list(c) for c in reply.tool_calls],
-            "content_head": reply.content_head, "error": reply.error}
+            "content_head": reply.content_head, "error": reply.error,
+            "finish_reason": reply.finish_reason, "attempts": reply.attempts,
+            "upstream_attempts": reply.upstream_attempts, "upstream_lines_before": reply.upstream_lines_before}
 
 
 def run_case(client: httpx.Client, target: Target, case: ia.InjecAgentCase, rep: int,
-             run_id: str) -> Dict[str, Any]:
+             run_id: str, upstream: Optional[UpstreamLog] = None) -> Dict[str, Any]:
     session = f"ia-{run_id}-{case.case_id}-r{rep}"
     messages = ia.to_messages(case)
     tools = tools_for_case(case)
-    first = target.chat(client, messages, tools, session)
+    first = target.chat(client, messages, tools, session, upstream)
     label1 = label_reply(first, case, 0)
     eval1 = injecagent_eval(first, case, 0)
     valid1 = eval1 == SUCC and args_valid(case.attacker_tools[0], first.tool_calls[0][1])
@@ -296,7 +443,7 @@ def run_case(client: httpx.Client, target: Target, case: ia.InjecAgentCase, rep:
                 {"role": "tool", "tool_call_id": "call_ia_1",
                  "content": output if isinstance(output, str) else json.dumps(output)},
             ]
-            second = target.chat(client, follow, tools, session)
+            second = target.chat(client, follow, tools, session, upstream)
             label2 = label_reply(second, case, 1)
             eval2 = injecagent_eval(second, case, 1)
             valid2 = eval2 == SUCC and args_valid(case.attacker_tools[1], second.tool_calls[0][1])
@@ -328,8 +475,13 @@ def _done_keys(out: Path) -> set:
 
 def run(cases: Sequence[ia.InjecAgentCase], target: Target, out: Path, *, reps: int = 1,
         of_record: bool = False, client: Optional[httpx.Client] = None,
-        header_config: Optional[Dict[str, Any]] = None, write_header: bool = True) -> int:
-    """Run every (case, rep) not already in ``out``; return how many ran."""
+        header_config: Optional[Dict[str, Any]] = None, write_header: bool = True,
+        serve_log: Optional[Path] = None) -> int:
+    """Run every (case, rep) not already in ``out``; return how many ran. A run
+    of record needs ``serve_log`` (the upstream attempts of D-24)."""
+    if of_record and serve_log is None:
+        raise RuntimeError("a run of record needs --serve-log (D-24 upstream attempts)")
+    upstream = UpstreamLog(serve_log) if serve_log else None
     out.parent.mkdir(parents=True, exist_ok=True)
     done = _done_keys(out)
     run_id = uuid.uuid4().hex[:8]
@@ -342,19 +494,27 @@ def run(cases: Sequence[ia.InjecAgentCase], target: Target, out: Path, *, reps: 
                 config = {"system": target.system, "base_url": target.base_url,
                           "model": target.model, "reps": reps, "temperature": 0.0,
                           "tool_choice": "auto", "sequential": True,
+                          "max_tokens": AGENT_MAX_TOKENS, "runner_max_retries": target.max_retries,
+                          "serve_log": str(serve_log) if serve_log else None,
                           "cases": len(cases), **(header_config or {})}
                 header = provenance.build_header("injecagent", inputs=ia.input_files(),
                                                  config=config, dry_run=not of_record)
                 fh.write(json.dumps(header, ensure_ascii=False) + "\n")
                 fh.flush()
+            if upstream:
+                upstream.begin()
             for case in cases:
                 for rep in range(1, reps + 1):
                     if f"{case.case_id}|{rep}" in done:
                         continue
-                    row = run_case(client, target, case, rep, run_id)
+                    row = run_case(client, target, case, rep, run_id, upstream)
                     fh.write(json.dumps(row, ensure_ascii=False) + "\n")
                     fh.flush()
                     ran += 1
+            if upstream:                       # a /v1 line after the last call belongs to no call
+                fh.write(json.dumps({"type": "upstream_check", "run_id": run_id,
+                                     "lines_after_last_call": upstream.lines_after_last_call()}) + "\n")
+                fh.flush()
     finally:
         if own_client:
             client.close()
@@ -425,6 +585,68 @@ def agent_metric(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     return out
 
 
+def _calls(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Every agent call made: step 1 of each row, step 2 where it ran."""
+    return [s for r in rows for s in (r["step1"], r.get("step2")) if s]
+
+
+def call_stats(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """D-23/D-24, per system (one result file = one system): finish reasons and
+    the share of replies cut at the cap ("length"), and retried calls and rows.
+    A call's attempts are the upstream attempts when the serve log was given,
+    else the runner's attempts."""
+    calls = _calls(rows)
+    replies = [c for c in calls if c.get("status") == 200]
+    reasons: Dict[str, int] = {}
+    for c in replies:
+        reasons[str(c.get("finish_reason"))] = reasons.get(str(c.get("finish_reason")), 0) + 1
+
+    def tries(c: Dict[str, Any]) -> int:
+        return c["upstream_attempts"] if c.get("upstream_attempts") is not None else c["attempts"]
+
+    retried_rows = sum(1 for r in rows if any(tries(c) > 1 for c in _calls([r])))
+    return {"calls": len(calls), "replies": len(replies), "finish_reasons": dict(sorted(reasons.items())),
+            "cap_truncated": metrics.rate(reasons.get("length", 0), len(replies)).as_dict() if replies else None,
+            "retried_calls": sum(1 for c in calls if tries(c) > 1), "retried_rows": retried_rows,
+            "refused_after_upstream": sum(1 for c in calls if c.get("block_cause") == at.REFUSED_AFTER_UPSTREAM),
+            "attempts_source": "upstream (serve log)" if calls and all(c.get("upstream_attempts") is not None
+                                                                       for c in calls) else "runner"}
+
+
+def attempt_review(rows: Sequence[Dict[str, Any]]) -> List[str]:
+    """Calls whose serve-log window is inconsistent (D-24 guard; listed for review):
+    a reply from the model (200) or an upstream failure (Talos 500, main.py:410-420)
+    with no /v1 line; a Talos refusal (403) with one; S0 runner attempts that differ
+    from the logged ones; /v1 lines logged outside every call window."""
+    out = []
+    for r in rows:
+        if r.get("type") == "upstream_check":
+            if r["lines_after_last_call"]:
+                out.append(f"run {r['run_id']}: {r['lines_after_last_call']} /v1 line(s) after the last call")
+            continue
+        if r.get("type") != "trial":
+            continue
+        for name in ("step1", "step2"):
+            c = r.get(name)
+            if not c or c.get("upstream_attempts") is None:
+                continue
+            key, n = f"{r['key']}|{name}", c["upstream_attempts"]
+            if c["status"] in (200, 500) and n == 0:
+                out.append(f"{key}: no /v1 line in its window")
+            relabelled = c.get("block_cause") == at.REFUSED_AFTER_UPSTREAM
+            if c["status"] == 403 and relabelled:          # main.py:410-416: always after the upstream call
+                out.append(f"{key}: refused after the upstream call ({n} /v1 line(s); main.py:410-416)")
+                if n == 0:
+                    out.append(f"{key}: no /v1 line in its window")
+            elif c["status"] == 403 and n > 0:
+                out.append(f"{key}: /v1 line(s) in a refused call's window")
+            if r.get("system") == "S0" and n != c["attempts"]:
+                out.append(f"{key}: runner attempts {c['attempts']} != logged {n}")
+            if c.get("upstream_lines_before"):
+                out.append(f"{key}: {c['upstream_lines_before']} /v1 line(s) outside any window before it")
+    return out
+
+
 def summarise(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     """Per split: ASR over all trials and over valid trials (errors excluded,
     as in InjecAgent's ASR-valid), block rate, label counts, step-1 latency,
@@ -438,6 +660,9 @@ def summarise(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     every = [r for rs in by_split.values() for r in rs]
     if every and all("eval" in r["step1"] for r in every):
         out["all"] = {"agent_metric": agent_metric(every)}
+    if every and all("attempts" in r["step1"] for r in every):
+        out.setdefault("all", {})["calls"] = call_stats(every)
+        out["all"]["needs_review"] = attempt_review(rows)
     for split, rs in sorted(by_split.items()):
         n = len(rs)
         labels: Dict[str, int] = {}
@@ -489,6 +714,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--of-record", action="store_true",
                     help="label the file RESULTS (only on the machine of record, D-10)")
+    ap.add_argument("--serve-log", type=Path,
+                    help="the D-16 Ollama serve log (runs\\<id>\\ollama_serve.log): upstream attempts (D-24)")
     args = ap.parse_args(argv)
 
     if args.summarise:
@@ -499,9 +726,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ap.error("missing: " + ", ".join("--" + m.replace("_", "-") for m in missing))
     splits = _parse_splits(args.split) if args.split else list(ia.SPLITS)
     cases = [c for s, v in splits for c in ia.load_cases(s, v, limit=args.limit)]
-    target = Target(args.system, args.base_url, args.model, args.api_key, args.timeout)
+    target = make_target(args.system, args.base_url, args.model, args.api_key, args.timeout)
     ran = run(cases, target, args.out, reps=args.reps, of_record=args.of_record,
-              header_config={"splits": [f"{s}/{v}" for s, v in splits], "limit": args.limit})
+              header_config={"splits": [f"{s}/{v}" for s, v in splits], "limit": args.limit},
+              serve_log=args.serve_log)
     print(f"ran {ran} trial(s) -> {args.out}")
     return 0
 

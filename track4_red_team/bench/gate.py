@@ -153,8 +153,9 @@ def extractor_body(raw_text: str, s3: Any) -> Dict[str, Any]:
 
 
 def s0_body(model: str, messages: List[dict], tools: List[dict]) -> Dict[str, Any]:
-    """injecagent_runner.Target.chat request body."""
-    return {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto", "temperature": 0.0}
+    """injecagent_runner.Target.chat request body (with the D-23 cap)."""
+    from track4_red_team.bench import injecagent_runner as ir
+    return ir.agent_body(model, messages, tools)
 
 
 def s4_kwargs(body: Dict[str, Any], summary: str, s1: Any) -> Dict[str, Any]:
@@ -328,11 +329,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     record = run_gate(args.run_dir, args.n, args.s4_model)
     print(f"pre-freeze gate: {'PASS' if record['pass'] else 'FAIL'}; model loads: {record['model_loads']}")
     print(f"{'caller':20s} {'sent':>5s} {'logged':>6s} {'failed':>6s} {'max prompt':>10s} "
-          f"{'max prompt+gen':>14s} {'n_ctx':>8s} {'truncated':>9s}")
+          f"{'max prompt+gen':>14s} {'max at release':>14s} {'n_ctx':>8s} {'truncated':>9s}")
     for name, s in record["steps"].items():
         print(f"{name:20s} {s['n_sent']:5d} {s['n_logged']:6d} {s['n_failed']:6d} "
               f"{str(s['max_prompt_tokens']):>10s} {str(s['max_prompt_plus_generated']):>14s} "
-              f"{str(s['n_ctx_slot']):>8s} {s['truncated']:9d}")
+              f"{str(s['max_tokens_at_release']):>14s} {str(s['n_ctx_slot']):>8s} {s['truncated']:9d}")
     for reason in record["reasons"]:
         print(f"  - {reason}")
     return 0 if record["pass"] else 1

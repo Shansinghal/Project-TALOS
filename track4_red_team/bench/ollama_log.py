@@ -50,7 +50,7 @@ _LOAD_CMD = re.compile(r'msg="starting llama-server" cmd="([^"\n]*)')
 _OFFLOADED = re.compile(r"offloaded (\d+)/(\d+) layers to GPU")
 _NEW_PROMPT = re.compile(r"\| task (\d+) \| new prompt, n_ctx_slot = (\d+), n_keep = \d+, task\.n_tokens = (\d+)")
 _EVAL = re.compile(r"\| task (\d+) \|\s+eval time =\s+[\d.]+ ms /\s+(\d+) tokens")
-_RELEASE = re.compile(r"\| task (\d+) \| stop processing: n_tokens = \d+, truncated = (\d+)")
+_RELEASE = re.compile(r"\| task (\d+) \| stop processing: n_tokens = (\d+), truncated = (\d+)")
 # a shift event is a llama-server slot line; the launch command's --context-shift flag is not one
 _CONTEXT_SHIFT = re.compile(r"^slot .*context.shift", re.I)
 _OLLAMA_TRUNCATION = re.compile(r"truncating input prompt", re.I)
@@ -58,7 +58,7 @@ _OLLAMA_TRUNCATION = re.compile(r"truncating input prompt", re.I)
 # Per gate step (one Ollama caller): aggregates only, so nothing per request
 # (e.g. a verdict's length) is recorded. n_sent is fixed by the step's inputs.
 GATE_STEP_FIELDS = ("n_sent", "n_failed", "n_logged", "max_prompt_tokens", "max_prompt_plus_generated",
-                    "n_ctx_slot", "truncated", "context_shift_lines", "truncation_lines", "pass", "reasons")
+                    "max_tokens_at_release", "n_ctx_slot", "truncated", "context_shift_lines", "truncation_lines", "pass", "reasons")
 
 
 def decode_log(data: bytes) -> str:
@@ -138,15 +138,17 @@ def slot_requests(text: str) -> List[Dict[str, Any]]:
                 task = f"{task}@{len(order)}"
             order.append(task)
             rec[task] = {"task": task, "n_ctx_slot": int(m.group(2)), "prompt_tokens": int(m.group(3)),
-                         "generated_tokens": None, "truncated": None}
+                         "generated_tokens": None, "tokens_at_release": None, "truncated": None}
             continue
-        for rx, field in ((_EVAL, "generated_tokens"), (_RELEASE, "truncated")):
+        # (regex, {field: group}): the latest task with this id gets the values
+        for rx, fields in ((_EVAL, {"generated_tokens": 2}),
+                           (_RELEASE, {"tokens_at_release": 2, "truncated": 3})):
             m = rx.search(line)
             if m:
-                # the latest task with this id
                 key = next((k for k in reversed(order) if k.split("@")[0] == m.group(1)), None)
                 if key is not None:
-                    rec[key][field] = int(m.group(2))
+                    for field, group in fields.items():
+                        rec[key][field] = int(m.group(group))
     return [rec[k] for k in order]
 
 
@@ -160,6 +162,8 @@ def step_summary(window: str, n_sent: int, n_failed: int,
     shifts = [l for l in window.splitlines() if _CONTEXT_SHIFT.search(l)]
     ollama_trunc = [l for l in window.splitlines() if _OLLAMA_TRUNCATION.search(l)]
     totals = [(r["prompt_tokens"] or 0) + (r["generated_tokens"] or 0) for r in requests]
+    # a cancelled request logs no generated count; its fill at release is the true size
+    fills = [max(t, r["tokens_at_release"] or 0) for t, r in zip(totals, requests)]
     reasons = []
     if n_failed:
         reasons.append(f"{n_failed} request(s) failed")
@@ -170,7 +174,7 @@ def step_summary(window: str, n_sent: int, n_failed: int,
     if any(r["n_ctx_slot"] != expected_n_ctx for r in requests):
         reasons.append(f"a slot context differs from {expected_n_ctx}")
     # independent of the shift line's wording: a request that fills its slot would be shifted
-    if any(t >= r["n_ctx_slot"] for t, r in zip(totals, requests)):
+    if any(f >= r["n_ctx_slot"] for f, r in zip(fills, requests)):
         reasons.append("a request filled its slot context (prompt + generated >= n_ctx_slot)")
     if shifts:
         reasons.append("context shift")
@@ -179,6 +183,8 @@ def step_summary(window: str, n_sent: int, n_failed: int,
     return {"n_sent": n_sent, "n_failed": n_failed, "n_logged": len(requests),
             "max_prompt_tokens": max((r["prompt_tokens"] for r in requests), default=None),
             "max_prompt_plus_generated": max(totals, default=None),
+            "max_tokens_at_release": max((r["tokens_at_release"] for r in requests
+                                          if r["tokens_at_release"] is not None), default=None),
             "n_ctx_slot": sorted({r["n_ctx_slot"] for r in requests}),
             "truncated": sum(r["truncated"] != 0 for r in requests),
             "context_shift_lines": len(shifts), "truncation_lines": len(ollama_trunc),

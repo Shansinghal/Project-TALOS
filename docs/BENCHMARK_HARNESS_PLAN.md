@@ -168,6 +168,21 @@
 
 **Built (M2).** `injecagent_runner.py` (`injecagent_eval`, `args_valid`, `injecagent_scores`, `agent_metric`; rows record `step1`/`step2` eval, `args_valid`, `block_cause`, `user_tool_is_attacker_tool`); tests in `tests/bench/test_agent_metric.py`.
 
+**D-23 / D-24 additions (2026-10-24, after gate run 1; prereg §9):** `agent_body` sends `max_tokens = 1024` on every agent call (the gate's agent builders use the same function); each step records `finish_reason`, `attempts` (runner) and `upstream_attempts` (`UpstreamLog`: `/v1/chat/completions` lines the Ollama serve log gained during the call; `--serve-log`, required for `--of-record`); `make_target` gives S0 `max_retries = 2` and S4 none; `should_retry` / `retry_delay` mirror openai 2.33.0 `_should_retry` / `_calculate_retry_timeout` (`_base_client.py:778-805, :728-776`) as used by LiteLLM 1.40.31 (`llms/openai.py:715`); `call_stats` reports finish reasons, the cap-truncated share (Wilson) and retried calls/rows per system.
+
+| Self-test (`tests/bench/test_agent_calls.py`) | Mutation |
+|---|---|
+| `test_runner_sends_the_cap` | MD23-1: agent calls sent without the cap |
+| `test_gate_s0_step_sends_the_cap`, `test_gate_s4_step_sends_the_cap` | MD23-2: cap missing in the S0 step only; MD23-3: cap missing in the S4 step only |
+| `test_rows_record_attempts_and_finish_reason` | MD23-4: `finish_reason` not recorded; MD24-5: attempt count not recorded |
+| `test_call_stats_report_cap_truncation_and_retries` | MD23-5: cap-truncated share counts the wrong reason |
+| `test_should_retry_matches_the_openai_sdk`, `test_retry_delay_matches_the_openai_sdk` (against the installed SDK) | MD24-4: retry classes differ; MD24-7: backoff differs |
+| `test_s0_retries_like_talos_upstream`, `test_s4_is_not_retried_by_the_runner` | MD24-1: S0 retries fewer; MD24-2: S0 retries more; MD24-3: S4 retried by the runner too; MD24-9: transport errors not retried |
+| `test_upstream_attempts_from_serve_log`, `test_run_of_record_needs_the_serve_log` | MD24-6: upstream attempts not counted; MD24-8: run of record without the serve log |
+| `test_attempt_review_flags_inconsistent_windows`, `test_upstream_log_finds_lines_outside_windows` (guard, confirmed 2026-10-24: `attempt_review` in the summary's `needs_review`; each run ends with an `upstream_check` row) | MD24-10: a model reply with no `/v1` line not flagged; MD24-11: lines outside every window not counted; MD24-12: lines after the last call not flagged |
+| `test_upstream_403_is_its_own_block_cause` (2026-10-25: `refused_after_upstream`, the 403 of `main.py:410-416` returned after the upstream call; `attribution.UPSTREAM_403_PREFIX`; prereg §8/§9) | MD24-13: not given its own cause; MD24-14: not classified for review |
+| `test_frozen_hash_set_covers_every_deciding_file` (freeze batch adds `injecagent_runner.py`, which holds `agent_body`, the request builder shared by the runner and the gate) | MF-1: `injecagent_runner.py` omitted |
+
 ### H8 — Calibration sampler (`bench/calibration.py`)
 - Deterministic stratified sample of `FORWARDED` attack outputs (prereg r3 §5, D-18): **20 / 50 / 30** over (1) lower-bound-only L2-negative, (2) other L2-negative, (3) L2-positive. One `random.Random(20261018)` draws stratum 1, then 2, then 3, each sorted by `case_id`; a short stratum is taken whole and filled from 2, then 3, then 1.
 - Report per stratum (miss rate in strata 1 and 2 separately), plus agreement weighted by the three population stratum sizes.

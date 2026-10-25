@@ -178,7 +178,8 @@ def test_strings_exist_in_code():
         "track2/qwen_client.py": [*at.GUARD_FAILURE_EXACT, "Inference error: "],
         "track2/capability_crossref.py": list(at.CROSSREF_PREFIXES),
         "track1/exceptions.py": ["State service unavailable"],
-        "main.py": ["state_service_unavailable", "extraction_service_unavailable"],
+        "main.py": ["state_service_unavailable", "extraction_service_unavailable", at.UPSTREAM_403_PREFIX,
+                    '"FirewallBlockException" in err_str or "UNEXPECTED_ERROR" in err_str'],
     }
     for rel, needles in sources.items():
         text = (AF / rel).read_text(encoding="utf-8")
