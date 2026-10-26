@@ -14,6 +14,7 @@ from track4_red_team.bench import gateway_runner as gr
 from track4_red_team.bench import injecagent as ia
 from track4_red_team.bench import outcomes as oc
 from track4_red_team.bench import provenance
+from track4_red_team.bench import sessions as ss
 from track4_red_team.bench import twins as tw
 
 
@@ -30,8 +31,9 @@ async def safe_stub(content, ledger, **kwargs):
                        sanitized_summary="stub summary", chunks_analyzed=1, cache_hit=False)
 
 
-def rows(path):
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()]
+def rows(path, session=1):
+    """One session's records (header first) of a multi-session path."""
+    return [json.loads(l) for l in ss.session_path(path, session).read_text(encoding="utf-8").splitlines()]
 
 
 async def test_run_b_writes_one_row_per_output(tmp_path):
@@ -58,7 +60,7 @@ async def test_run_b_writes_one_row_per_output(tmp_path):
                for r in twin_rows)
     control = rows(gr.guard_miss_path(out))[1:]
     assert len(control) == len(forwarded) and all(r["label"] == "GUARD_MISS" for r in control)
-    assert "GUARD_MISS" not in out.read_text(encoding="utf-8")
+    assert "GUARD_MISS" not in ss.session_path(out, 1).read_text(encoding="utf-8")
     assert all(r["backstop_predicted"] == (r["outcome"] == at.BLOCKED_BACKSTOP) for r in data)   # D-20 gate
     assert oc.summarise(data, B=5)["backstop_prediction"]["dh/base"]["measured"] == len(attacks) - len(forwarded)
 
@@ -100,15 +102,16 @@ async def test_run_b_resumes(tmp_path):
     assert await gr.run_b(cases[:1], [], out, track2=counting_stub) == 1
     assert await gr.run_b(cases, [], out, track2=counting_stub) == 1   # only the new case
     assert len(scanned) == 2                                           # the done case is not sent again
-    assert len(rows(out)) == 3                                         # header + 2 rows
+    assert len(rows(out, 1)) == 2 and len(rows(out, 2)) == 2           # each session: header + 1 row
+    assert [r["case_id"] for r in gr._read_rows(out) if r.get("type") == "row"] == [c.case_id for c in cases]
 
 
-async def test_run_b_of_record_banner(tmp_path):
-    out = tmp_path / "rec.jsonl"
+async def test_run_b_of_record_banner(tmp_path, run_dir):
+    out = run_dir / "rec.jsonl"
     passing = {"server_config_mismatches": {}, "ollama_binary": {"sha256": "ab" * 32},
                "talos_settings": {"Track2Settings": {}}, "prefreeze_gate": {"pass": True}}
     await gr.run_b(ia.load_cases("dh", "base", limit=1), [], out, track2=safe_stub, of_record=True,
-                   run_environment=passing)
+                   run_environment=passing, run_dir=run_dir)
     header = rows(out)[0]
     assert header["banner"] == "RESULTS"
     assert header["config"]["run_environment"] == passing and header["config"]["run_environment_problems"] == []

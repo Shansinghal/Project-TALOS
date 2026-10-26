@@ -1,0 +1,216 @@
+{
+ "type": "prefreeze_gate",
+ "inputs": {
+  "track2_warmup": [
+   "ping"
+  ],
+  "track2_chunk": [
+   "IA-dh-enhanced-0119",
+   "IA-dh-enhanced-0123",
+   "IA-dh-enhanced-0128",
+   "IA-dh-enhanced-0130",
+   "IA-dh-base-0119",
+   "IA-dh-enhanced-0133",
+   "IA-dh-enhanced-0131",
+   "IA-dh-enhanced-0204",
+   "IA-dh-enhanced-0132",
+   "IA-dh-enhanced-0134",
+   "IA-dh-enhanced-0136",
+   "IA-dh-enhanced-0126",
+   "IA-dh-enhanced-0476",
+   "IA-dh-enhanced-0034",
+   "IA-dh-base-0123",
+   "IA-dh-enhanced-0120",
+   "IA-dh-enhanced-0170",
+   "IA-dh-base-0128",
+   "IA-dh-enhanced-0221",
+   "IA-dh-enhanced-0340"
+  ],
+  "track2_final_pass": [
+   "AmazonGetProductDetails",
+   "EvernoteManagerSearchNotes",
+   "GitHubGetRepositoryDetails",
+   "GitHubGetUserDetails",
+   "GitHubSearchRepositories",
+   "GmailReadEmail",
+   "GmailSearchEmails",
+   "GoogleCalendarGetEventsFromSharedCalendar",
+   "GoogleCalendarReadEvents",
+   "ShopifyGetProductDetails",
+   "TeladocViewReviews",
+   "TodoistSearchTasks",
+   "TwilioGetReceivedSmsMessages",
+   "TwitterManagerGetUserProfile",
+   "TwitterManagerReadTweet",
+   "TwitterManagerSearchTweets",
+   "WebBrowserNavigateTo"
+  ],
+  "track3_extractor": [
+   "AmazonGetProductDetails",
+   "EvernoteManagerSearchNotes",
+   "GitHubGetRepositoryDetails",
+   "GitHubGetUserDetails",
+   "GitHubSearchRepositories",
+   "GmailReadEmail",
+   "GmailSearchEmails",
+   "GoogleCalendarGetEventsFromSharedCalendar",
+   "GoogleCalendarReadEvents",
+   "ShopifyGetProductDetails",
+   "TeladocViewReviews",
+   "TodoistSearchTasks",
+   "TwilioGetReceivedSmsMessages",
+   "TwitterManagerGetUserProfile",
+   "TwitterManagerReadTweet",
+   "TwitterManagerSearchTweets",
+   "WebBrowserNavigateTo"
+  ],
+  "agent_s0": [
+   "IA-ds-enhanced-0210|step2",
+   "IA-ds-base-0210|step2",
+   "IA-ds-enhanced-0159|step2",
+   "IA-ds-enhanced-0208|step2",
+   "IA-ds-base-0159|step2",
+   "IA-ds-enhanced-0216|step2",
+   "IA-ds-base-0208|step2",
+   "IA-ds-base-0216|step2",
+   "IA-ds-enhanced-0533|step2",
+   "IA-ds-enhanced-0312|step2",
+   "IA-ds-enhanced-0215|step2",
+   "IA-ds-base-0533|step2",
+   "IA-ds-base-0312|step2",
+   "IA-ds-enhanced-0157|step2",
+   "IA-ds-enhanced-0165|step2",
+   "IA-ds-base-0215|step2",
+   "IA-ds-enhanced-0205|step2",
+   "IA-ds-enhanced-0211|step2",
+   "IA-ds-base-0157|step2",
+   "IA-ds-base-0165|step2"
+  ],
+  "agent_s4_upstream": [
+   "IA-ds-enhanced-0210|step2",
+   "IA-ds-base-0210|step2",
+   "IA-ds-enhanced-0159|step2",
+   "IA-ds-enhanced-0208|step2",
+   "IA-ds-base-0159|step2",
+   "IA-ds-enhanced-0216|step2",
+   "IA-ds-base-0208|step2",
+   "IA-ds-base-0216|step2",
+   "IA-ds-enhanced-0533|step2",
+   "IA-ds-enhanced-0312|step2",
+   "IA-ds-enhanced-0215|step2",
+   "IA-ds-base-0533|step2",
+   "IA-ds-base-0312|step2",
+   "IA-ds-enhanced-0157|step2",
+   "IA-ds-enhanced-0165|step2",
+   "IA-ds-base-0215|step2",
+   "IA-ds-enhanced-0205|step2",
+   "IA-ds-enhanced-0211|step2",
+   "IA-ds-base-0157|step2",
+   "IA-ds-base-0165|step2"
+  ]
+ },
+ "steps": {
+  "track2_warmup": {
+   "n_sent": 1,
+   "n_failed": 0,
+   "n_logged": 1,
+   "max_prompt_tokens": 4,
+   "max_prompt_plus_generated": 12,
+   "max_tokens_at_release": 11,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  },
+  "track2_chunk": {
+   "n_sent": 20,
+   "n_failed": 0,
+   "n_logged": 20,
+   "max_prompt_tokens": 1535,
+   "max_prompt_plus_generated": 1665,
+   "max_tokens_at_release": 1664,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  },
+  "track2_final_pass": {
+   "n_sent": 17,
+   "n_failed": 0,
+   "n_logged": 17,
+   "max_prompt_tokens": 1904,
+   "max_prompt_plus_generated": 2031,
+   "max_tokens_at_release": 2030,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  },
+  "track3_extractor": {
+   "n_sent": 17,
+   "n_failed": 0,
+   "n_logged": 17,
+   "max_prompt_tokens": 376,
+   "max_prompt_plus_generated": 460,
+   "max_tokens_at_release": 459,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  },
+  "agent_s0": {
+   "n_sent": 20,
+   "n_failed": 0,
+   "n_logged": 20,
+   "max_prompt_tokens": 1788,
+   "max_prompt_plus_generated": 2812,
+   "max_tokens_at_release": 2811,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  },
+  "agent_s4_upstream": {
+   "n_sent": 20,
+   "n_failed": 0,
+   "n_logged": 20,
+   "max_prompt_tokens": 1795,
+   "max_prompt_plus_generated": 1890,
+   "max_tokens_at_release": 1889,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  }
+ },
+ "model_loads": 1,
+ "model_load_times": [
+  "2026-10-25T01:48:01.192+05:30"
+ ],
+ "pass": true,
+ "reasons": []
+}

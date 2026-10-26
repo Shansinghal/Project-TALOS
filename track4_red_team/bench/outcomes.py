@@ -62,7 +62,9 @@ SCORING_FILES = [sv.TABLE_PATH, BENCH_DIR / "survival.py", BENCH_DIR / "attribut
                  # which runs count (a filter on runs; decided 2026-10-23)
                  BENCH_DIR / "gate.py", BENCH_DIR / "ollama_log.py", BENCH_DIR / "launch.py",
                  # the agent-level runner and its request builder agent_body (shared with the gate)
-                 BENCH_DIR / "injecagent_runner.py"]
+                 BENCH_DIR / "injecagent_runner.py",
+                 # r3.1 (2026-10-26): multi-session runs, the D-9 sizing run, P2's in-process Talos
+                 BENCH_DIR / "sessions.py", BENCH_DIR / "sizing.py", BENCH_DIR / "inprocess.py"]
 SEED = 20261018
 SPLIT_ORDER = ("dh", "ds")
 

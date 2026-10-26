@@ -8,7 +8,7 @@ Ollama tray app is running.
     <venv>\\Scripts\\python.exe -m track4_red_team.bench.launch start --run-id <id>
         Starts D:\\Ollama\\ollama.exe serve (full path) with every inherited
         OLLAMA_* variable removed and the D-16 values set; tees its output to
-        runs\\<id>\\ollama_serve.log; saves the "server config" line and refuses
+        reports\\benchmark\\<id>\\launch-<n>\\ollama_serve.log; saves the "server config" line and refuses
         to continue if any D-16 value differs; records the binary's SHA-256 and
         version; then starts Talos's gateway and Track 2 service with every
         inherited OLLAMA_* variable and every variable named like a .env key or
@@ -36,12 +36,13 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
 from track4_red_team.bench import ollama_log as ol
+from track4_red_team.bench import sessions as ss
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNS = ROOT / "runs"
+RUNS = ROOT / "reports" / "benchmark"     # r3.1: tracked results, next to reports/failure_injection
 OLLAMA_EXE = Path(r"D:\Ollama\ollama.exe")
 OLLAMA_URL = "http://127.0.0.1:11434"
 
@@ -239,11 +240,33 @@ def start_talos(run_dir: Path, env: Mapping[str, str], track2_port: int) -> List
     return procs
 
 
-def preflight(inherited: Mapping[str, str]) -> None:
+def preflight(inherited: Mapping[str, str], power: Optional[Callable[[], Optional[bool]]] = None) -> None:
     if in_vscode_terminal(inherited):
         raise LaunchRefused("VS Code terminal detected: run this in a plain PowerShell window (D-16)")
     if tray_running():
         raise LaunchRefused("the Ollama tray app is running: quit it first (D-16)")
+    if (power or ss.ac_online)() is not True:
+        raise LaunchRefused("on battery power (or power state unknown): plug in AC first (prereg r3.1)")
+
+
+def load_model_and_fingerprint(launch_dir: Path, run_dir: Path, model: str, wait_s: float = 300.0,
+                               post: Optional[Callable[..., Any]] = None) -> Dict[str, Any]:
+    """Load the model (an empty /api/generate, no generation) so the GPU layer
+    split is in the serve log, write this launch's fingerprint, and refuse it if
+    it differs from launch 1's (prereg r3.1)."""
+    (post or ol._get_json)(f"{OLLAMA_URL}/api/generate", {"model": model, "prompt": "", "keep_alive": -1})
+    deadline = time.monotonic() + wait_s
+    while ol.layer_split(ol.read_log(launch_dir / "ollama_serve.log") or "") is None:
+        if time.monotonic() > deadline:
+            raise LaunchRefused("the model did not load (no layer split in the serve log)")
+        time.sleep(0.5)
+    fingerprint = ss.launch_fingerprint(launch_dir)
+    (launch_dir / ss.FINGERPRINT).write_text(json.dumps(fingerprint, indent=1) + "\n", encoding="utf-8")
+    try:
+        ss.check_launch(run_dir, launch_dir)
+    except ss.ResumeRefused as exc:
+        raise LaunchRefused(str(exc)) from None
+    return fingerprint
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -253,6 +276,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     s = sub.add_parser("start")
     s.add_argument("--run-id", required=True)
     s.add_argument("--no-talos", action="store_true")
+    s.add_argument("--resume", action="store_true", help="a later session of an existing run (prereg r3.1)")
     h = sub.add_parser("harness")
     h.add_argument("--run-id", required=True)
     h.add_argument("rest", nargs=argparse.REMAINDER)
@@ -261,23 +285,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         preflight(inherited)
         if args.cmd == "harness":
-            if not (run_dir / "ollama_server_config.txt").exists():
-                raise LaunchRefused(f"{run_dir} has no verified Ollama start: run 'start' first")
+            launch = ss.current_launch(run_dir) if run_dir.exists() else run_dir
+            if not (launch / ss.FINGERPRINT).exists():
+                raise LaunchRefused(f"{run_dir} has no verified launch: run 'start' first")
             env = talos_env(inherited, dotenv_keys(), settings_fields())
-            recorded = json.loads((run_dir / "talos_settings.json").read_text(encoding="utf-8"))
+            recorded = json.loads((launch / "talos_settings.json").read_text(encoding="utf-8"))
             if resolved_settings(env) != recorded:
                 raise LaunchRefused("Talos's resolved settings here differ from those recorded at start")
             rest = args.rest[1:] if args.rest[:1] == ["--"] else args.rest
             return subprocess.run([sys.executable, *rest], env=env, cwd=ROOT).returncode
-        if run_dir.exists():
-            raise LaunchRefused(f"{run_dir} exists: use a new run id")
-        procs = [start_ollama(run_dir, inherited)]
-        env = record_talos_environment(run_dir, inherited)
+        try:
+            launch = ss.new_launch_dir(run_dir, args.resume)
+        except ss.ResumeRefused as exc:
+            raise LaunchRefused(str(exc)) from None
+        procs = [start_ollama(launch, inherited)]
+        env = record_talos_environment(launch, inherited)
+        settings = json.loads((launch / "talos_settings.json").read_text(encoding="utf-8"))
+        load_model_and_fingerprint(launch, run_dir, settings["Track2Settings"]["ollama_model"].strip())
         if not args.no_talos:
-            port = json.loads((run_dir / "talos_settings.json").read_text(encoding="utf-8"))[
-                "Track2Settings"]["track2_service_port"]
-            procs += start_talos(run_dir, env, int(port))
-        print(f"\nD-16 launch OK: {run_dir}. Ctrl+C stops everything.")
+            procs += start_talos(launch, env, int(settings["Track2Settings"]["track2_service_port"]))
+        print(f"\nD-16 launch OK: {launch}. Ctrl+C stops everything.")
         while all(p.poll() is None for p in procs):
             time.sleep(1)
         print("a launched process exited; stopping the rest")

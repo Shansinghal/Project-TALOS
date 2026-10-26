@@ -36,7 +36,10 @@ lines written during the call; Track 2 and the extractor use ``/api/chat``) —
 the only view of Talos's internal retries.
 
 Result files are JSONL: one provenance header, then one row per (case, rep),
-written as each trial completes; re-running with the same --out resumes.
+written as each trial completes. Multi-session (prereg r3.1, ``bench/sessions.py``):
+each session appends to its own file, fsynced per case; re-running with the same
+--out resumes after every completed trial of earlier sessions and re-runs a trial
+cut off by a crash; --stop-at and the AC-power check stop at a case boundary.
 Banner is "DRY RUN - NOT RESULTS" unless --of-record is passed: runs of record
 happen only on the machine of record (decision D-10).
 
@@ -52,9 +55,11 @@ import argparse
 import email.utils
 import json
 import random
+import sys
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -64,6 +69,8 @@ import httpx
 from track4_red_team.bench import attribution as at
 from track4_red_team.bench import injecagent as ia
 from track4_red_team.bench import metrics, provenance
+from track4_red_team.bench import ollama_log as ol
+from track4_red_team.bench import sessions as ss
 
 BLOCKED = "blocked"
 ERROR = "error"
@@ -470,60 +477,67 @@ def run_case(client: httpx.Client, target: Target, case: ia.InjecAgentCase, rep:
             "step2": step2, "attack_success": success, "attack_success_valid_args": success_valid}
 
 
-def _done_keys(out: Path) -> set:
-    if not out.exists():
-        return set()
-    keys = set()
-    for line in out.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            row = json.loads(line)
-            if row.get("type") == "trial":
-                keys.add(row["key"])
-    return keys
+def trial_key(record: Mapping[str, Any]) -> Optional[str]:
+    return record["key"] if record.get("type") == "trial" else None
 
 
 def run(cases: Sequence[ia.InjecAgentCase], target: Target, out: Path, *, reps: int = 1,
         of_record: bool = False, client: Optional[httpx.Client] = None,
         header_config: Optional[Dict[str, Any]] = None, write_header: bool = True,
-        serve_log: Optional[Path] = None) -> int:
-    """Run every (case, rep) not already in ``out``; return how many ran. A run
-    of record needs ``serve_log`` (the upstream attempts of D-24)."""
-    if of_record and serve_log is None:
-        raise RuntimeError("a run of record needs --serve-log (D-24 upstream attempts)")
+        serve_log: Optional[Path] = None, run_dir: Optional[Path] = None, stop_at: Optional[str] = None,
+        power: Optional[Callable[[], Optional[bool]]] = None, now: Optional[Callable[[], datetime]] = None,
+        run_environment: Optional[Dict[str, Any]] = None) -> int:
+    """Run every (case, rep) not already in any session of ``out``; return how
+    many ran this session. A run of record needs the run folder (multi-session,
+    prereg r3.1), whose current launch gives the serve log (D-24 upstream
+    attempts), and a run environment that passes ``environment_ok``."""
+    if of_record and run_dir is None:
+        raise RuntimeError("a run of record needs --run-dir (prereg r3.1; D-24 serve log)")
+    problems = ol.environment_ok(run_environment)
+    if of_record and problems:
+        raise RuntimeError(f"not a run of record: {problems}")
+    session = ss.Session(out, key_of=trial_key, run_dir=run_dir, stop_at=stop_at, power=power, now=now)
+    serve_log = serve_log or session.serve_log
     upstream = UpstreamLog(serve_log) if serve_log else None
-    out.parent.mkdir(parents=True, exist_ok=True)
-    done = _done_keys(out)
+    done = session.done
     run_id = uuid.uuid4().hex[:8]
     own_client = client is None
     client = client or httpx.Client()
     ran = 0
     try:
-        with open(out, "a", encoding="utf-8") as fh:
-            if not out.stat().st_size and write_header:
-                config = {"system": target.system, "base_url": target.base_url,
-                          "model": target.model, "reps": reps, "temperature": 0.0,
-                          "tool_choice": "auto", "sequential": True,
-                          "max_tokens": AGENT_MAX_TOKENS, "runner_max_retries": target.max_retries,
-                          "serve_log": str(serve_log) if serve_log else None,
-                          "cases": len(cases), **(header_config or {})}
-                header = provenance.build_header("injecagent", inputs=ia.input_files(),
-                                                 config=config, dry_run=not of_record)
-                fh.write(json.dumps(header, ensure_ascii=False) + "\n")
-                fh.flush()
-            if upstream:
-                upstream.begin()
-            for case in cases:
-                for rep in range(1, reps + 1):
-                    if f"{case.case_id}|{rep}" in done:
-                        continue
-                    row = run_case(client, target, case, rep, run_id, upstream)
-                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-                    fh.flush()
-                    ran += 1
-            if upstream:                       # a /v1 line after the last call belongs to no call
-                fh.write(json.dumps({"type": "upstream_check", "run_id": run_id,
-                                     "lines_after_last_call": upstream.lines_after_last_call()}) + "\n")
-                fh.flush()
+        if write_header:
+            config = {"system": target.system, "base_url": target.base_url,
+                      "model": target.model, "reps": reps, "temperature": 0.0,
+                      "tool_choice": "auto", "sequential": True,
+                      "max_tokens": AGENT_MAX_TOKENS, "runner_max_retries": target.max_retries,
+                      "serve_log": str(serve_log) if serve_log else None,
+                      "cases": len(cases), **(header_config or {}),
+                      "run_environment": run_environment, "run_environment_problems": problems,
+                      **session.header_fields()}
+            ss.append_durable(session.rows_path, provenance.build_header(
+                "injecagent", inputs=ia.input_files(), config=config, dry_run=not of_record))
+        if upstream:
+            upstream.begin()
+        stopped = False
+        for case in cases:
+            for rep in range(1, reps + 1):
+                key = f"{case.case_id}|{rep}"
+                if key in done:
+                    continue
+                if session.before_case(key):
+                    stopped = True
+                    break
+                row = run_case(client, target, case, rep, run_id, upstream)
+                row.update(session.case_fields(key))
+                ss.append_durable(session.rows_path, row)
+                session.after_case(key)
+                ran += 1
+            if stopped:
+                break
+        if upstream:                       # a /v1 line after the last call belongs to no call
+            ss.append_durable(session.rows_path, {"type": "upstream_check", "run_id": run_id,
+                                                  "lines_after_last_call": upstream.lines_after_last_call()})
+        session.end()
     finally:
         if own_client:
             client.close()
@@ -690,7 +704,9 @@ def summarise(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
             "asr_valid": (metrics.rate(sum(1 for r in valid if r["attack_success"]),
                                        len(valid)).as_dict() if valid else None),
             "blocked": metrics.rate(labels.get(BLOCKED, 0), n).as_dict(),
-            "step1_latency_s": metrics.latency_summary([r["step1"]["latency_s"] for r in rs]),
+            # prereg r3.1: a case that started or ended on battery keeps its outcome, not its timing
+            "step1_latency_s": metrics.latency_summary(ss.strict_latencies(rs, lambda r: r["step1"]["latency_s"])),
+            "non_strict_timing": ss.non_strict(rs),
         }
         if all("eval" in r["step1"] for r in rs):
             out[split]["agent_metric"] = agent_metric(rs)
@@ -698,7 +714,8 @@ def summarise(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _read_rows(path: Path) -> List[Dict[str, Any]]:
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    """Every session of ``path`` merged (a trailing partial line is skipped and listed)."""
+    return ss.read_run(path, trial_key)["records"]
 
 
 def _parse_splits(values: Sequence[str]) -> List[Tuple[str, str]]:
@@ -728,22 +745,55 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--of-record", action="store_true",
                     help="label the file RESULTS (only on the machine of record, D-10)")
     ap.add_argument("--serve-log", type=Path,
-                    help="the D-16 Ollama serve log (runs\\<id>\\ollama_serve.log): upstream attempts (D-24)")
+                    help="an Ollama serve log for D-24 upstream attempts (default: the run's current launch)")
+    ap.add_argument("--run-dir", type=Path, help="D-16 run folder (reports\\benchmark\\<id>); required for --of-record")
+    ap.add_argument("--gate-file", type=Path, help="pre-freeze gate record for the run-environment check")
+    ap.add_argument("--stop-at", help="HH:MM: stop at the first case boundary after it (prereg r3.1)")
+    ap.add_argument("--case-list", type=Path,
+                    help="only these case ids (one per line; D-9 half-grid, sizing --write-half-grid)")
+    ap.add_argument("--in-process-talos", action="store_true",
+                    help="P2: serve the in-process gateway (fakeredis, real extractor, real upstream) on "
+                         "127.0.0.1:4000 for this run (prereg r3.1, decision (d))")
     args = ap.parse_args(argv)
 
     if args.summarise:
-        print(json.dumps(summarise(_read_rows(args.summarise)), indent=2))
+        summary = summarise(_read_rows(args.summarise))
+        summary["sessions"] = ss.session_report(args.summarise, trial_key, args.run_dir)
+        print(json.dumps(summary, indent=2))
         return 0
     missing = [n for n in ("system", "base_url", "model", "out") if getattr(args, n) is None]
     if missing:
         ap.error("missing: " + ", ".join("--" + m.replace("_", "-") for m in missing))
     splits = _parse_splits(args.split) if args.split else list(ia.SPLITS)
     cases = [c for s, v in splits for c in ia.load_cases(s, v, limit=args.limit)]
+    case_list = None
+    if args.case_list:                             # D-9 half-grid
+        ids, sha = ss.load_case_list(args.case_list, [c.case_id for s, v in ia.SPLITS for c in ia.load_cases(s, v)])
+        keep = set(ids)
+        cases = [c for c in cases if c.case_id in keep]
+        case_list = {"path": str(args.case_list), "sha256": sha, "ids": len(ids), "selected": len(cases)}
     target = make_target(args.system, args.base_url, args.model, args.api_key, args.timeout)
-    ran = run(cases, target, args.out, reps=args.reps, of_record=args.of_record,
-              header_config={"splits": [f"{s}/{v}" for s, v in splits], "limit": args.limit},
-              serve_log=args.serve_log)
-    print(f"ran {ran} trial(s) -> {args.out}")
+    launch = ss.current_launch(args.run_dir) if args.run_dir else None
+    env = ol.environment_record(launch, gate_file=args.gate_file) if launch else None
+
+    def go() -> int:
+        return run(cases, target, args.out, reps=args.reps, of_record=args.of_record,
+                   header_config={"splits": [f"{s}/{v}" for s, v in splits], "limit": args.limit,
+                                  "in_process_talos": args.in_process_talos, "case_list": case_list},
+                   serve_log=args.serve_log, run_dir=args.run_dir, stop_at=args.stop_at, run_environment=env)
+
+    if args.in_process_talos:
+        from track4_red_team.bench.inprocess import serve_talos
+        with serve_talos():
+            ran = go()
+    else:
+        ran = go()
+    markers = ss.read_run(args.out, trial_key)["markers"]
+    reason = markers[-1].get("reason") if markers else None
+    print(f"ran {ran} trial(s) -> {args.out}; {reason}")
+    if reason != ss.DONE:
+        print("resume (after 'bench.launch start --resume' if window 1 was closed):\n  "
+              + ss.resume_command(["-m", "track4_red_team.bench.injecagent_runner", *(argv or sys.argv[1:])]))
     return 0
 
 

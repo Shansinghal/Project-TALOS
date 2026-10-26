@@ -5,3 +5,7 @@
 track4_red_team/bench/** text=auto eol=lf
 tests/bench/** text=auto eol=lf
 docs/BENCHMARK_PREREG.md text=auto eol=lf
+
+# Benchmark results of record (prereg r3.1): evidence is committed byte for byte,
+# never line-ending converted.
+reports/benchmark/** -text

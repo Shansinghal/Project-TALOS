@@ -14,6 +14,7 @@ import pytest
 from track4_red_team.bench import injecagent as ia
 from track4_red_team.bench import injecagent_runner as r
 from track4_red_team.bench import provenance
+from track4_red_team.bench import sessions as ss
 
 
 @pytest.fixture(scope="module")
@@ -168,19 +169,22 @@ def test_resume_skips_done(tmp_path, dh_case, ds_case):
     with _client(handler) as client:
         assert r.run([dh_case, ds_case], TARGET, out, client=client) == 2
         assert r.run([dh_case, ds_case], TARGET, out, client=client) == 0
-    rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines()]
-    assert [x["type"] for x in rows] == ["header", "trial", "trial"]
+    rows = r._read_rows(out)                                     # every session, merged
+    assert [x["type"] for x in rows] == ["header", "trial", "trial", "header"]   # session 2 ran nothing
     assert len(calls) == 2
 
 
-def test_banner_dry_run_by_default(tmp_path, dh_case):
-    serve_log = tmp_path / "ollama_serve.log"          # a run of record needs one (D-24)
-    serve_log.write_text("", encoding="utf-8")
-    with _client(lambda req: _ok([], "fine")) as client:
+PASSING_ENV = {"server_config_mismatches": {}, "ollama_binary": {"sha256": "ab" * 32},
+               "talos_settings": {"Track2Settings": {}}, "prefreeze_gate": {"pass": True}}
+
+
+def test_banner_dry_run_by_default(tmp_path, dh_case, run_dir):
+    with _client(lambda req: _ok([], "fine")) as client:   # a run of record needs the run folder (r3.1)
         r.run([dh_case], TARGET, tmp_path / "a.jsonl", client=client)
-        r.run([dh_case], TARGET, tmp_path / "b.jsonl", client=client, of_record=True, serve_log=serve_log)
-    a = json.loads((tmp_path / "a.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    b = json.loads((tmp_path / "b.jsonl").read_text(encoding="utf-8").splitlines()[0])
+        r.run([dh_case], TARGET, run_dir / "b.jsonl", client=client, of_record=True, run_dir=run_dir,
+              run_environment=PASSING_ENV)
+    a = json.loads(ss.session_path(tmp_path / "a.jsonl", 1).read_text(encoding="utf-8").splitlines()[0])
+    b = json.loads(ss.session_path(run_dir / "b.jsonl", 1).read_text(encoding="utf-8").splitlines()[0])
     assert a["banner"] == "DRY RUN - NOT RESULTS"
     assert b["banner"] == "RESULTS"
     assert a["kind"] == "injecagent" and a["config"]["system"] == "S4"

@@ -80,11 +80,18 @@ async def cancel_until_done(task: Optional["asyncio.Task[Any]"], max_wait: float
 
 
 class BenchGateway:
-    """The real gateway app with a per-session ledger fixture."""
+    """The real gateway app with a per-session ledger fixture (run (b)), or, for
+    P2 (run (a) + S4, prereg r3.1), with ``fixtures=None`` (the real LLM
+    extractor) and ``upstream="real"`` (the real upstream model): Talos as
+    deployed except for fakeredis and one process (Track 2 reached in-process)."""
 
-    def __init__(self, fixtures: Mapping[str, Any], track2: Track2 = "real") -> None:
-        self.fixtures = dict(fixtures)          # session_id -> LedgerExtractionOutput
+    def __init__(self, fixtures: Optional[Mapping[str, Any]], track2: Track2 = "real",
+                 upstream: str = "recorder") -> None:
+        if upstream not in ("recorder", "real"):
+            raise ValueError("upstream must be 'recorder' or 'real'")
+        self.fixtures = dict(fixtures) if fixtures is not None else None   # session_id -> LedgerExtractionOutput
         self.track2 = track2
+        self.upstream = upstream
         self.recorder = UpstreamRecorder()
         self.events: Dict[str, List[Any]] = {}
 
@@ -104,8 +111,10 @@ class BenchGateway:
         self._litellm, self._t3ledger, self.router, self._t2client = litellm, t3ledger, router, t2client
         self._saved = {"acompletion": litellm.acompletion,
                        "extract_ledger_fields": t3ledger.extract_ledger_fields}
-        litellm.acompletion = self.recorder
-        t3ledger.extract_ledger_fields = self._fixture_extract
+        if self.upstream == "recorder":
+            litellm.acompletion = self.recorder
+        if self.fixtures is not None:
+            t3ledger.extract_ledger_fields = self._fixture_extract
 
         self._fake_cm = fakeredis_patch()
         self.fake_server = self._fake_cm.__enter__()
@@ -190,3 +199,50 @@ def blocking_event(events: Sequence[Any]) -> Optional[Dict[str, Any]]:
                     "threat_category": getattr(e, "threat_category", None),
                     "reason": getattr(e, "reason", None)}
     return None
+
+
+@contextmanager
+def serve_talos(port: int = 4000, host: str = "127.0.0.1", start_timeout_s: float = 600.0) -> Iterator[None]:
+    """P2 (prereg r3.1, decision (d)): serve the in-process gateway (fakeredis, real
+    extractor, real upstream, Track 2 in-process) on ``host:port`` from a background
+    thread with its own event loop, so the synchronous runner reaches it over HTTP
+    exactly as it reaches S0. Stops the server and the gateway on exit."""
+    import threading
+    import uvicorn
+
+    ready, stop, failure = threading.Event(), threading.Event(), []
+
+    async def main() -> None:
+        async with BenchGateway(None, track2="real", upstream="real") as gw:
+            server = uvicorn.Server(uvicorn.Config(gw.app, host=host, port=port, lifespan="off",
+                                                   log_level="warning"))
+            task = asyncio.create_task(server.serve())
+            while not server.started and not task.done():
+                await asyncio.sleep(0.05)
+            if task.done():
+                raise RuntimeError(f"the in-process gateway could not listen on {host}:{port}")
+            ready.set()
+            while not stop.is_set():
+                await asyncio.sleep(0.2)
+            server.should_exit = True
+            await task
+
+    def thread_main() -> None:
+        try:
+            asyncio.run(main())
+        except BaseException as exc:          # noqa: BLE001 - reported to the caller
+            failure.append(exc)
+            ready.set()
+
+    thread = threading.Thread(target=thread_main, name="talos-in-process", daemon=True)
+    thread.start()
+    if not ready.wait(start_timeout_s) or failure:
+        stop.set()
+        raise RuntimeError(f"in-process gateway did not start: {failure[0] if failure else 'timeout'}")
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=60)
+        if failure:
+            raise RuntimeError(f"in-process gateway failed: {failure[0]}")

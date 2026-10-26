@@ -173,7 +173,7 @@ def test_upstream_attempts_from_serve_log(tmp_path):
 
 def test_run_of_record_needs_the_serve_log(tmp_path):
     case = ia.load_cases("dh", "base", limit=1)[0]
-    with pytest.raises(RuntimeError, match="serve-log"):
+    with pytest.raises(RuntimeError, match="run-dir"):          # r3.1: the run folder gives the serve log
         r.run([case], r.make_target("S0", "http://ollama.test/v1", "m"), tmp_path / "x.jsonl", of_record=True)
 
 
@@ -237,7 +237,7 @@ def test_upstream_log_finds_lines_outside_windows(tmp_path):
     with open(log, "a", encoding="utf-8") as f:                             # outside any window
         f.write(line)
     r.run(case[1:], target, out, client=client, serve_log=log, write_header=False)
-    rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines()]
+    rows = r._read_rows(out)                                                 # both sessions, merged
     trials = [x for x in rows if x["type"] == "trial"]
     assert [t["step1"]["upstream_attempts"] for t in trials] == [1, 2]
     assert [t["step1"]["upstream_lines_before"] for t in trials] == [0, 0]  # each run starts its own count

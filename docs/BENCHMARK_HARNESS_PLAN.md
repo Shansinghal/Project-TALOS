@@ -240,6 +240,15 @@
 - Output file labelled "component evaluation", own header (same hash set), never pooled with run (a) or run (b); the Track 2 rows of the H4 table and the H5 survival rules on Track 2's summary.
 - Whether it runs, and its scale, is decided under D-9 after the sizing run. Tests and mutations to be specified when it is built (at least: Track 1 not on the path; fixture ledger used; label present in every header).
 
+### H11 — Multi-session runs (prereg r3.1, 2026-10-26; `bench/sessions.py`) — BUILT
+- Per path and harness session k: `<stem>.session-<k>` result file, control file (run (b)) and markers, append-only, fsynced per case; trailing partial line skipped, listed, counted; resume over every session; a cut-off case re-run under a new session id, its row records `run_attempt` and `aborted_attempts` (with `/v1` lines); AC power read at the start and end of every case (`GetSystemPowerStatus`), `timing_strict`, latency from strict rows only; `--stop-at HH:MM`; launch folders `launch-<n>` (`launch start --resume`) with `fingerprint.json`, resume refused on any difference from launch 1 (git, frozen hashes, D-16, CUDA backend and driver, display driver, layer split, llama-server args, ollama.exe, Talos settings); GUARD_MISS control rows reconciled with the frozen format. P2 Talos in process (`inprocess.serve_talos`, fakeredis, real extractor and upstream).
+- **Author changes 2026-10-26 (same r3.1 commit):** results of record under `reports/benchmark/<run-id>/` (tracked; session files committed once their session has ended; `-text`, serve logs re-included); resume compares the code (git tree hashes of `agentic_firewall/`, `track4_red_team/`, `tests/`, `requirements.txt` and uncommitted or untracked code changes), not the commit hash; `--case-list` in both runners (D-9 half-grid; `sizing --write-half-grid`).
+- Tests `tests/bench/test_sessions.py` (27), `test_source_identity.py` (14), `test_case_list.py` (4); mutations MR-1…20, MC-1…4, MI-1…3.
+
+### H12 — D-9 sizing run, timing only (`bench/sizing.py`) — BUILT
+- 10 per input-only stratum from the sorted listing (`random.Random(20261018)` per path); the call's result is never bound; per-stratum aggregates only, written once a stratum has run whole on AC; projection 1.25 × Σ N × mean, P5 and P1 twins from P1's means; decision full / half-grid / author.
+- Tests `tests/bench/test_sizing.py` (9); mutations MZ-1…5.
+
 ### Deferred (needs licences or the AgentDojo environment)
 - NotInject loader and its fixed benign frame (licence first).
 - AgentDojo benign-output capture (needs the AgentDojo venv at `089ed468…`).

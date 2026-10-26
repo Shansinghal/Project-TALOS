@@ -60,3 +60,7 @@ Thumbs.db
 # commit confirm no mutation run is active and the folder is gone (it holds a backup of a
 # file that may still be mutated).
 tests/failure_injection/mutation/.journal_bench*/
+
+# Benchmark runs of record (prereg r3.1): the per-launch Ollama serve logs are evidence
+# (D-16 config, layer split, D-24 /v1 lines) and are committed with the session files.
+!reports/benchmark/**/*.log
