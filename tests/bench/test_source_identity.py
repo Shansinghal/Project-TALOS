@@ -87,3 +87,15 @@ def test_scoring_code_identical_to_r3(rel):
     assert set(added) <= set(allowed), f"{rel}: added without an r3.1 reason: {set(added) - set(allowed)}"
     # every listed name really is changed, added or removed (the list cannot hide anything)
     assert set(allowed) == set(changed) | set(removed) | set(added), f"{rel}: stale r3.1 list"
+
+
+R31 = "cad9d99"                    # the r3.1 code commit (prereg §11 r3.1 table)
+
+
+def test_r31_artifacts_unchanged_since_r31():
+    """r3.2 is reporting only: every r3.1 frozen artifact is byte-identical to cad9d99."""
+    from track4_red_team.bench import outcomes as oc
+    for path in oc.SCORING_FILES:
+        rel = path.relative_to(ROOT).as_posix()
+        out = subprocess.run(["git", "show", f"{R31}:{rel}"], cwd=ROOT, capture_output=True, check=True)
+        assert now(rel) == out.stdout.decode("utf-8").replace("\r\n", "\n"), f"{rel} changed since r3.1"

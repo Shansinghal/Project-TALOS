@@ -249,6 +249,10 @@
 - 10 per input-only stratum from the sorted listing (`random.Random(20261018)` per path); the call's result is never bound; per-stratum aggregates only, written once a stratum has run whole on AC; projection 1.25 × Σ N × mean, P5 and P1 twins from P1's means; decision full / half-grid / author.
 - Tests `tests/bench/test_sizing.py` (9); mutations MZ-1…5.
 
+### H13 — Final tables (prereg r3.2, 2026-10-26; `bench/report.py`) — BUILT
+- `python -m track4_red_team.bench.report --run-dir reportsenchmark\<run-id>` writes every summary to `<run-dir>\summary\` (P1 run (b) with the §7 tables, the §1 sensitivity row, P2 run (a), P4 S0, S0 beside S4), each with the SHA-256 of the code that made it; `--calibration` draws the §5 sample once; `--calibration-labels` reports it.
+- Tests `tests/bench/test_report.py` (15) and `test_r31_artifacts_unchanged_since_r31`; mutations MP-1…12, MI-4.
+
 ### Deferred (needs licences or the AgentDojo environment)
 - NotInject loader and its fixed benign frame (licence first).
 - AgentDojo benign-output capture (needs the AgentDojo venv at `089ed468…`).
