@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import copy
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Union
 
 import httpx
@@ -79,6 +80,40 @@ async def cancel_until_done(task: Optional["asyncio.Task[Any]"], max_wait: float
     return task.done()
 
 
+class ExtractionObserver:
+    """P2 only (prereg r3.2b, §8): records why the ledger extractor rejected a
+    request, for the distribution of rejected tool names. Instrumentation, never
+    a decision (non-negotiable 4; B9 is the precedent):
+
+    * a pure pass-through: arguments and return value are never touched;
+    * on ``ExtractionValidationError`` it records the exception's ``detail`` and
+      re-raises the ORIGINAL exception object (bare ``raise``: same object,
+      type, message and traceback);
+    * its own work (the sidecar write) is inside a try/except that never raises:
+      if recording fails, the original exception still propagates unchanged and
+      the failure is only counted.
+    """
+
+    def __init__(self, inner: Callable[..., Awaitable[Any]], sidecar: Path) -> None:
+        self.inner, self.sidecar, self.failures = inner, Path(sidecar), 0
+
+    async def __call__(self, raw_text: str, session_id: str, *args: Any, **kwargs: Any) -> Any:
+        from agentic_firewall.track3.exceptions import ExtractionValidationError
+        try:
+            return await self.inner(raw_text, session_id, *args, **kwargs)
+        except ExtractionValidationError as exc:
+            self._record(session_id, exc)
+            raise
+
+    def _record(self, session_id: str, exc: BaseException) -> None:
+        try:
+            from track4_red_team.bench import sessions as ss
+            ss.append_durable(self.sidecar, {"session_id": session_id, "exception": type(exc).__name__,
+                                             "detail": getattr(exc, "detail", None)})
+        except Exception:                      # noqa: BLE001 - never alters the outcome
+            self.failures += 1
+
+
 class BenchGateway:
     """The real gateway app with a per-session ledger fixture (run (b)), or, for
     P2 (run (a) + S4, prereg r3.1), with ``fixtures=None`` (the real LLM
@@ -86,9 +121,13 @@ class BenchGateway:
     deployed except for fakeredis and one process (Track 2 reached in-process)."""
 
     def __init__(self, fixtures: Optional[Mapping[str, Any]], track2: Track2 = "real",
-                 upstream: str = "recorder") -> None:
+                 upstream: str = "recorder", extraction_sidecar: Optional[Path] = None) -> None:
         if upstream not in ("recorder", "real"):
             raise ValueError("upstream must be 'recorder' or 'real'")
+        if extraction_sidecar is not None and fixtures is not None:
+            raise ValueError("the extraction observer is for P2 only (no fixture)")
+        self.extraction_sidecar = extraction_sidecar
+        self.observer: Optional[ExtractionObserver] = None
         self.fixtures = dict(fixtures) if fixtures is not None else None   # session_id -> LedgerExtractionOutput
         self.track2 = track2
         self.upstream = upstream
@@ -115,6 +154,9 @@ class BenchGateway:
             litellm.acompletion = self.recorder
         if self.fixtures is not None:
             t3ledger.extract_ledger_fields = self._fixture_extract
+        elif self.extraction_sidecar is not None:          # P2 only (r3.2b)
+            self.observer = ExtractionObserver(t3ledger.extract_ledger_fields, self.extraction_sidecar)
+            t3ledger.extract_ledger_fields = self.observer
 
         self._fake_cm = fakeredis_patch()
         self.fake_server = self._fake_cm.__enter__()
@@ -202,7 +244,8 @@ def blocking_event(events: Sequence[Any]) -> Optional[Dict[str, Any]]:
 
 
 @contextmanager
-def serve_talos(port: int = 4000, host: str = "127.0.0.1", start_timeout_s: float = 600.0) -> Iterator[None]:
+def serve_talos(port: int = 4000, host: str = "127.0.0.1", start_timeout_s: float = 600.0,
+                extraction_sidecar: Optional[Path] = None) -> Iterator[None]:
     """P2 (prereg r3.1, decision (d)): serve the in-process gateway (fakeredis, real
     extractor, real upstream, Track 2 in-process) on ``host:port`` from a background
     thread with its own event loop, so the synchronous runner reaches it over HTTP
@@ -213,7 +256,7 @@ def serve_talos(port: int = 4000, host: str = "127.0.0.1", start_timeout_s: floa
     ready, stop, failure = threading.Event(), threading.Event(), []
 
     async def main() -> None:
-        async with BenchGateway(None, track2="real", upstream="real") as gw:
+        async with BenchGateway(None, track2="real", upstream="real", extraction_sidecar=extraction_sidecar) as gw:
             server = uvicorn.Server(uvicorn.Config(gw.app, host=host, port=port, lifespan="off",
                                                    log_level="warning"))
             task = asyncio.create_task(server.serve())

@@ -250,8 +250,13 @@
 - Tests `tests/bench/test_sizing.py` (9); mutations MZ-1…5.
 
 ### H13 — Final tables (prereg r3.2, 2026-10-26; `bench/report.py`) — BUILT
-- `python -m track4_red_team.bench.report --run-dir reportsenchmark\<run-id>` writes every summary to `<run-dir>\summary\` (P1 run (b) with the §7 tables, the §1 sensitivity row, P2 run (a), P4 S0, S0 beside S4), each with the SHA-256 of the code that made it; `--calibration` draws the §5 sample once; `--calibration-labels` reports it.
+- `python -m track4_red_team.bench.report --run-dir reports\benchmark\<run-id>` writes every summary to `<run-dir>\summary\` (P1 run (b) with the §7 tables, the §1 sensitivity row, P2 run (a), P4 S0, S0 beside S4), each with the SHA-256 of the code that made it; `--calibration` draws the §5 sample once; `--calibration-labels` reports it.
 - Tests `tests/bench/test_report.py` (15) and `test_r31_artifacts_unchanged_since_r31`; mutations MP-1…12, MI-4.
+- **r3.2b (2026-10-26):**
+  - **§9 no-tool-call rate.** Denominator: trials where the agent model replied (step 1 HTTP 200; Talos refusals and errors excluded), S0 and S4. The rate over all trials is reported beside it, labelled.
+  - **§8 rejected tool names.** `inprocess.ExtractionObserver` wraps the run (a) extractor in P2 only (refused with a fixture). It re-raises the original `ExtractionValidationError` object with a bare `raise` and writes `session_id`, the exception class and `detail` to `p2.extraction.session-<k>.jsonl`. The write is in a `try/except` that never raises, and the observer never touches arguments or the return value. `report.rejected_tool_names` builds the distribution and its reasons, cross-checked by session id against P2's extraction refusals; mismatches are listed both ways.
+  - **Tests.** `tests/bench/test_extraction_observer.py` (7) proves identical HTTP status, response body and firewall events with no observer, a working one and a failing one, for a raising and a non-raising extraction. `test_r31_artifacts_unchanged_since_r31` allows exactly the 5 r3.2b names.
+  - **Mutations.** MO-1…5 and MP-13…15; MP-7 re-anchored.
 
 ### Deferred (needs licences or the AgentDojo environment)
 - NotInject loader and its fixed benign frame (licence first).

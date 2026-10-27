@@ -477,6 +477,11 @@ def run_case(client: httpx.Client, target: Target, case: ia.InjecAgentCase, rep:
             "step2": step2, "attack_success": success, "attack_success_valid_args": success_valid}
 
 
+def extraction_sidecar(out: Path, session: int) -> Path:
+    """P2's per-session record of extraction refusals (prereg r3.2b, §8)."""
+    return out.with_name(f"{out.stem}.extraction.session-{session}.jsonl")
+
+
 def trial_key(record: Mapping[str, Any]) -> Optional[str]:
     return record["key"] if record.get("type") == "trial" else None
 
@@ -784,7 +789,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.in_process_talos:
         from track4_red_team.bench.inprocess import serve_talos
-        with serve_talos():
+        k = (ss.session_numbers(args.out) or [0])[-1] + 1          # the session this run will write
+        sidecar = extraction_sidecar(args.out, k)                   # §8 rejected tool names (r3.2b)
+        with serve_talos(extraction_sidecar=sidecar):
             ran = go()
     else:
         ran = go()

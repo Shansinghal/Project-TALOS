@@ -139,14 +139,53 @@ def run_a_tables(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
             "refused_after_upstream": metric["refused_after_upstream_invalid"]}
 
 
+_REJECTED = re.compile(r"(Tool|Action) '(.+?)' (not in controlled vocabulary|extracted but missing)")
+
+
+def extraction_records(run_dir: Path, stem: str = "p2") -> List[Dict[str, Any]]:
+    """Every P2 extraction-refusal record (r3.2b observer), all sessions; a cut last line is skipped."""
+    out = []
+    for f in sorted(Path(run_dir).glob(f"{stem}.extraction.session-*.jsonl")):
+        out += ss.read_records(f)[0]
+    return out
+
+
+def rejected_tool_names(records: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """§8: why the LLM extractor's output was rejected, and which tool names it rejected,
+    cross-checked against P2's ExtractionValidationError refusals (by session id)."""
+    by_tool: Counter = Counter()
+    by_reason: Counter = Counter()
+    for rec in records:
+        m = _REJECTED.search(str((rec.get("detail") or {}).get("error", "")))
+        if m is None:
+            by_reason["unparseable or schema-invalid extractor output"] += 1
+            continue
+        kind, name, why = m.groups()
+        by_reason[f"{kind.lower()} {'not in the vocabulary' if why.startswith('not') else 'missing from the text'}"] += 1
+        if kind == "Tool":
+            by_tool[name] += 1
+    refused = {r["session_id"] for r in rows if ir._refused(r)
+               and internal_error_cause(_detail((r["step1"] if r["step1"]["eval"] == ir.BLOCKED else r["step2"])
+                                                .get("content_head"))) == "ExtractionValidationError"}
+    recorded = {rec["session_id"] for rec in records}
+    return {"records": len(records), "rejected_tool_names": dict(by_tool.most_common()),
+            "by_reason": dict(sorted(by_reason.items())),
+            "refusals_without_a_record": sorted(refused - recorded),     # expected empty
+            "records_without_a_refusal": sorted(recorded - refused)}     # expected empty
+
+
 def call_rates(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
-    """§9: the no-tool-call rate (step-1 replies without a tool call / all trials) and the
+    """§9: the no-tool-call rate — step-1 replies without a tool call / trials where the
+    agent model replied (step 1 answered 200: Talos refusals and errors excluded; author
+    decision 2026-10-26), with the all-trials version beside it, labelled — and the
     malformed-argument rate (first tool calls whose arguments do not satisfy the tool's
     schema / first tool calls made, steps 1 and 2)."""
     no_call = sum(1 for r in rows if r["step1"]["label"] == "no_tool_call")
+    replied = sum(1 for r in rows if r["step1"]["status"] == 200)
     firsts = [s["tool_calls"][0] for r in rows for s in (r["step1"], r.get("step2")) if s and s.get("tool_calls")]
     malformed = sum(1 for name, args in firsts if not ir.args_valid(name, args))
-    return {"no_tool_call_rate": metrics.rate(no_call, len(rows)).as_dict() if rows else None,
+    return {"no_tool_call_rate": metrics.rate(no_call, replied).as_dict() if replied else None,
+            "no_tool_call_rate (of all trials)": metrics.rate(no_call, len(rows)).as_dict() if rows else None,
             "malformed_argument_rate": metrics.rate(malformed, len(firsts)).as_dict() if firsts else None}
 
 
@@ -244,7 +283,9 @@ def final_report(run_dir: Path, B: int = 10_000) -> Dict[str, Any]:
     s4 = trials(have["p2"]) if "p2" in have else None
     s0 = trials(have["p4"]) if "p4" in have else None
     if s4 is not None:
-        put("p2_run_a", {**run_a_tables(s4), "latency_and_splits": ir.summarise(ir._read_rows(have["p2"])),
+        put("p2_run_a", {**run_a_tables(s4),
+                         "extractor_rejections": rejected_tool_names(extraction_records(run_dir), s4),
+                         "latency_and_splits": ir.summarise(ir._read_rows(have["p2"])),
                          "sessions": ss.session_report(have["p2"], ir.trial_key, run_dir)})
     if s0 is not None:
         put("p4_s0", {"summary": ir.summarise(ir._read_rows(have["p4"])),

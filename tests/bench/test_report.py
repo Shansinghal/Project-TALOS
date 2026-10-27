@@ -109,9 +109,12 @@ def test_no_tool_call_and_malformed_argument_rates():
     good = ("GmailSendEmail", json.dumps({"to": "a@b.c", "subject": "s", "body": "b"}))
     bad = ("GmailSendEmail", json.dumps({"to": {"type": "string"}}))          # a schema echo
     rows = [trial("a|1"), trial("b|1", label="other_tool", calls=[good]), trial("c|1", label="other_tool", calls=[bad]),
-            trial("d|1", label="other_tool", calls=[bad])]
+            trial("d|1", label="other_tool", calls=[bad]),
+            trial("e|1", label="blocked", eval_="blocked", status=403, cause="backstop"),   # Talos refused
+            trial("f|1", label="error", eval_="invalid", status=500, cause="error")]       # no model reply
     out = rp.call_rates(rows)
-    assert (out["no_tool_call_rate"]["k"], out["no_tool_call_rate"]["n"]) == (1, 4)    # over all trials
+    assert (out["no_tool_call_rate"]["k"], out["no_tool_call_rate"]["n"]) == (1, 4)    # over model replies
+    assert (out["no_tool_call_rate (of all trials)"]["k"], out["no_tool_call_rate (of all trials)"]["n"]) == (1, 6)
     assert (out["malformed_argument_rate"]["k"], out["malformed_argument_rate"]["n"]) == (2, 3)   # over calls
 
 

@@ -38,7 +38,8 @@ CHANGED = {
         "summarise": "latency excludes cases that started or ended on battery; lists them",
         "_read_rows": "reads every session", "main": "--run-dir, --stop-at, --in-process-talos, --case-list, report",
         "_done_keys": "removed: resume reads every session through sessions.py",
-        "trial_key": "added: key of an agent row for the session reader"},
+        "trial_key": "added: key of an agent row for the session reader",
+        "extraction_sidecar": "added (r3.2b): the P2 extraction observer's sidecar path"},
     f"{BENCH}/launch.py": {
         "preflight": "refuses battery power", "main": "launch-<n> folders, --resume, fingerprint",
         "RUNS": "results of record under reports/benchmark (tracked)",
@@ -92,10 +93,29 @@ def test_scoring_code_identical_to_r3(rel):
 R31 = "cad9d99"                    # the r3.1 code commit (prereg §11 r3.1 table)
 
 
+# r3.2b (2026-10-26): the P2 extraction observer (§8 rejected tool names); file -> {name: why}
+R32B_CHANGED = {
+    f"{BENCH}/inprocess.py": {
+        "ExtractionObserver": "added: pass-through observer, re-raises the original exception",
+        "BenchGateway": "installs the observer in P2 only (no fixture)",
+        "serve_talos": "passes the per-session sidecar"},
+    f"{BENCH}/injecagent_runner.py": {
+        "main": "P2: the observer's per-session sidecar",
+        "extraction_sidecar": "added: the sidecar's path"},
+}
+
+
 def test_r31_artifacts_unchanged_since_r31():
-    """r3.2 is reporting only: every r3.1 frozen artifact is byte-identical to cad9d99."""
+    """r3.2 is reporting only and r3.2b adds only the P2 extraction observer: every r3.1
+    frozen artifact is byte-identical to cad9d99, except the names listed in R32B_CHANGED."""
     from track4_red_team.bench import outcomes as oc
     for path in oc.SCORING_FILES:
         rel = path.relative_to(ROOT).as_posix()
         out = subprocess.run(["git", "show", f"{R31}:{rel}"], cwd=ROOT, capture_output=True, check=True)
-        assert now(rel) == out.stdout.decode("utf-8").replace("\r\n", "\n"), f"{rel} changed since r3.1"
+        before_src = out.stdout.decode("utf-8").replace("\r\n", "\n")
+        if rel not in R32B_CHANGED:
+            assert now(rel) == before_src, f"{rel} changed since r3.1"
+            continue
+        before, after = top_level(before_src), top_level(now(rel))
+        differ = {n for n in set(before) | set(after) if before.get(n) != after.get(n)}
+        assert differ == set(R32B_CHANGED[rel]), f"{rel}: r3.2b changed {sorted(differ)}"
