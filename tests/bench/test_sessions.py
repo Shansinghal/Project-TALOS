@@ -230,6 +230,23 @@ def test_stop_at_next_occurrence():
     assert ss.parse_stop_at(None, datetime(2026, 10, 26)) is None
 
 
+def test_stop_at_crosses_midnight_and_accepts_one_digit_hours(tmp_path):
+    """The night-session cases: the next occurrence, never today's when it has passed."""
+    assert ss.parse_stop_at("01:45", datetime(2026, 10, 27, 23, 58)) == datetime(2026, 10, 28, 1, 45)
+    assert ss.parse_stop_at("05:45", datetime(2026, 10, 27, 21, 45)) == datetime(2026, 10, 28, 5, 45)
+    assert ss.parse_stop_at("1:45", datetime(2026, 10, 27, 23, 58)) == datetime(2026, 10, 28, 1, 45)
+    # started inside the stop minute: the next day's occurrence (a 24 h session)
+    assert ss.parse_stop_at("01:45", datetime(2026, 10, 28, 1, 45, 30)) == datetime(2026, 10, 29, 1, 45)
+    for bad in ("145", "01:45:00", "25:00", "01:60", "x:45"):
+        with pytest.raises(ValueError):
+            ss.parse_stop_at(bad, datetime(2026, 10, 27, 23, 58))
+    # a malformed value refuses the session before any file is written
+    out = tmp_path / "x.jsonl"
+    with pytest.raises(ValueError):
+        ss.Session(out, key_of=KEY, stop_at="145", power=lambda: True)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_stop_at_is_honoured_at_the_next_case_boundary(tmp_path):
     out = tmp_path / "x.jsonl"
     clock = sequence(datetime(2026, 10, 26, 21, 0),      # session start (stop-at -> 21:30 today)
