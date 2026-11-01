@@ -259,6 +259,20 @@
   - **Tests.** `tests/bench/test_extraction_observer.py` (7) proves identical HTTP status, response body and firewall events with no observer, a working one and a failing one, for a raising and a non-raising extraction. `test_r31_artifacts_unchanged_since_r31` allows exactly the 5 r3.2b names.
   - **Mutations.** MO-1…5 and MP-13…15; MP-7 re-anchored.
 
+### H14 — Launch load fix and night driver (prereg r3.3, 2026-10-28; `bench/launch.py`, `bench/night.py`) — BUILT
+- **Launch model load** (`load_model_and_fingerprint` only). In `size-20261028` the load request gave up at 5 s and Ollama aborted the load (ledger F-SIZE-1). Now:
+  - the request waits for the reply up to 300 s;
+  - no reply refuses the launch;
+  - the split is read after `llama-server started`;
+  - exactly one llama-server start per serve run.
+- **Night driver** (`python -m track4_red_team.bench.night --run-id <id> --stop-at HH:MM`, from window 2 under `bench.launch harness`):
+  - P1 → P5 → P2 → P4 against one absolute deadline, computed once;
+  - done paths skipped; no path started within 10 min of the deadline; the next path only after one ends `done`;
+  - the existing runners, unchanged, with the confirmed night-1 flags;
+  - a runner whose session header carries another stop time, or no header after 15 min, is stopped;
+  - `night.jsonl` in the run folder; a status line per path and the next night's commands.
+- Tests `tests/bench/test_launch_load.py` (4), `test_night.py` (14), `test_r32_artifacts_unchanged_since_r32`; mutations ML-1…4, MN-1…7, MI-5 (full run 223/223; combined suite 628).
+
 ### Deferred (needs licences or the AgentDojo environment)
 - NotInject loader and its fixed benign frame (licence first).
 - AgentDojo benign-output capture (needs the AgentDojo venv at `089ed468…`).

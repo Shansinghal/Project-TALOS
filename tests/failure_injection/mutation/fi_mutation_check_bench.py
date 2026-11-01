@@ -37,6 +37,7 @@ GATE = BENCH / "gate.py"
 SESS = BENCH / "sessions.py"
 SIZ = BENCH / "sizing.py"
 RPT = BENCH / "report.py"
+NIGHT = BENCH / "night.py"
 TEST = "tests/bench"
 CLEAN = "tests/track1/test_entrypoint_fail_closed.py"
 
@@ -923,6 +924,55 @@ MUTATIONS = [
      '        "ia_all_cases": "added: every case id, to check a --case-list",\n'
      '        "guard_miss_path": "not actually changed"},\n',
      "test_scoring_code_identical_to_r3"),
+    # r3.3 (2026-10-28): the launch's model load (size-20261028) and the night driver
+    ("ML-1 launch: the load request gives up after _get_json's 5 s default", LAUNCH,
+     '{"model": model, "prompt": "", "keep_alive": -1},\n                                   timeout=wait_s)\n',
+     '{"model": model, "prompt": "", "keep_alive": -1})\n',
+     "test_waits_for_the_load_and_takes_one_completed_load"),
+    ("ML-2 launch: the layer split read before the load completed", LAUNCH,
+     "    while 'msg=\"llama-server started' not in (ol.read_log(log_path) or \"\"):\n",
+     '    while ol.layer_split(ol.read_log(log_path) or "") is None:\n',
+     "test_an_aborted_load_is_refused_although_its_split_was_logged"),
+    ("ML-3 launch: a second llama-server start accepted", LAUNCH,
+     "    if loads:\n",
+     "    if False:\n",
+     "test_a_second_load_in_the_serve_run_is_refused"),
+    ("ML-4 launch: no reply to the load accepted", LAUNCH,
+     '    if not (isinstance(reply, dict) and reply.get("done") is True):\n',
+     "    if False:\n",
+     "test_no_reply_refuses_even_if_the_log_looks_complete"),
+    ("MN-1 night: the deadline recomputed per path", NIGHT,
+     "        elif now() + START_MARGIN >= deadline:\n",
+     "        elif now() + START_MARGIN >= (deadline := ss.parse_stop_at(stop_at, now())):\n",
+     "test_one_deadline_and_no_path_started_after_it"),
+    ("MN-2 night: a path started after the deadline", NIGHT,
+     "        elif now() + START_MARGIN >= deadline:\n",
+     "        elif False:\n",
+     "test_one_deadline_and_no_path_started_after_it"),
+    ("MN-3 night: a finished path re-run", NIGHT,
+     "        if ended == ss.DONE:\n            statuses[path] = f\"done (session {k}); skipped\"\n",
+     "        if False:\n            statuses[path] = f\"done (session {k}); skipped\"\n",
+     "test_a_done_path_is_skipped_never_rerun"),
+    ("MN-4 night: the path order changed (P4 before P2)", NIGHT,
+     'ORDER = ("p1", "p5", "p2", "p4")\n',
+     'ORDER = ("p1", "p5", "p4", "p2")\n',
+     "test_paths_run_in_order_with_the_confirmed_night1_flags"),
+    ("MN-5 night: the next path started after one that did not finish", NIGHT,
+     '    return f"session {k}: {ended} (exit code {code})", ended == ss.DONE and code == 0, clean\n',
+     '    return f"session {k}: {ended} (exit code {code})", True, clean\n',
+     "test_the_night_ends_when_a_path_does_not_finish"),
+    ("MN-6 night: a runner with another stop time not stopped", NIGHT,
+     "            if got != deadline.isoformat():\n",
+     "            if False:\n",
+     "test_a_runner_with_another_stop_time_is_stopped_at_once"),
+    ("MN-7 night: a runner with no session header not stopped", NIGHT,
+     "        if running and not checked and stopped is None and now() - started > HEADER_WAIT:\n",
+     "        if False:\n",
+     "test_a_runner_without_a_session_header_is_stopped"),
+    ("MI-5 identity: another launch.py function changed after r3.2", LAUNCH,
+     '    """The Ollama tray app ("ollama app.exe") must not run during benchmark runs (D-16)."""\n',
+     '    """The Ollama tray app must not run during benchmark runs (D-16)."""\n',
+     "test_r32_artifacts_unchanged_since_r32"),
 ]
 
 

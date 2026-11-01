@@ -105,17 +105,47 @@ R32B_CHANGED = {
 }
 
 
-def test_r31_artifacts_unchanged_since_r31():
-    """r3.2 is reporting only and r3.2b adds only the P2 extraction observer: every r3.1
-    frozen artifact is byte-identical to cad9d99, except the names listed in R32B_CHANGED."""
+# r3.3 (2026-10-28): the launch waits for the model load to complete; file -> {name: why}
+R33_CHANGED = {
+    f"{BENCH}/launch.py": {
+        "load_model_and_fingerprint": "waits for the load reply (up to 300 s), refuses without one, reads the "
+                                      "split only after 'llama-server started', exactly one llama-server start"},
+}
+R32B = "f3917b1"                   # the r3.2b code commit (prereg §11 r3.2 table)
+NIGHT = f"{BENCH}/night.py"
+
+
+def unchanged_except(ref: str, allowed: dict) -> None:
+    """Every frozen artifact byte-identical to ``ref``, except the files in
+    ``allowed``, where exactly the listed top-level names differ."""
     from track4_red_team.bench import outcomes as oc
     for path in oc.SCORING_FILES:
         rel = path.relative_to(ROOT).as_posix()
-        out = subprocess.run(["git", "show", f"{R31}:{rel}"], cwd=ROOT, capture_output=True, check=True)
+        out = subprocess.run(["git", "show", f"{ref}:{rel}"], cwd=ROOT, capture_output=True, check=True)
         before_src = out.stdout.decode("utf-8").replace("\r\n", "\n")
-        if rel not in R32B_CHANGED:
-            assert now(rel) == before_src, f"{rel} changed since r3.1"
+        if rel not in allowed:
+            assert now(rel) == before_src, f"{rel} changed since {ref}"
             continue
         before, after = top_level(before_src), top_level(now(rel))
         differ = {n for n in set(before) | set(after) if before.get(n) != after.get(n)}
-        assert differ == set(R32B_CHANGED[rel]), f"{rel}: r3.2b changed {sorted(differ)}"
+        assert differ == set(allowed[rel]), f"{rel}: changed {sorted(differ)} since {ref}"
+
+
+def test_r31_artifacts_unchanged_since_r31():
+    """r3.2 is reporting only, r3.2b adds only the P2 extraction observer and r3.3 changes
+    only the launch's model load: every r3.1 frozen artifact is byte-identical to cad9d99,
+    except the names listed in R32B_CHANGED and R33_CHANGED."""
+    allowed = {rel: {**R32B_CHANGED.get(rel, {}), **R33_CHANGED.get(rel, {})}
+               for rel in set(R32B_CHANGED) | set(R33_CHANGED)}
+    unchanged_except(R31, allowed)
+
+
+def test_r32_artifacts_unchanged_since_r32():
+    """r3.3: only launch.py's load function differs from the r3.2 table (f3917b1); every
+    scoring file is byte-identical. night.py is new, and stays outside the header set
+    (outcomes.SCORING_FILES unchanged): it records its own SHA-256 in night.jsonl."""
+    from track4_red_team.bench import outcomes as oc
+    unchanged_except(R32B, R33_CHANGED)
+    new = subprocess.run(["git", "cat-file", "-e", f"{R32B}:{NIGHT}"], cwd=ROOT, capture_output=True)
+    assert new.returncode != 0, "night.py already existed at r3.2"
+    assert (ROOT / NIGHT).exists() and ROOT / NIGHT not in oc.SCORING_FILES

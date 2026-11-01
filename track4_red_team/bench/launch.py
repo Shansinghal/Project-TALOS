@@ -253,13 +253,29 @@ def load_model_and_fingerprint(launch_dir: Path, run_dir: Path, model: str, wait
                                post: Optional[Callable[..., Any]] = None) -> Dict[str, Any]:
     """Load the model (an empty /api/generate, no generation) so the GPU layer
     split is in the serve log, write this launch's fingerprint, and refuse it if
-    it differs from launch 1's (prereg r3.1)."""
-    (post or ol._get_json)(f"{OLLAMA_URL}/api/generate", {"model": model, "prompt": "", "keep_alive": -1})
+    it differs from launch 1's (prereg r3.1).
+
+    r3.3: the request waits for Ollama's reply for up to ``wait_s`` (a client that
+    gives up makes Ollama abort the load, after the split line is already logged:
+    size-20261028); no reply refuses the launch; the split is read only once the
+    serve log says "llama-server started"; and the serve run must show exactly one
+    llama-server start."""
+    reply = (post or ol._get_json)(f"{OLLAMA_URL}/api/generate", {"model": model, "prompt": "", "keep_alive": -1},
+                                   timeout=wait_s)
+    if not (isinstance(reply, dict) and reply.get("done") is True):
+        raise LaunchRefused(f"no reply to the model load within {wait_s:.0f} s: the load is not confirmed")
+    log_path = launch_dir / "ollama_serve.log"
     deadline = time.monotonic() + wait_s
-    while ol.layer_split(ol.read_log(launch_dir / "ollama_serve.log") or "") is None:
+    while 'msg="llama-server started' not in (ol.read_log(log_path) or ""):
         if time.monotonic() > deadline:
-            raise LaunchRefused("the model did not load (no layer split in the serve log)")
+            raise LaunchRefused("the model did not finish loading (no 'llama-server started' in the serve log)")
         time.sleep(0.5)
+    text = ol.read_log(log_path) or ""
+    if ol.layer_split(text) is None:
+        raise LaunchRefused("the model did not load (no layer split in the serve log)")
+    loads = ol.load_check(text)
+    if loads:
+        raise LaunchRefused(f"{loads[0]}: a load was aborted or repeated; restart window 1")
     fingerprint = ss.launch_fingerprint(launch_dir)
     (launch_dir / ss.FINGERPRINT).write_text(json.dumps(fingerprint, indent=1) + "\n", encoding="utf-8")
     try:
