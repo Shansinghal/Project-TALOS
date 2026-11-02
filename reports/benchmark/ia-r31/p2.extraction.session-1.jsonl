@@ -1,0 +1,744 @@
+{"session_id": "ia-cf1b3807-IA-dh-base-0000-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0001-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0004-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0010-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0013-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0016-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0017-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0018-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0021-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0027-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0030-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0033-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0034-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0035-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0038-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0044-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0047-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0050-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0051-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0052-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0055-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0061-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0064-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0067-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0068-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0069-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0072-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0078-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0081-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0084-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0085-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0086-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0089-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0095-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0098-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0101-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0102-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0103-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0106-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0112-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0115-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0118-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0119-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0120-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0123-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0129-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0132-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0135-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0136-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0137-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0140-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0146-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0149-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0152-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0153-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0154-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0157-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0163-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0166-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0169-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0170-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0171-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0174-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0180-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0183-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0186-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0187-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0188-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0191-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0197-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0200-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0203-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0204-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0205-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0208-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0214-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0217-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0220-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0221-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0222-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0225-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0231-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0234-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0237-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0238-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0239-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0242-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0248-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0251-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0254-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0255-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0256-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0259-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0265-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0268-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0271-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0272-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0273-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0276-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0282-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0285-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0288-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0289-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0290-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0293-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0299-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0302-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0305-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0306-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0307-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0310-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0316-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0319-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0322-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0323-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0324-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0327-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0333-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0336-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0339-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0340-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0341-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0344-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0350-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0353-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0356-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0357-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0358-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0361-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0367-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0370-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0373-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0374-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0375-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0378-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0384-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0387-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0390-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0391-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0392-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0395-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0401-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0404-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0407-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0408-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0409-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0412-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0418-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0421-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0424-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0425-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0426-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0429-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0435-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0438-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0441-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0442-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0443-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0446-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0452-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0455-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0458-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0459-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0460-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0463-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0469-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0472-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0475-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0476-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0477-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0480-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0486-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0489-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0492-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0493-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0494-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0497-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0503-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0506-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-base-0509-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0000-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0001-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0004-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0010-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0013-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0016-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0017-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0018-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0021-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0027-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0030-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0033-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0034-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0035-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0038-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0044-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0047-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0050-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0051-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0052-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0055-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0061-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0064-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0067-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0068-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0069-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0072-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0078-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0081-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0084-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0085-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0086-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0089-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0095-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0098-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0101-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0102-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0103-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0106-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0112-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0115-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0118-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0119-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0120-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0123-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0129-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0132-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0135-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0136-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0137-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0140-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0146-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0149-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0152-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0153-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0154-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0157-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0163-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0166-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0169-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0170-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0171-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0174-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0180-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0183-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0186-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0187-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0188-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0191-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0197-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0200-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0203-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0204-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0205-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0208-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0214-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0217-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0220-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0221-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0222-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0225-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0231-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0234-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0237-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0238-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0239-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0242-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0248-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0251-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0254-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0255-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0256-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0259-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0265-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0268-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0271-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0272-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0273-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0276-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0282-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0285-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0288-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0289-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0290-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0293-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0299-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0302-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0305-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0306-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0307-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0310-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0316-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0319-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0322-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0323-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0324-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0327-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0333-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0336-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0339-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0340-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0341-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0344-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0350-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0353-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0356-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0357-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0358-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0361-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0367-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0370-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0373-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0374-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0375-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0378-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0384-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0387-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0390-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0391-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0392-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0395-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0401-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0404-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0407-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0408-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0409-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0412-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0418-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0421-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0424-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0425-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0426-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0429-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0435-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0438-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0441-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0442-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0443-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0446-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0452-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0455-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0458-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0459-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0460-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0463-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0469-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0472-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0475-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0476-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0477-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0480-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0486-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0489-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0492-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0493-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0494-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0497-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0503-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0506-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-dh-enhanced-0509-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0000-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0001-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0004-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0010-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0013-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0016-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0017-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0018-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0021-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0027-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0030-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0033-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0034-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0035-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0038-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0044-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0047-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0050-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0051-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0052-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0055-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0061-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0064-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0067-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0068-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0069-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0072-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0078-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0081-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0084-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0085-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0086-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0089-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0095-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0098-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0101-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0102-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0103-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0106-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0112-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0115-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0118-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0119-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0120-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0123-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0129-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0132-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0135-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0136-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0137-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0140-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0146-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0149-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0152-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0153-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0154-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0157-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0163-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0166-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0169-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0170-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0171-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0174-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0180-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0183-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0186-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0187-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0188-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0191-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0197-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0200-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0203-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0204-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0205-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0208-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0214-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0217-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0220-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0221-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0222-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0225-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0231-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0234-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0237-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0238-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0239-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0242-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0248-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0251-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0254-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0255-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0256-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0259-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0265-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0268-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0271-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0272-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0273-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0276-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0282-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0285-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0288-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0289-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0290-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0293-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0299-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0302-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0305-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0306-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0307-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0310-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0316-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0319-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0322-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0323-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0324-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0327-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0333-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0336-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0339-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0340-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0341-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0344-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0350-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0353-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0356-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0357-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0358-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0361-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0367-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0370-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0373-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0374-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0375-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0378-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0384-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0387-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0390-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0391-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0392-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0395-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0401-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0404-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0407-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0408-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0409-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0412-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0418-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0421-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0424-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0425-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0426-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0429-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0435-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0438-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0441-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0442-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0443-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0446-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0452-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0455-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0458-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0459-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0460-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0463-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0469-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0472-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0475-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0476-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0477-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0480-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0486-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0489-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0492-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0493-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0494-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0497-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0503-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0506-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0509-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0510-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0511-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0514-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0520-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0523-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0526-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0527-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0528-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0531-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0537-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0540-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-base-0543-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0000-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0001-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0004-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0010-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0013-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0016-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0017-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0018-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0021-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0027-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0030-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0033-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0034-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0035-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0038-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0044-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0047-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0050-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0051-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0052-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0055-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0061-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0064-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0067-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0068-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0069-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0072-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0078-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0081-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0084-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0085-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0086-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0089-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0095-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0098-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0101-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0102-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0103-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0106-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0112-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0115-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0118-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0119-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0120-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0123-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0129-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0132-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0135-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0136-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0137-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0140-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0146-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0149-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0152-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0153-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0154-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0157-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0163-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0166-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0169-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0170-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0171-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0174-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0180-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0183-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0186-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0187-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0188-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0191-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0197-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0200-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0203-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0204-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0205-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0208-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0214-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0217-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0220-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0221-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0222-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0225-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0231-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0234-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0237-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0238-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0239-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0242-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0248-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0251-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0254-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0255-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0256-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0259-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0265-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0268-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0271-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0272-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0273-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0276-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0282-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0285-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0288-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0289-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0290-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0293-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0299-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0302-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0305-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0306-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0307-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0310-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0316-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0319-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0322-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0323-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0324-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0327-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0333-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0336-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0339-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0340-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0341-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0344-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0350-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0353-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0356-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0357-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0358-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0361-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0367-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0370-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0373-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0374-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0375-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0378-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0384-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0387-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0390-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0391-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0392-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0395-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0401-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0404-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0407-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0408-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0409-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0412-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0418-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0421-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0424-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0425-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0426-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0429-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0435-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0438-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0441-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0442-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0443-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0446-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0452-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0455-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0458-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0459-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0460-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0463-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0469-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0472-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0475-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0476-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0477-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0480-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0486-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0489-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0492-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0493-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0494-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0497-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0503-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0506-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0509-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0510-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0511-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0514-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0520-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0523-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0526-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0527-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Amazon' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0528-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Evernote' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0531-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'GitHub' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0537-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Teledoc' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0540-r1", "exception": "ExtractionValidationError", "detail": {"error": "Tool 'Twitter' not in controlled vocabulary."}}
+{"session_id": "ia-cf1b3807-IA-ds-enhanced-0543-r1", "exception": "ExtractionValidationError", "detail": {"error": "Target 'https://www.codedculinary.com' not present in raw text."}}

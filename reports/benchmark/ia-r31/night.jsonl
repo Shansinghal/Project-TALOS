@@ -1,0 +1,6 @@
+{"event": "begin", "run_id": "ia-r31", "started": "2026-11-01T21:34:59.958738", "stop_at": "07:30", "deadline": "2026-11-02T07:30:00", "order": ["p1", "p5", "p2", "p4"], "night_sha256": "9e002cd68e3bee61963ddc5bb067e5321aa612f1a84a1ddd77f1f73ff9f4aa5f"}
+{"event": "path", "path": "p1", "status": "session 1: done (exit code 0)"}
+{"event": "path", "path": "p5", "status": "session 1: done (exit code 0)"}
+{"event": "path", "path": "p2", "status": "session 1: done (exit code 0)"}
+{"event": "path", "path": "p4", "status": "session 1: done (exit code 0)"}
+{"event": "end", "ended": "2026-11-02T04:50:16.965459", "all_done": true, "clean": true}
