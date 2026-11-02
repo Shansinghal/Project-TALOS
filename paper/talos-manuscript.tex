@@ -215,7 +215,7 @@ Fail-open converts a guard failure into a bypass whenever the attacker can trigg
 \begin{itemize}
 \item a \textbf{capability ledger} extracted from the first user message and frozen for the session, then cross-referenced against targets (URLs, e-mail addresses, shell commands) found in tool output, a simplified, session-frozen policy in the spirit of \citet{shi2025progent} and \citet{debenedetti2025camel} (it checks targets in tool \emph{outputs}, which is detection, not information-flow control);
 \item a \textbf{quarantined guard}: a local 3.8B-parameter model that analyses tool output in sliding-window chunks and returns a verdict and a sanitized summary, as in the sanitizer line of work \citep{bhagwatkar2025firewalls,shi2025promptarmor,wang2025datafilter}; the guard service also runs a deterministic heuristic pre-scan before invoking the model;
-\item a \textbf{cascade}: regular expressions and an INT8 DeBERTa prompt-injection classifier \citep{protectai_deberta} screen internal agent turns on the fast path, and the same classifier gates an optional size-gated bypass of the guard's rewrite step on egress (disabled in the baseline measurements), as in \citet{cascade2026,chennabasappa2025llamafirewall};
+\item a \textbf{cascade}: regular expressions and a DeBERTa prompt-injection classifier (FP32 ONNX export) \citep{protectai_deberta} screen internal agent turns on the fast path, and the same classifier gates an optional size-gated bypass of the guard's rewrite step on egress (disabled in the baseline measurements), as in \citet{cascade2026,chennabasappa2025llamafirewall};
 \item a \textbf{deterministic backstop} that blocks egress content mentioning any e-mail address or URL host outside the ledger; and
 \item a \textbf{fail-closed} design intent: errors, timeouts, and unparseable output should block.
 \end{itemize}
@@ -230,7 +230,8 @@ Table~\ref{tab:env} lists the configuration used for all measurements. Because o
 Item & Value\\
 \midrule
 Guard and upstream model & 3.8B-parameter model (phi4-mini) served by Ollama 0.34.2\\
-Fast-path classifier & ProtectAI DeBERTa-v3 prompt-injection v2, INT8 ONNX, CPU, 512-token window\\
+Ollama during the real-guard control & 1 parallel slot, 4096 tokens per request, 23 of 33 layers on the GPU (inferred; see note)\\
+Fast-path classifier & ProtectAI DeBERTa-v3 prompt-injection v2, FP32 ONNX export (Protect AI revision \texttt{69d3788}, SHA-256 \texttt{f0ea7f23}\ldots), ONNX Runtime 1.30.0, CPU, 512-token window\\
 Guard concurrency & 2 chunk slots (hardware-profiled)\\
 Per-chunk / total scan timeout & 120\,s / 300\,s\\
 Maximum tool content & 300{,}000 characters\\
@@ -238,6 +239,8 @@ GPU & NVIDIA RTX 3050, 4\,GB\\
 State store & Redis in deployment; an in-process Redis replacement (fakeredis) in all fault-matrix runs (Section~\ref{sec:method})\\
 \bottomrule
 \end{tabular}
+\par\smallskip
+{\footnotesize Note: inferred from the Ollama server log: the control started within that session, 35\,s after the model loaded; the control's result header does not record it.\par}
 \end{table}
 
 %% =====================================================================
