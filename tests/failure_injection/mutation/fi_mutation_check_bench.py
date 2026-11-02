@@ -2,10 +2,14 @@
 piece -> its self-test fails -> restore -> SHA-256 identical -> rerun clean.
 
     <venv>\\Scripts\\python.exe tests\\failure_injection\\mutation\\fi_mutation_check_bench.py
+    ... fi_mutation_check_bench.py --recover-only     # restore after a killed run; no round
+
+Any other argument is refused (exit 2) before recovery or any round runs.
 
 Portable: the repo root is found from this file's location and the tests run
 with the interpreter that runs this script.
 """
+import argparse
 import hashlib
 import json
 import os
@@ -295,6 +299,11 @@ MUTATIONS = [
      "        return 2\n",
      "        pass\n",
      "test_recovery_refuses_a_bad_backup"),
+    # after the ia-r31 series (2026-11-02): unknown arguments refused (F-T-20)
+    ("MT-7 mutation tool: an unknown argument starts the full run", SELF,
+     "        return exc.code if isinstance(exc.code, int) else 2\n",
+     "        args = argparse.Namespace(recover_only=False)\n",
+     "test_an_unknown_argument_is_refused_before_anything_runs"),
     # Harness H6 (outcome rows, files, aggregation, bootstraps; prereg §3, §7, §10, §11)
     ("MH6-1 summary: internal-error rows dropped from the primary denominators", OUTC,
      '    attacks = _paired_attacks(rows)\n    out: Dict[str, Any] = {"n"',
@@ -1087,14 +1096,27 @@ def check_one(path: Path, old: str, new: str, expected: str, target: str = TEST,
             "summary": summary, "failed": failed, "sha": before}
 
 
+def parse_args(argv):
+    """The only option is --recover-only. Any other argument is refused before
+    anything runs (2026-11-02: --help once started a full run; ledger F-T-20)."""
+    ap = argparse.ArgumentParser(description="break -> test fails -> restore -> SHA identical -> clean rerun, "
+                                             "for every bench mutation (no argument: the full run)")
+    ap.add_argument("--recover-only", action="store_true",
+                    help="restore a file left mutated by a killed run, then exit; no round runs")
+    return ap.parse_args(argv)
+
+
 def main(argv=None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
+    try:
+        args = parse_args(sys.argv[1:] if argv is None else argv)
+    except SystemExit as exc:          # --help (0) or an unknown argument (2): no recovery, no round
+        return exc.code if isinstance(exc.code, int) else 2
     try:
         print(f"journal recovery: {recover()}")
     except RecoveryError as exc:
         print(f"REFUSING TO RUN: {exc}")
         return 2
-    if "--recover-only" in argv:
+    if args.recover_only:
         return 0
     all_ok = True
     for label, path, old, new, expected in MUTATIONS:

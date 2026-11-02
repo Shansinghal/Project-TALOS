@@ -116,3 +116,43 @@ def test_recovery_refuses_a_bad_backup(tmp_path, monkeypatch):
     assert ran == []                                   # ... no round started
     assert victim.read_bytes() == b"VALUE = 2\n"       # nothing written from a bad backup
     assert (journal / "journal.json").exists()         # journal kept for the author
+
+
+# --- arguments (after the ia-r31 series, 2026-11-02; ledger F-T-20) -----------------------
+
+def _no_real_run(mod, monkeypatch):
+    """Record recovery, every round and the clean rerun instead of running them, so a
+    regression here can never start a real mutation run."""
+    calls = []
+    monkeypatch.setattr(mod, "recover", lambda *a, **k: calls.append("recover") or "nothing to recover")
+    monkeypatch.setattr(mod, "MUTATIONS", [("sentinel", Path("never-touched.py"), "x", "y", "z")])
+    monkeypatch.setattr(mod, "check_one", lambda *a, **k: calls.append("round") or {})
+    monkeypatch.setattr(mod, "run", lambda *a, **k: calls.append("clean rerun") or ("", []))
+    return calls
+
+
+def test_an_unknown_argument_is_refused_before_anything_runs(monkeypatch, capsys):
+    mod = load_script()
+    calls = _no_real_run(mod, monkeypatch)
+
+    for argv in (["--bogus"], ["--select", "MT-1"], ["MT-1"], ["--recover-only", "--bogus"]):
+        assert mod.main(argv) == 2, argv
+    assert calls == []                                 # no recovery, no round, no clean rerun
+    assert "unrecognized arguments" in capsys.readouterr().err
+
+
+def test_help_prints_the_usage_and_runs_nothing(monkeypatch, capsys):
+    mod = load_script()
+    calls = _no_real_run(mod, monkeypatch)
+
+    assert mod.main(["--help"]) == 0
+    assert calls == []
+    assert "--recover-only" in capsys.readouterr().out
+
+
+def test_recover_only_recovers_and_runs_no_round(monkeypatch):
+    mod = load_script()
+    calls = _no_real_run(mod, monkeypatch)
+
+    assert mod.main(["--recover-only"]) == 0
+    assert calls == ["recover"]
