@@ -283,6 +283,13 @@ Then record the DeBERTa file's size and SHA-256 (F-ENV-7), and run the pilot's t
 7. **Adaptive attacks** against the **deployed egress path** (D-7; the size-gated bypass path is inert, because `source_domain` is never set). Pre-register them before running.
 8. Runs of record on the machine of record; ledger rows F-BEN-*; write §"Detection performance" (manuscript l. 568) with n and CIs.
 
+### 7.1a After the InjecAgent series (runs of record `ia-r31`, complete 2026-11-02; ledger F-RUN-1) — listed, not started
+1. **Mutation script refuses unknown arguments.** `tests/failure_injection/mutation/fi_mutation_check_bench.py` ignores any argument except `--recover-only`, so `--help` started a full run (ledger F-T-20). Make it reject unknown arguments, with a test and a mutation.
+2. **`.claude-code/` docs update** (`Architecture.md`, `Implementation/Project_Flow.md`, `Test.md`, `Prompt.md`): bring them up to r3.3 and the completed series at the next milestone.
+3. **Serve-log size.** `reports/benchmark/ia-r31/launch-1/ollama_serve.log` is 85 MB (one log for the whole night; GitHub warns above 50 MB, refuses above 100 MB). Before the next benchmark, plan for Git LFS or per-path logs.
+4. **D-21 decision:** whether to build the optional Track 2 component evaluation (prereg §8a) as a separate series.
+5. **NotInject next** (licence first; §7.1 item 6).
+
 ### 7.2 C5 cross-gateway audit (WS1) — not built
 - **Targets** (D-2):
   - LiteLLM 1.105.1 (judge guardrail and generic guardrail API);
