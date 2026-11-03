@@ -2,7 +2,7 @@
 
 **For:** Shantanu, who takes over **C5, the cross-gateway audit**, on the development machine. **From:** the machine of record (Pranav).
 
-**This file is the only place for current status and next steps** (from 2026-11-03). The other documents keep the design, plans, decisions and evidence. `PROJECT_TALOS_CONTEXT.md`'s header points here. Until the proposed `AGENTS.md` update is approved, `AGENTS.md` §2 still names the context file for task state. If you find a document that disagrees with this file, report the conflict; don't resolve it yourself.
+**This file is the only place for current status and next steps** (from 2026-11-03). The other documents keep the design, plans, decisions and evidence. `PROJECT_TALOS_CONTEXT.md`'s header points here, and `AGENTS.md` §2 names this file for task state (approved by P. Vaish 2026-11-03; the AGENTS.md commit precedes this line's commit). If you find a document that disagrees with this file, report the conflict; don't resolve it yourself.
 
 **Read `AGENTS.md` before doing anything.** It is the working contract.
 
@@ -169,7 +169,7 @@ Also open according to the decision logs (not verified otherwise):
 - D-12, spotlighting and Prompt Guard 2 baselines (`BENCHMARK_DESIGN.md` §7).
 - D-15, Shantanu's agreement (§3).
 - Whether and how the benchmark results go into the manuscript.
-- Approval of the proposed `AGENTS.md` update.
+- The benchmark scope decision also covers DeBERTa alone as a possible baseline. NotInject follows the frozen prereg r3.4 §6 (`BENCHMARK_DESIGN.md` §3, NotInject row).
 
 ---
 
