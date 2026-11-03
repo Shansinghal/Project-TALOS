@@ -14,12 +14,17 @@ Project Talos is a **reference AI gateway built as a research instrument**, not 
   - **On the machine of record** the research repo is the remote **`TALOS`**, and local `PranavVaish` tracks `TALOS/PranavVaish`. `origin` there is `PranavVaish/Project-Talos` and is **never pushed to**. Every git command for this machine names `TALOS` explicitly; remotes are not renamed. (On the development machine the research repo is `origin`; HANDOFF §2.)
   - **Sync by merge only:** `git merge --ff-only TALOS/ShantanuSinghal`, or a normal merge if the branches have diverged. Never rebase or squash.
   - **The final merge into `main` must be a true merge commit** (`git merge --no-ff`), never a fast-forward, squash or rebase.
+- **Ownership and editing (D-25, 2026-11-03; approved by P. Vaish; detail in HANDOFF "Ownership and editing rules (D-25)").**
+  - **C5 and the paper:** Shantanu owns C5. He edits `paper/talos-manuscript.tex` and `paper/talos-refs.bib` for C5 (Batch C) and the final items (Batch D), only from VERIFIED ledger rows; Pranav reviews the numbers.
+  - **Detection section (Batch B): deferred.** Its owner and timing will be decided later. Until then nobody edits it or its related lines, which are listed in HANDOFF.
+  - **Ledger:** Pranav owns the existing rows and the benchmark facts. Shantanu adds C5 facts only as `F-C5-n` rows in the final section, "C5 (owner: Shantanu)".
+  - **HANDOFF:** each person edits only their own status section.
 - **Machines.** i5-14450HX / RTX 3050 6 GB = development machine (code, tests, sizing pilot; never paper numbers). **i5-13500H / RTX 3050 4 GB = machine of record** (Windows, Python 3.11.9, `D:\Project Talos`; every number in the paper).
 - **The instrument is not the contribution.** Every architectural component has prior art (see `docs/agent/Architecture.md` §8, the "Differs from" entry under each contribution). The contributions are C1–C5 (see `docs/agent/Architecture.md`).
 
 ## 2. Authoritative sources (precedence order)
 
-1. **`talos-manuscript.tex`** (with `talos-refs.bib`; working copy in `paper/` since 2026-10-17, also on Overleaf) — authoritative for *what we may claim*: contributions **C1–C5**, the frozen outcome labels, and all reported numbers.
+1. **`talos-manuscript.tex`** (with `talos-refs.bib`, in `paper/` since 2026-10-17). The repo copy is the master (D-25). Overleaf is for compiling only and is updated by uploading the repo files; nobody edits in Overleaf first, and there is no local LaTeX build. It is authoritative for *what we may claim*: contributions **C1–C5**, the frozen outcome labels, and all reported numbers.
 2. **`TALOS_PAPER_FACTS_LEDGER.md`** — authoritative for *verified facts*: every number with its source file and status. **No claim enters the paper unless it is a VERIFIED row here.**
 3. **`HANDOFF.md`** — authoritative for *task state*: the only place for current status and next steps (since 2026-11-03). `PROJECT_TALOS_CONTEXT.md` is project background and history; its header points to `HANDOFF.md`.
 4. **`docs/TALOS_BUILD_AND_TEST_ROADMAP.md`** — historical phase plan (Phase 0→10, as of 2026-10-17); its status lines are not maintained.

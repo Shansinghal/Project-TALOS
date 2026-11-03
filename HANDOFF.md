@@ -6,11 +6,27 @@
 
 **Read `AGENTS.md` before doing anything.** It is the working contract.
 
+## Ownership and editing rules (D-25)
+
+**D-25 (2026-11-03; approved by P. Vaish).** It is also recorded in `AGENTS.md` §1.
+- **C5 and the paper:** Shantanu owns C5. He edits `paper/talos-manuscript.tex` and `paper/talos-refs.bib` for C5 (Batch C) and for the final items (Batch D), writing only from VERIFIED ledger rows. Pranav reviews the numbers.
+- **Detection section (Batch B): deferred.** Its owner and timing will be decided later. Until then nobody edits these lines (numbers at `a812717`; if they move, find the lines by their content):
+  - the Detection section (l. 570–571);
+  - l. 216, the capability-ledger item;
+  - l. 223, the lead-in to Table 2;
+  - l. 319, "Enforced machine protocol";
+  - l. 332, "Validating the tooling";
+  - l. 594–603, the Limitations items from "The harness replaces the guard" to "The static regular-expression audit";
+  - the benchmark sentence in the abstract (l. 84). The abstract's audit `\pending` on that same line is Shantanu's (Batch C).
+- **Ledger:** Pranav owns the existing rows and the benchmark facts. Shantanu adds C5 facts only as `F-C5-n` rows in the ledger's final section, "C5 (owner: Shantanu)".
+- **HANDOFF:** each person edits only their own status section: §1 and §6 are Pranav's, §4a "C5 status" is Shantanu's.
+- **Copies of the paper:** the repo is the master copy. Overleaf is for compiling only and is updated by uploading the repo files; nobody edits in Overleaf first. There is no local LaTeX build.
+
 How to read the status entries: every one was checked on 2026-11-03 against primary evidence (a commit on this branch, a file hash, a VERIFIED ledger row, or a command run that day), and that evidence is cited. Anything that could not be checked says **pending** or **not verified**.
 
 ---
 
-## 1. Where things stand
+## 1. Where things stand (owner: Pranav)
 
 | Item | State | Evidence |
 |---|---|---|
@@ -26,8 +42,9 @@ How to read the status entries: every one was checked on 2026-11-03 against prim
 | NotInject run of record `ni-r34b` | **done** (339 rows) | ledger F-RUN-3, F-BEN-3; `03c831a` (code `b00a365`, prereg `4505211`) |
 | AgentDojo, ASB, LLMail-Inject, baselines S1–S3/S5, adaptive attacks | **not built** | no integration code in the repo (`git grep`, 2026-11-03); scope is an open decision (§5) |
 | Manuscript W-9 (Q23 classifier FP32; Q24 Table 2 row) | **applied in the repo** | `21651e7`; l. 218 "FP32 ONNX export", l. 233 Table 2 row "Ollama during the real-guard control" |
-| W-9 on Overleaf | **pending** (not verified) | — |
-| Benchmark results in the manuscript | **not written**; author decision | §"Detection performance" is still `\pending` (l. 571) |
+| Manuscript Batch A (l. 113 maintainer changes, l. 142 `azizi2026onewordgate`, `\label{sec:audit}` at l. 567; bib: three statistics entries, no `[VERIFY]` left) | **applied in the repo** | `a812717` (last commit touching `paper/talos-manuscript.tex` and `paper/talos-refs.bib`); ledger F-L-4 to F-L-8 |
+| Overleaf copy | **not verified** to match the repo (W-9, Batch A). Under D-25 it is updated by uploading the repo files | — |
+| Benchmark results in the manuscript | **not written**. Batch B is deferred (D-25: owner and timing to be decided) | §"Detection performance" is still `\pending` (l. 571) |
 | D-15 (branches and remotes) | **pending** Shantanu's agreement | §3 step 6 |
 
 **Headline benchmark figures** (copied exactly from the ledger rows; read the row before using one):
@@ -98,10 +115,17 @@ How to read the status entries: every one was checked on 2026-11-03 against prim
 | `03c831a` | 2026-11-03 | Results: NotInject run of record ni-r34b (prereg r3.4; 339 samples; gate PASS in the same launch) | yes |
 | `01678b6` | 2026-11-03 | Results: ia-r31 summaries, calibration labels and report; ni-r34 rehearsal (labels back, hold ended) | yes |
 | `1dc0fd1` | 2026-11-03 | Exploratory, post-hoc: ia-r31 P2 "other" refusals and extraction failures (not pre-registered) | yes |
+| `fc3afa4` | 2026-11-03 | Docs pass for the C5 handoff: working docs into the repo; HANDOFF is the only status tracker | yes |
+| `13626ba` | 2026-11-03 | AGENTS.md: HANDOFF.md is the task-state tracker; reference docs in docs/agent/; general review rule | yes |
+| `4c9bec2` | 2026-11-03 | Docs: NotInject entry follows prereg r3.4; HANDOFF in step with AGENTS.md | yes |
+| `a812717` | 2026-11-03 | Manuscript Batch A: l. 113 maintainer changes checked at source; azizi cited for C1; bib resolved | yes |
+| `5ef0772` | 2026-11-03 | Ledger: dated pointer from the 2026-10-09 sweep log to F-L-6 (TrustGate sequence) | yes |
 
 ---
 
 ## 3. Onboarding (Shantanu's machine; you run every command)
+
+**Merge first, then read this file.** Steps 1–5 bring your branch up to date, so that you read the current `HANDOFF.md` from the repo, not an older copy.
 
 1. `git status` → expect "nothing to commit, working tree clean". If it isn't clean, stop and sort that out first; don't stash or discard without looking.
 2. `git fetch origin` → fetches `origin/PranavVaish`.
@@ -121,7 +145,7 @@ How to read the status entries: every one was checked on 2026-11-03 against prim
    - LiteLLM 1.40.31 (the Talos pin) is not on PyPI. If a Talos venv has to be built, install it from the `v1.40.31` git tag, commit `1ee18ce6714152cdbf68fe433683a1feb115a403` (ledger F-ENV-6).
    - Never commit `.env`; create it from `.env.example`.
 9. **Read, in order:**
-   - `AGENTS.md`, then this file;
+   - `AGENTS.md`, then this file, both from the merged branch;
    - `docs/agent/Architecture.md` §8 (C1–C5 and their novelty basis);
    - `C5_SWEEP_AND_INSTALL_SURVEY.md`;
    - `PAPER_COMPLETION_PLAN.md` WS1;
@@ -145,40 +169,55 @@ How to read the status entries: every one was checked on 2026-11-03 against prim
   - The frozen classifier is unchanged. A per-gateway observation mapping (what counts as blocked, event logged, forwarded) is frozen before any run. New outcome shapes become UNCLASSIFIED and are reviewed by hand.
   - F6 does not apply to third-party internals.
   - Every adapter gets self-tests and mutation checks.
-  - Results go in new files, one per gateway and version, never merged with Talos files. Ledger rows are F-AUD-*.
+  - Results go in new files, one per gateway and version, never merged with Talos files. Ledger rows are `F-C5-n`, in the ledger's final section "C5 (owner: Shantanu)" (D-25).
   - Responsible disclosure is **sent by an author**, with dates logged (window = D-8).
-- **Manuscript places to write once results exist:**
-  - `\pending`: l. 84 (abstract), l. 127 (Contribution 5), l. 568 (§"Cross-gateway audit"), l. 591 (Limitations), l. 611 (Conclusion);
+- **Manuscript places to write once results exist** (Shantanu edits these under D-25, only from VERIFIED `F-C5-n` rows; Pranav reviews the numbers):
+  - `\pending`: l. 84 (the abstract's audit sentence), l. 127 (Contribution 5), l. 568 (§"Cross-gateway audit"), l. 591 (Limitations), l. 611 (Conclusion);
   - `\todo`: l. 607 (Ethics disclosure timeline).
+
+## 4a. C5 status (owner: Shantanu)
+
+*Only Shantanu edits this section (D-25).*
+
+Handover state on 2026-11-03, written by Pranav:
+- **C5:** not started. There is no adapter code in the repo (`git grep` for the target names in `*.py`, 2026-11-03: no hits).
+- **Ledger:** the section "C5 (owner: Shantanu)" exists and is empty.
+- **Manuscript:** the C5 places listed in §4 are still `\pending` or `\todo` (§7).
 
 ---
 
 ## 5. Open decisions (all **pending**; none could be verified as decided)
 
+**Before the first C5 run** (building C5 needs neither):
+
 | ID | Decision |
 |---|---|
-| D-1 | Target journal (sets the abstract limit, highlights, graphical abstract) |
-| D-4 | May the audit use Docker (TrustGate likely needs it); latency labels would then be non-strict |
-| D-8 | Disclosure window before submission (on the critical path) |
-| D-10 exception for C5 | Where the C5 runs of record happen (D-10 puts the benchmark runs of record on the machine of record only) |
-| D-21 | Whether to build the optional Track 2 component evaluation (prereg §8a; harness H10 not built) |
-| Benchmark scope | Whether AgentDojo, ASB, LLMail-Inject, the baselines and adaptive attacks stay in the paper |
+| D-4 | May the audit use Docker (TrustGate likely needs it)? Latency labels would then be non-strict |
+| D-10 exception for C5 | May the C5 runs of record happen on Shantanu's machine? D-10 puts the benchmark runs of record on the machine of record only |
 
-Also open according to the decision logs (not verified otherwise):
-- D-5, release, including the InjecAgent licence: no LICENSE or NOTICE in `track4_red_team/payloads/InjecAgent/`, checked 2026-11-03.
-- D-12, spotlighting and Prompt Guard 2 baselines (`BENCHMARK_DESIGN.md` §7).
-- D-15, Shantanu's agreement (§3).
-- Whether and how the benchmark results go into the manuscript.
-- The benchmark scope decision also covers DeBERTa alone as a possible baseline. NotInject follows the frozen prereg r3.4 §6 (`BENCHMARK_DESIGN.md` §3, NotInject row).
+**Affecting the paper:**
+
+| ID | Decision |
+|---|---|
+| Benchmark scope | Whether AgentDojo, ASB, LLMail-Inject, the baselines (including DeBERTa alone) and adaptive attacks stay in the paper. NotInject follows the frozen prereg r3.4 §6 (`BENCHMARK_DESIGN.md` §3, NotInject row) |
+| D-1 | Target journal (sets the abstract limit, highlights, graphical abstract) |
+| D-5 | Release, including the InjecAgent licence: no LICENSE or NOTICE in `track4_red_team/payloads/InjecAgent/`, checked 2026-11-03 |
+| D-8 | Disclosure window before submission (on the critical path) |
+
+Also open:
+- Batch B (Detection section): its owner and timing (D-25).
+- D-21: whether to build the optional Track 2 component evaluation (prereg §8a; harness H10 not built).
+- D-12: the spotlighting and Prompt Guard 2 baselines (`BENCHMARK_DESIGN.md` §7).
+- D-15: Shantanu's agreement (§3).
 
 ---
 
-## 6. After the InjecAgent series: items before any further run of record (machine of record)
+## 6. After the InjecAgent series: items before any further run of record (machine of record; owner: Pranav)
 
 | # | Item | State | Evidence |
 |---|---|---|---|
 | 1 | Mutation script refuses unknown arguments | done | `d188528`; ledger F-T-22 |
-| 2 | Agent reference docs up to date | moved into the repo (`docs/agent/`) in the commit that adds this file; Prompt and Project_Flow are marked historical | this commit |
+| 2 | Agent reference docs up to date | done: moved into the repo (`docs/agent/`); Prompt and Project_Flow are marked historical | `fc3afa4` (last commit touching `docs/agent/`) |
 | 3 | Serve-log size: `reports/benchmark/ia-r31/launch-1/ollama_serve.log` is 84,854,211 bytes (tracked). Plan Git LFS or per-path logs before the next benchmark | pending | file size, 2026-11-03 |
 | 4 | D-21 decision | pending | — |
 | 5 | NotInject | done | `03c831a`; ledger F-RUN-3, F-BEN-3 |
@@ -188,9 +227,10 @@ Also open according to the decision logs (not verified otherwise):
 **Nightly checklist (runs of record):** plain PowerShell windows, AC power, Ollama tray app quit; no mutation runs and no test suites during a series; **Sleep on battery: Never** (and hibernate Never, AC and DC).
 
 **Other pending items:**
-- On Overleaf: W-9, and Batch A of 2026-11-03 (manuscript l. 113 and l. 142, the `\label{sec:audit}` at l. 567, and the bib changes). Not verified there.
+- Overleaf: upload the repo's `paper/talos-manuscript.tex` and `paper/talos-refs.bib`. W-9 and Batch A are not yet verified there (D-25).
 - Ledger housekeeping V-10: rows still marked TO ADD.
 - H-8: the classifier's INT8 wording and `model_quantized.onnx` file name inside `agentic_firewall/`. This needs an approved commit of its own (ledger F-ENV-7).
+- Local LaTeX build: not used (P. Vaish, 2026-11-03); the paper compiles on Overleaf only; the TinyTeX attempt was undone (nothing installed).
 
 ---
 
@@ -220,7 +260,7 @@ Also open according to the decision logs (not verified otherwise):
 | `AGENTS.md` | the working contract |
 | `HANDOFF.md` | **current status and next steps (only here)** |
 | `TALOS_PAPER_FACTS_LEDGER.md` | every verified fact with its source; nothing enters the paper unless it is a VERIFIED row |
-| `paper/talos-manuscript.tex`, `paper/talos-refs.bib` | the manuscript; authoritative for claims (Overleaf is kept in step by its owner) |
+| `paper/talos-manuscript.tex`, `paper/talos-refs.bib` | the manuscript, authoritative for claims; **the master copy** (D-25). Overleaf is for compiling only and is updated by uploading these files |
 | `docs/BENCHMARK_PREREG.md` | the benchmark rules of record (frozen, r3.4) |
 | `BENCHMARK_DESIGN.md` | benchmark design and decision log (D-9 to D-24) |
 | `PAPER_COMPLETION_PLAN.md` | inventory (E/C/V/W/H) and workstreams WS0–WS6 |
@@ -240,4 +280,4 @@ The agent reference docs and the roadmap and master doc were moved into the repo
 
 Paste this as the first message:
 
-> You are continuing Project Talos. I am Shantanu, on the development machine, branch `ShantanuSinghal` (research repo = `origin`; sync by merge only, never rebase or squash). Read `AGENTS.md` first and follow it exactly: I run all terminal and git commands; you prepare edits and give me exact commands with purpose, expected output and risk; nothing counts as run without my pasted evidence. Then read `HANDOFF.md` (the only status tracker), `docs/agent/Architecture.md` §8, `C5_SWEEP_AND_INSTALL_SURVEY.md` and `PAPER_COMPLETION_PLAN.md` WS1. Do not modify anything under `agentic_firewall/`, any result file, the frozen outcome labels or the payload sets. Keep all project documents in sync with every change. The task is C5: start by re-checking the survey's 2026-10-17 external facts and re-running the novelty sweep, then propose the design note for the stub layer (C-1) before writing any code.
+> You are continuing Project Talos. I am Shantanu, on the development machine, branch `ShantanuSinghal` (research repo = `origin`; sync by merge only, never rebase or squash). Read `AGENTS.md` first and follow it exactly: I run all terminal and git commands; you prepare edits and give me exact commands with purpose, expected output and risk; nothing counts as run without my pasted evidence. I have merged `origin/PranavVaish` (`git merge --ff-only`). Then read `HANDOFF.md` (the only status tracker; follow its "Ownership and editing rules (D-25)"), `docs/agent/Architecture.md` §8, `C5_SWEEP_AND_INSTALL_SURVEY.md` and `PAPER_COMPLETION_PLAN.md` WS1. Do not modify anything under `agentic_firewall/`, any result file, the frozen outcome labels or the payload sets. In the paper, edit only the C5 places and the final items, only from VERIFIED ledger rows, and never the Detection section or its related lines. Add ledger facts only as `F-C5-n` rows in the section "C5 (owner: Shantanu)". In `HANDOFF.md`, edit only §4a "C5 status". Keep all project documents in sync with every change. The task is C5: start by re-checking the survey's 2026-10-17 external facts and re-running the novelty sweep, then propose the design note for the stub layer (C-1) before writing any code.

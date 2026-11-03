@@ -1,7 +1,7 @@
 # Talos — Paper Facts Ledger
 
 Every verified fact the paper relies on, its source, its status, and where it goes in the manuscript.
-Updated each time a new PAPER FACTS block arrives. **Last updated: 2026-11-03** (Batch A: F-L-4 to F-L-8 checked at source; F-T-1/F-T-2 status; calibration labels and report F-CAL-1/2; exploratory, post-hoc rows F-EXP-1/2; dated note on F-BEN-1; commit IDs added to F-RUN-1/2/3, F-BEN-1/2/3, F-CAL-1/2, F-EXP-1/2; F-C4-1 status). Before that, 2026-10-17 (F-C4-5 floor breakdown; Q19–Q21 applied to the manuscript copy in `paper/`; bib verified; N-5b updated: LiteLLM #30971 closed unmerged, TrustGate reversed to always-fail-open; 2026-10-17 novelty sweep logged). Earlier: 2026-10-09 baseline LOCKED at `09c680e` (tag `baseline-locked`); B14 end-to-end folded in; Q1–Q18 applied; B14 co-headlined with B8.
+Updated each time a new PAPER FACTS block arrives. **Last updated: 2026-11-03** (handover: empty final section "C5 (owner: Shantanu)" for `F-C5-n` rows, D-25; Batch A: F-L-4 to F-L-8 checked at source; F-T-1/F-T-2 status; calibration labels and report F-CAL-1/2; exploratory, post-hoc rows F-EXP-1/2; dated note on F-BEN-1; commit IDs added to F-RUN-1/2/3, F-BEN-1/2/3, F-CAL-1/2, F-EXP-1/2; F-C4-1 status). Before that, 2026-10-17 (F-C4-5 floor breakdown; Q19–Q21 applied to the manuscript copy in `paper/`; bib verified; N-5b updated: LiteLLM #30971 closed unmerged, TrustGate reversed to always-fail-open; 2026-10-17 novelty sweep logged). Earlier: 2026-10-09 baseline LOCKED at `09c680e` (tag `baseline-locked`); B14 end-to-end folded in; Q1–Q18 applied; B14 co-headlined with B8.
 
 Status key:
 - **VERIFIED**: recomputed from raw result files or confirmed from code or vendor sources.
@@ -382,3 +382,10 @@ Before writing any prompt for a new experiment or contribution, and before every
 **Paper assembly**
 - [x] Draft compiles; matrix, B8, control sections written
 - [~] 18 queued edits (Q1–Q18) **applied to manuscript 2026-10-09** (this pass; pending user review + recompile) · [ ] Floor, audit, benchmark sections · [ ] Admin sections
+
+## C5 (owner: Shantanu)
+
+Created 2026-11-03 under D-25 (approved by P. Vaish). Shantanu adds C5 facts only here, as `F-C5-n` rows; all other rows are Pranav's. The rules are the same as for the rest of the ledger: every fact has its source and status, and nothing enters the paper unless it is a VERIFIED row.
+
+| ID | Fact | Source | Status |
+|---|---|---|---|

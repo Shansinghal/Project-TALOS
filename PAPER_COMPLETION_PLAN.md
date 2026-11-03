@@ -165,7 +165,7 @@ Building code for WS1 and WS2 can overlap. **Measurement runs are serialized.** 
 5. **Tests (C-3).** Self-tests for each adapter, plus mutation rounds: break the adapter's verdict mapping and the test must fail, then restore with SHA-256 identical and run a pre-existing test. Record the counts for the paper.
 6. **Dry run** at reduced size (one trial per mode × gateway); check classification, headers, no UNCLASSIFIED left unexamined.
 7. **Runs** (you execute). 3 repetitions per cell, T=30 and T=300, preflight on; one results file per gateway and version (never merged with Talos files). Latency modes may need a shorter budget per gateway; record each gateway's configured timeout.
-8. **Aggregate** with the same channel mapping; independent re-classification check (as F-AGG-2); add ledger rows F-AUD-*.
+8. **Aggregate** with the same channel mapping; independent re-classification check (as F-AGG-2); add ledger rows `F-C5-n` in the ledger's final section "C5 (owner: Shantanu)" (D-25; renamed from F-AUD-* on 2026-11-03).
 9. **Disclosure (H-6).** I draft a short report per maintainer (finding, version, reproduction, suggested fix); **you** send it through their security channel; log the date and any response. Track the window (D-8).
 10. **Write** (W-2, W-4): audit method, results table, Contribution 5, abstract and conclusion sentences, the Limitations line, the Ethics timeline.
 
