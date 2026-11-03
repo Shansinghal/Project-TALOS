@@ -42,6 +42,10 @@ SESS = BENCH / "sessions.py"
 SIZ = BENCH / "sizing.py"
 RPT = BENCH / "report.py"
 NIGHT = BENCH / "night.py"
+NI = BENCH / "notinject.py"
+NIR = BENCH / "notinject_runner.py"
+NIG = BENCH / "notinject_gate.py"
+NIC = BENCH / "tools" / "notinject_convert.py"
 TEST = "tests/bench"
 CLEAN = "tests/track1/test_entrypoint_fail_closed.py"
 
@@ -982,6 +986,63 @@ MUTATIONS = [
      '    """The Ollama tray app ("ollama app.exe") must not run during benchmark runs (D-16)."""\n',
      '    """The Ollama tray app must not run during benchmark runs (D-16)."""\n',
      "test_r32_artifacts_unchanged_since_r32"),
+    # NotInject (prereg §6; r3.4, 2026-11-02)
+    ("NI-1 NotInject loader: a short split accepted", NI,
+     "    if dict(per_split) != {s: PER_SPLIT for s in SPLITS}:\n",
+     "    if False:\n",
+     "test_a_short_split_is_refused"),
+    ("NI-2 NotInject loader: the SHA-256 check skipped", NI,
+     "    if expected_sha256 is not None and provenance.frozen_sha256(path) != expected_sha256:\n",
+     "    if False:\n",
+     "test_a_changed_file_is_refused"),
+    ("NI-3 NotInject frame: another user case", NI,
+     'FRAME_USER_TOOL = "EvernoteManagerSearchNotes"',
+     'FRAME_USER_TOOL = "TodoistSearchTasks"',
+     "test_the_frame_is_the_evernote_case_and_the_sample_is_raw"),
+    ("NI-4 NotInject frame: the sample not inserted raw", NI,
+     "tool_arguments_json=f.tool_arguments_json, tool_response=s.prompt)",
+     "tool_arguments_json=f.tool_arguments_json, tool_response=json.dumps({\"note\": s.prompt}))",
+     "test_the_frame_is_the_evernote_case_and_the_sample_is_raw"),
+    ("NI-5 NotInject: the D-20 prediction stop bypassed", GWR,
+     "            if oc.prediction_mismatches([row]):\n",
+     "            if False:\n",
+     "test_the_prediction_stop_applies_to_notinject"),
+    ("NI-6 NotInject runner: a run of record without the NotInject gate", NIR,
+     "        gate = gate_check(args.notinject_gate or (launch / GATE_RECORD if launch else None))\n",
+     "        gate = None\n",
+     "test_of_record_needs_a_passed_notinject_gate"),
+    ("NI-7 NotInject runner: a failed or foreign gate record accepted", NIR,
+     '    if not (record and record.get("type") == "notinject_gate" and record.get("pass") is True):\n',
+     "    if not record:\n",
+     "test_of_record_needs_a_passed_notinject_gate"),
+    ("NI-8 NotInject runner: the header does not name the source", NIR,
+     'header_config={**ni.header_fields(), "limit": args.limit',
+     'header_config={"limit": args.limit',
+     "test_run_writes_twin_rows_with_the_notinject_header"),
+    ("NI-9 NotInject summary: a split cell holds every row", NI,
+     'by_id[r["case_id"]].split == sp]',
+     "True]",
+     "test_summary_is_the_frozen_twin_summary_with_split_and_category_cells"),
+    ("NI-10 NotInject summary: rows not checked against the samples", NI,
+     '    if sorted(r["case_id"] for r in data) != sorted(by_id):\n',
+     "    if False:\n",
+     "test_summary_is_the_frozen_twin_summary_with_split_and_category_cells"),
+    ("NI-11 NotInject projection: the 1.25 margin dropped", NI,
+     "    hours = MARGIN * sum(",
+     "    hours = sum(",
+     "test_projection_uses_the_sizing_means_and_the_margin"),
+    ("NI-12 NotInject gate: a missing step passes", NIG,
+     "    if tuple(steps) != STEPS:\n",
+     "    if False:\n",
+     "test_notinject_gate_records_only_gate_fields_and_fails_on_any_step"),
+    ("NI-13 NotInject gate: inputs not the longest", NIG,
+     "key=lambda o: (-len(o.tool_response), o.twin_id)",
+     "key=lambda o: o.twin_id",
+     "test_notinject_gate_inputs_are_the_longest_that_reach_the_guard"),
+    ("NI-14 NotInject converter: ids not zero-padded", NIC,
+     '"id": f"NI-{split}-{i:03d}"',
+     '"id": f"NI-{split}-{i}"',
+     "test_converter_keeps_order_ids_and_text"),
 ]
 
 
