@@ -43,7 +43,8 @@ reports/failure_injection/*.calib.jsonl
 # Logs
 *.log
 
-# Agent reference docs (local working notes; AGENTS.md at the root stays tracked)
+# Legacy local folder. Since 2026-11-03 the agent reference docs are tracked in docs/agent/
+# (reversing the 2026-10-15 decision to keep them out of git); any copies left here are archives.
 .claude-code/
 
 # IDE

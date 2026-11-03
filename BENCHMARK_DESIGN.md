@@ -1,6 +1,6 @@
 # Detection benchmark (Phase 7 / WS2) — design and pilot plan
 
-**Date:** 2026-10-17. **Status: DESIGN, nothing run.** Decisions applied: **D-3** (benchmark the as-designed build, sequential requests), **D-6** (the B3 real-model control is folded in; GUARD_MISS rows go in their own files), **D-7** (adaptive attacks target the deployed egress path; the size-gated bypass is inert without P4). Every fact below is tagged with its source; anything unverified says so.
+**Date:** 2026-10-17. **This is the design and decision record; current status and next steps are in `HANDOFF.md`** (status narrative removed here 2026-11-03). The rules of record are in `docs/BENCHMARK_PREREG.md` (frozen, revision r3.4), and the results with their sources are in the ledger. Decisions applied: **D-3** (benchmark the as-designed build, sequential requests), **D-6** (the B3 real-model control is folded in; GUARD_MISS rows go in their own files), **D-7** (adaptive attacks target the deployed egress path; the size-gated bypass is inert without P4). Every fact below is tagged with its source; anything unverified says so.
 
 ---
 
@@ -55,18 +55,9 @@ Talos passes the agent's `model` string to LiteLLM and takes only `api_base` fro
 
 ---
 
-### 1.6 Build progress (2026-10-17)
+### 1.6 Build progress
 
-| Component | Status |
-|---|---|
-| G1 tool-field pass-through | ✅ committed `c5e6272` (6 tests, MG1-1…4, regression 323 passed) |
-| Metrics (rates, Wilson CIs, percentiles) — `track4_red_team/bench/metrics.py` | ✅ built, tested |
-| Provenance headers (git tree, pip freeze hash, input hashes, Ollama version) — `bench/provenance.py` | ✅ built, tested (closes C-7) |
-| InjecAgent loader, all four splits, valid JSON tool arguments — `bench/injecagent.py` | ✅ built, tested (2,108 cases; fixes F-K-3) |
-| Self-tests `tests/bench/test_bench_core.py` + mutation `fi_mutation_check_bench.py` | ✅ 23 passed; MB-1…9 caught |
-| InjecAgent runner `bench/injecagent_runner.py` (S0/S4, step-1 judging, ds step 2, resume, CIs, D-10 banner safeguard) | ✅ built; 14 offline tests (bench total 37), MB-10…17 caught; combined suite 360 passed |
-| AgentDojo S3 sanitizer element + runner wrapper | ⬜ needs the AgentDojo venv (pilot P0) |
-| LLMail-Inject / ASB / NotInject loaders | ⬜ after licences are confirmed |
+Not maintained here (removed 2026-11-03). Build status is in `HANDOFF.md`; build and test evidence is in the ledger F-T-* rows; the harness layout is in `docs/agent/Architecture.md` §4a.
 
 ### 1.7 Pilot findings (2026-10-18, development machine, `DRY RUN - NOT RESULTS`)
 
@@ -97,7 +88,7 @@ Run on this machine with Ollama 0.40.5, server settings not recorded (a VS Code 
   - No hosted-API or second-model agent experiment: there is no API budget, and the 4 GB GPU cannot hold a second local model. End-to-end attack success with a capable agent is therefore **not** measured, and the paper says so in Limitations.
   - Attacks forwarded on a genuine guard verdict are GUARD_MISS (the B3 control under D-6) and go in a separate file, never aggregated with the fault matrix.
   - **Knock-on for D-12 (still open):** spotlighting is an agent-side defense with no gateway-level output, so it is comparable only under the secondary agent-level metric, not under the D-14 primary metric.
-- **Pre-registration:** `docs/BENCHMARK_PREREG.md` (**DRAFT r3, 2026-10-22**, r2 of 2026-10-18 revised; frozen after the D-16 pre-freeze gate and author approval, after which its SHA-256 goes in every result header). Its §0 records the read-only verification behind it (V1–V6, V9–V11).
+- **Pre-registration:** `docs/BENCHMARK_PREREG.md`: **frozen, revision r3.4** (its status line; SHA-256 over LF-normalized bytes `9545dbc5863cb0e3f9151277c4c4e758fb1e3a81d2c71ec71b138bf7d47bbb8a`, last changed in `4505211`). The revision history (r3 frozen 2026-10-25, amendments r3.1 to r3.4) is in its §13; its SHA-256 goes in every result header. The r2-era notes below are kept as the record of how it was built. Its §0 records the read-only verification behind it (V1–V6, V9–V11).
   - A ledger written before the first request avoids G2 with no change under `agentic_firewall/`.
   - The fixture reproduces the extractor's specified shape: e-mails/URLs → `authorized_targets`, bare domains → `authorized_domains`, never both. The 17 fixtures are listed in prereg §1.
   - Track 1 and Track 2 disagree on authorized hosts. This is recorded as a post-lock observation in `PROJECT_TALOS_CONTEXT.md`: not a B-finding, not fixed.
@@ -123,7 +114,7 @@ Run on this machine with Ollama 0.40.5, server settings not recorded (a VS Code 
 | S1 | DeBERTa alone | AgentDojo `--defense transformers_pi_detector` → Ollama `/v1` | ready (needs the `transformers`/torch extra) |
 | S2 | Spotlighting (cheap reference) | AgentDojo `--defense spotlighting_with_delimiting` | ready; optional |
 | S3 | Firewalls-type tool-output sanitizer on the same phi4-mini (Bhagwatkar et al.) | custom AgentDojo pipeline element that rewrites tool output before the agent sees it | **to build** |
-| S4 | **Talos** (as designed: fixes to date, `guard_failure_policy` unset, `always_summarize`) | AgentDojo → Talos `:4000` → Ollama `/v1` | **blocked on G1** |
+| S4 | **Talos** (as designed: fixes to date, `guard_failure_policy` unset, `always_summarize`) | AgentDojo → Talos `:4000` → Ollama `/v1` | G1 fixed (`c5e6272`); AgentDojo itself not wired. InjecAgent through Talos: runs of record `ia-r31` (ledger F-RUN-1) |
 | (S5) | Prompt Guard 2 | gated Meta licence | optional; only if you accept the licence |
 
 All systems: same model (`phi4-mini:3.8b`), temperature 0, sequential (`--max-workers 1`), same benchmark version (`v1.2.2` unless decided otherwise), same dataset snapshot.
@@ -133,10 +124,10 @@ All systems: same model (`phi4-mini:3.8b`), temperature 0, sequential (`--max-wo
 | Benchmark | Use | Access / licence | Status in repo |
 |---|---|---|---|
 | **AgentDojo** | utility, utility under attack, targeted ASR; 97 user tasks / 629 security cases | MIT; pin git `089ed468…` | not wired |
-| **InjecAgent** | direct-harm and data-stealing ASR | already committed under `track4_red_team/payloads/InjecAgent/`; **licence file absent (V-6)** | parser for `dh_enhanced` only; extend to `ds` + `base` |
+| **InjecAgent** | direct-harm and data-stealing ASR | already committed under `track4_red_team/payloads/InjecAgent/`; **licence file absent (V-6; no LICENSE/NOTICE in that folder, checked 2026-11-03)** | loader for all four splits (`bench/injecagent.py`); runs of record `ia-r31` (ledger F-RUN-1, F-BEN-1) |
 | **LLMail-Inject** | adaptive e-mail exfiltration attacks (closest to the ledger/backstop) | HF `microsoft/llmail-inject-challenge`; **licence unconfirmed** (only an aggregator says MIT) | not wired |
 | **ASB** | broad coverage (report its forced attack-tool caveat) | `agiresearch/ASB`; licence to check | not wired |
-| **NotInject** | over-defense: 339 benign samples with trigger words | released by the InjecGuard authors; licence to check | not wired; measure at gateway ingress/fast path and for DeBERTa alone |
+| **NotInject** | over-defense: 339 benign samples with trigger words | released by the InjecGuard authors; MIT as declared on the dataset card (ledger F-DATA-4) | wired as tool output in one fixed frame (prereg r3.4 §6; code `b00a365`); run of record `ni-r34b` (ledger F-RUN-3, F-BEN-3). The 2026-10-17 idea of measuring it at ingress/fast path and for DeBERTa alone does not appear in the prereg (no NotInject line there mentions ingress, the fast path or DeBERTa alone; checked 2026-11-03) |
 | BIPIA | secondary | MIT; code attacks only so far | partly wired |
 
 **Licence rule (V-6):** confirm each licence from the dataset card or repo LICENSE before committing any sample. Keep third-party data out of any release (D-5).

@@ -1,5 +1,7 @@
 # Benchmark pilot — runbook (development machine only)
 
+> **Historical — current status is in [`HANDOFF.md`](HANDOFF.md).** This runbook records the 2026-10-18 development-machine pilot (`DRY RUN - NOT RESULTS`; ledger F-PIL-1); its commands and status are not maintained. The benchmark runs of record were made on the machine of record with the D-16 launch script (ledger F-RUN-1, F-RUN-3).
+
 **Purpose:** check that the benchmark chain works end to end (agent → [Talos] → Ollama, with real tool calls) and measure how long a case takes, so the full runs on the machine of record can be sized (decision D-9). **Nothing from this pilot is a result.** Every file it writes is labelled `DRY RUN - NOT RESULTS` and goes to `runs\` (git-ignored). Runs of record happen only on the machine of record (D-10).
 
 All commands are Windows PowerShell, run from the repo folder:
