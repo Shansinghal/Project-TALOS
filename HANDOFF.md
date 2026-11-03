@@ -136,7 +136,7 @@ How to read the status entries: every one was checked on 2026-11-03 against prim
 - **External facts dated 2026-10-17. Re-check every one before building on it:**
   - LiteLLM's latest PyPI release is 1.105.1. Its seams are the `llm_as_a_judge` guardrail (documented fail-open on judge errors) and the Generic Guardrail API (documented `unreachable_fallback: fail_closed`, `fail_on_error: true`; missing or unknown `action`, 429 and other 5xx undocumented).
   - LiteLLM PR #30971 was closed unmerged on 2026-10-01; no release contains it.
-  - TrustGate: PR #873 (merge `597d00b`) failed closed in enforce mode. `develop` then moved to always fail-open on availability failures (`ebf4d60` 2026-10-06, `aff5bcb` 2026-10-09). The file changed in more than 20 commits in October 2026, so pin exact commit hashes.
+  - TrustGate: PR #873 (merge `597d00b`) failed closed in enforce mode. Then `ebf4d60` (2026-10-06) made a third-party guardrail failure fail open in enforce; `aff5bcb` (2026-10-09) made guardrail policies always fail open, for every failure reason and in every mode; the same day `cc4fc43` split failures into availability and input, so that on `develop` availability failures fail open and input failures are refused in blocking modes; since `4b0ad64` (2026-10-20) the TrustGuard guardrail alone can opt in to failing closed (default open). Ledger F-L-6 (checked 2026-11-03); re-check when C5 runs. The file changed in more than 20 commits in October 2026, so pin exact commit hashes.
   - TrustGate: whether each external plugin's endpoint can point at a local stub is unconfirmed. A hosted-only plugin is reported "n/a" and never called.
   - LlamaFirewall: the licence is unconfirmed, and so is whether `LLMClient` speaks the OpenAI-compatible protocol.
   - Novelty sweep: re-run it before starting (standing rule; latest logged sweep 2026-10-17, ledger novelty-watch log).
@@ -188,19 +188,18 @@ Also open according to the decision logs (not verified otherwise):
 **Nightly checklist (runs of record):** plain PowerShell windows, AC power, Ollama tray app quit; no mutation runs and no test suites during a series; **Sleep on battery: Never** (and hibernate Never, AC and DC).
 
 **Other pending items:**
-- W-9 on Overleaf (§1).
+- On Overleaf: W-9, and Batch A of 2026-11-03 (manuscript l. 113 and l. 142, the `\label{sec:audit}` at l. 567, and the bib changes). Not verified there.
 - Ledger housekeeping V-10: rows still marked TO ADD.
 - H-8: the classifier's INT8 wording and `model_quantized.onnx` file name inside `agentic_firewall/`. This needs an approved commit of its own (ledger F-ENV-7).
-- The two bib `[VERIFY]` notes (§7).
 
 ---
 
-## 7. Manuscript markers (`paper/talos-manuscript.tex` at `21651e7`; the working copy is identical; checked 2026-11-03)
+## 7. Manuscript markers (`paper/talos-manuscript.tex`; checked 2026-11-03; Batch A edits only within l. 113, l. 142 and l. 567, so the line numbers hold)
 
 - `\pending` (6): l. 84 abstract audit sentence · l. 127 Contribution 5 · l. 568 §"Cross-gateway audit" · l. 571 §"Detection performance" · l. 591 Limitations "audit" · l. 611 Conclusion audit sentence.
 - `\todo` (7): l. 117 and l. 147 citation-search notes · l. 607 Ethics disclosure timeline · l. 615 data and code availability · l. 618 competing interest · l. 621 funding · l. 624 generative-AI declaration.
 - Commented-out notes (not macros): graphical abstract l. 87–92; author bios l. 643–646.
-- `paper/talos-refs.bib`, `[VERIFY]` notes (2): `azizi2026onewordgate` (l. 383, read the full paper before citing details), `forseti82` (l. 392, the author's full name).
+- `paper/talos-refs.bib`: no `[VERIFY]` note left (Batch A: `forseti82` uses the GitHub handle, because the full name is not stated at source; `azizi2026onewordgate` was read in full and is cited at l. 142; ledger F-L-7, F-L-8).
 
 ---
 

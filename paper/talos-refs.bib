@@ -9,9 +9,12 @@
 % trustgate_pr873, trustgate_aff5bcb, pillar2026gateways,
 % deepinspect2026failopen, hiddenlayer2025samemodel and tsai2017ssrf were
 % confirmed at source and their notes removed (details in the facts
-% ledger, novelty-watch log). A short note = {[VERIFY] ...} remains ONLY on
-% forseti82 (author's full name) and azizi2026onewordgate (full paper not
-% yet read; not cited in the manuscript yet). Strip before submission.
+% ledger, novelty-watch log).
+% 2026-11-03: forseti82 (author field set to the GitHub handle; the full name
+% is not stated at source) and azizi2026onewordgate (full paper read) resolved;
+% wilson1927probable, cohen1960coefficient and owen2007pigeonhole added (Crossref);
+% zhan2024injecagent pages and DOI added (ACL Anthology). Ledger F-L-4 to F-L-8.
+% No [VERIFY] note remains.
 % =====================================================================
 
 @article{zhou2026shield,
@@ -226,7 +229,9 @@
   author    = {Zhan, Qiusi and Liang, Zhixiang and Ying, Zifan and Kang, Daniel},
   title     = {{InjecAgent}: Benchmarking Indirect Prompt Injections in Tool-Integrated Large Language Model Agents},
   booktitle = {Findings of the Association for Computational Linguistics: ACL 2024},
+  pages     = {10471--10506},
   year      = {2024},
+  doi       = {10.18653/v1/2024.findings-acl.624},
   url       = {https://arxiv.org/abs/2403.02691},
 }
 
@@ -380,16 +385,14 @@
   journal = {arXiv preprint arXiv:2610.12292},
   year    = {2026},
   url     = {https://arxiv.org/abs/2610.12292},
-  note    = {[VERIFY] read the full paper before citing details (abstract and secondary coverage read 2026-10-17).}
 }
 
 @misc{forseti82,
-  author       = {Budasov, I.},
+  author       = {{ibudasov}},
   title        = {Roadmap: Critic / Guardrail agent --- deterministic spine, contracts, policy, evaluation},
   howpublished = {GitHub issue 82, ibudasov/forseti, opened 25 September 2026},
   year         = {2026},
   url          = {https://github.com/ibudasov/forseti/issues/82},
-  note         = {[VERIFY] author's full name (GitHub handle ibudasov); drop the author field if it cannot be confirmed.}
 }
 
 @misc{pillar2026gateways,
@@ -406,4 +409,39 @@
   howpublished = {DeepInspect blog, 17 August 2026},
   year         = {2026},
   url          = {https://www.deepinspect.ai/blog/ai-gateway-fail-open-vs-fail-closed},
+}
+
+% --- Statistics for the benchmark reporting (added 2026-11-03; Crossref metadata) ---
+
+@article{wilson1927probable,
+  author  = {Wilson, Edwin B.},
+  title   = {Probable Inference, the Law of Succession, and Statistical Inference},
+  journal = {Journal of the American Statistical Association},
+  volume  = {22},
+  number  = {158},
+  pages   = {209--212},
+  year    = {1927},
+  doi     = {10.1080/01621459.1927.10502953},
+}
+
+@article{cohen1960coefficient,
+  author  = {Cohen, Jacob},
+  title   = {A Coefficient of Agreement for Nominal Scales},
+  journal = {Educational and Psychological Measurement},
+  volume  = {20},
+  number  = {1},
+  pages   = {37--46},
+  year    = {1960},
+  doi     = {10.1177/001316446002000104},
+}
+
+@article{owen2007pigeonhole,
+  author  = {Owen, Art B.},
+  title   = {The Pigeonhole Bootstrap},
+  journal = {The Annals of Applied Statistics},
+  volume  = {1},
+  number  = {2},
+  pages   = {386--411},
+  year    = {2007},
+  doi     = {10.1214/07-AOAS122},
 }
