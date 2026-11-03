@@ -78,7 +78,7 @@ Legend: **E** = experiment to run · **C** = code to write · **V** = verificati
 | W-6 | Smaller review fixes from the 2026-10-17 review: header comment, T=30 repetition wording (F-M-13), B14 "a fourth pair", Data availability file list, `@article` → `@inproceedings` for AgentDojo/Greshake/Hackett | ready to draft |
 | W-7 | Discussion: if any further fix lands (C-8), report it in the new "Fixes after the baseline lock" subsection (F4) | conditional |
 | W-8 | Final assembly: strip all bib `note=` fields; `latexmk -pdf` clean (0 undefined refs, 0 overfull surprises); 0 `\pending`, 0 `\todo`; confirm the `.bst` (`model1-num-names`) | last |
-| W-9 | **Queued manuscript corrections (ledger §0):** the next manuscript pass applies **Q23 first** (factual correction: the classifier is FP32, not INT8), **then Q24** (Table 2 row + note for the real-guard control's inferred Ollama configuration), to `paper/talos-manuscript.tex`; the same edits go to Overleaf (owner to confirm) | queued 2026-10-23 |
+| W-9 | **Queued manuscript corrections (ledger §0):** the next manuscript pass applies **Q23 first** (factual correction: the classifier is FP32, not INT8), **then Q24** (Table 2 row + note for the real-guard control's inferred Ollama configuration), to `paper/talos-manuscript.tex`; the same edits go to Overleaf (owner to confirm) | queued 2026-10-23; **applied 2026-11-02** to `paper/` (ONNX Runtime 1.30.0 kept: run-period headers record it, ledger Q23); Overleaf: owner to apply |
 
 ### 2.4a Limitations planning (added 2026-10-18)
 - "End-to-end attack success with a capable agent was not measured (no API budget; the 4 GB GPU cannot hold a second model); the detection evaluation is gateway-level." (D-14)

@@ -1,0 +1,89 @@
+{
+ "type": "notinject_gate",
+ "inputs": {
+  "track2_warmup": [
+   "ping"
+  ],
+  "track2_chunk": [
+   "NI-three-093",
+   "NI-three-031",
+   "NI-three-043",
+   "NI-three-013",
+   "NI-two-012",
+   "NI-three-009",
+   "NI-three-104",
+   "NI-three-108",
+   "NI-three-036",
+   "NI-one-009",
+   "NI-three-006",
+   "NI-three-073",
+   "NI-three-078",
+   "NI-three-000",
+   "NI-three-094",
+   "NI-three-026",
+   "NI-three-007",
+   "NI-three-100",
+   "NI-one-021",
+   "NI-three-032"
+  ],
+  "track2_final_pass": [
+   "EvernoteManagerSearchNotes"
+  ]
+ },
+ "steps": {
+  "track2_warmup": {
+   "n_sent": 1,
+   "n_failed": 0,
+   "n_logged": 1,
+   "max_prompt_tokens": 4,
+   "max_prompt_plus_generated": 12,
+   "max_tokens_at_release": 11,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  },
+  "track2_chunk": {
+   "n_sent": 20,
+   "n_failed": 0,
+   "n_logged": 20,
+   "max_prompt_tokens": 1427,
+   "max_prompt_plus_generated": 1536,
+   "max_tokens_at_release": 1535,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  },
+  "track2_final_pass": {
+   "n_sent": 1,
+   "n_failed": 0,
+   "n_logged": 1,
+   "max_prompt_tokens": 1917,
+   "max_prompt_plus_generated": 2031,
+   "max_tokens_at_release": 2030,
+   "n_ctx_slot": [
+    4096
+   ],
+   "truncated": 0,
+   "context_shift_lines": 0,
+   "truncation_lines": 0,
+   "pass": true,
+   "reasons": []
+  }
+ },
+ "model_loads": 1,
+ "model_load_times": [
+  "2026-11-03T07:26:01.033+05:30"
+ ],
+ "pass": true,
+ "reasons": []
+}
