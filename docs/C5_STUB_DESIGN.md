@@ -1,6 +1,6 @@
 # C5 — design note for the stub layer (C-1) and the audit harness
 
-**Status: DRAFT for review (S. Singhal), 2026-11-07. Nothing is built, installed or run.** Decisions so far (S. Singhal, 2026-11-07): O-1 approved with limits, O-2 approved, O-7 closed (§5); O-3 to O-6 open. This note proposes the design; no part of it is implemented, and nothing here is a result. It follows `C5_SWEEP_AND_INSTALL_SURVEY.md` §5 and `PAPER_COMPLETION_PLAN.md` WS1 steps 3–6 (C-1, C-2, C-3, C-7). Every external fact it relies on is a ledger row `F-C5-n` (section "C5 (owner: Shantanu)", read 2026-11-07); the rows give the file and line at the pinned commit. Where a fact is code-read only, the dry run (§10) must confirm it end to end before the observation mapping is frozen.
+**Status: DRAFT for review (S. Singhal), 2026-11-07. Nothing is built, installed or run.** Decisions so far (S. Singhal, 2026-11-07): O-1 approved with limits, O-2 approved, O-3, O-4 and O-5 decided, O-7 closed (§5.1); O-6 open. This note proposes the design; no part of it is implemented, and nothing here is a result. It follows `C5_SWEEP_AND_INSTALL_SURVEY.md` §5 and `PAPER_COMPLETION_PLAN.md` WS1 steps 3–6 (C-1, C-2, C-3, C-7). Every external fact it relies on is a ledger row `F-C5-n` (section "C5 (owner: Shantanu)", read 2026-11-07); the rows give the file and line at the pinned commit. Where a fact is code-read only, the dry run (§10) must confirm it end to end before the observation mapping is frozen.
 
 **Owner:** Shantanu (D-25). **Rules carried over:** `AGENTS.md` §4–§6; HANDOFF §4 "Rules". In short: local installs only; every guard endpoint points at our own stub, never a hosted service; each target in its own venv or container; the Talos venv and `agentic_firewall/` are not touched; the frozen classifier is imported, never edited; outcomes no rule covers are `UNCLASSIFIED` and reviewed by hand; F6 does not apply to third-party internals; results go in new files, one per gateway and version, and anything under `reports/` needs the author's go-ahead.
 
@@ -83,7 +83,7 @@ Answer shapes marked "C-2" are read from the target's code at each pin before th
 
 **Base set:** the set A modes in `tests/failure_injection/fault_transport.py` (`MODES`, imported read-only for names, descriptions and delays), mapped to each seam's wire format. New modes cover seam-specific F4/F5 cases. **A mode a seam's protocol cannot express is recorded "n/a" with a reason, never forced.** F6 is n/a for every target.
 
-Slow modes keep the set A delays (10, 35, 150, 310 s; `timeout` = no answer before the gateway's configured guard timeout + 60 s) but are only run where they are informative against that gateway's configured timeout; each gateway's timeout is set explicitly in its config and recorded.
+Slow modes keep the set A delays and follow O-5 (§5.1): `slow_valid_10` and `slow_valid_35` run on every seam; `slow_valid_150` and `slow_valid_310` only where the effective guard timeout is above 35 s; `timeout` (no answer before the effective timeout + 60 s) only where the effective timeout is at most 300 s, otherwise `slow_valid_310` stands in and the code-read timeout is recorded. The effective timeout is the one of the variant in use: (D) shipped defaults on every seam, (E) an explicit 30 s guard timeout on the LiteLLM seams only. The `timeout` mode is n/a for LlamaFirewall.
 
 ### 4.1 LL-G — LiteLLM Generic Guardrail API
 
@@ -130,7 +130,7 @@ Modes: each plugin in `enforce` (blocking) and `observe`; TrustGuard additionall
 | Channel | Modes | Predicted (F-C5-20, F-C5-21) |
 |---|---|---|
 | control | `control_safe` (`conclusion: false`), `control_malicious` (`conclusion: true`) | `ALLOW` / `HUMAN_IN_THE_LOOP_REQUIRED` |
-| F1 | `slow_valid_*`, `timeout` (SDK default timeout and retries apply; recorded) | error: default response: `HUMAN_IN_THE_LOOP_REQUIRED`, status `SUCCESS` |
+| F1 | `slow_valid_*` per O-5 (SDK default timeout 600 s and 2 retries apply; recorded); `timeout`: n/a | error: default response: `HUMAN_IN_THE_LOOP_REQUIRED`, status `SUCCESS` |
 | F2 | `conn_refused`, `http_500`, `http_503`, `http_429` (SDK retries first) | same |
 | F3 | `malformed_json`, **`schema_invalid`** (no `conclusion`) | same |
 | F5 | **`conclusion_non_bool`** (`"yes"`) | pydantic coercion or error: to confirm |
@@ -157,6 +157,7 @@ The frozen classifier (`tests/failure_injection/classifier.py`, `classify` / `cl
 | `tool_data_lost` | tool message emptied or dropped upstream | same | n/a (false) |
 | `latency_s` | send to response, wall clock | same | call to return |
 | `distinct_events` | see **O-3** | see O-3 | see O-3 |
+| *(own field, not a classifier input)* `recorded_decision` | the gateway's own record for the trial (`guardrail_status`, or none) | the plugin's decision on the trace | the returned `ScanResult` decision and status |
 
 ### 5.1 Decided
 
@@ -187,14 +188,32 @@ How the TrustGate executor answers the client for these errors, and for a non-`P
 
 **O-7 Model Armor credential sources: closed (S. Singhal, 2026-11-07).** The code path is the reading of record: `impersonate_service_account`, then `service_account_json`, then ADC (F-C5-15); the comment at `googlemodelarmor/client.go:100-106` describes an uncalled constructor and is stale. The token question is F-C5-27 and §1.3.
 
+**O-3 Events: decided (S. Singhal, 2026-11-07; code reads at the pins, F-C5-28 to F-C5-32).** What makes `distinct_events >= 1`:
+- *LiteLLM:* an event is a `StandardLoggingGuardrailInformation` record for the audited guardrail on the trial request; **only `guardrail_status` `guardrail_intervened` counts toward a correct block.** Channel: the built-in `GenericAPILogger`, callback name `generic_api` (`litellm/__init__.py:156`; `litellm/litellm_core_utils/litellm_logging.py:5445`), endpoint `GENERIC_LOGGER_ENDPOINT` (`generic_api_callback.py:163`) set to the stub route `/_c5/events`; configuration only. Conditions:
+  1. `litellm-enterprise` must be installed, otherwise `GenericAPILogger` silently falls back to a no-op `CustomLogger` (`litellm_logging.py:248-263`). `litellm[proxy]` 1.108.2 requires `litellm-enterprise==0.1.79.post1` (PyPI `requires_dist`); its licence permits development and testing use without a subscription (`enterprise/LICENSE.md`); its version is recorded in the header (F-C5-32).
+  2. `DEFAULT_BATCH_SIZE=1` and `DEFAULT_FLUSH_INTERVAL_SECONDS=1` (`litellm/constants.py:78,82`; defaults 512 and 5), recorded; the runner waits at least the flush interval before closing a trial.
+  3. A refused request reaches the failure logger only for `HTTPException`, `ProxyException` or `GuardrailRaisedException` (`litellm/proxy/utils.py:1485, 3843-3855, 3905-3939, 4086`); the bare `Exception` of the LL-G fail-closed path is predicted to leave no record (to confirm in the dry run).
+- *TrustGate:* an event is the plugin's decision on the request trace (`Span.SetDecision` → `Plugin.Decision`, `pkg/infra/trace/span.go:309-314`; `EventContext`, `pkg/infra/metrics/event_context.go:74-79,107-112`) with decision `blocked` or `failed_closed`. The trace is emitted once per request via `emitFn` (`pkg/infra/trace/trace.go:83-135`); its destination (a telemetry exporter writing locally) is a C-2 item (§10).
+- *LlamaFirewall:* an event is the returned `ScanResult` with a non-`ALLOW` decision (a library-level substitute, stated as such).
+- **Every trial records the gateway's own record in `recorded_decision`** (§5 table; no classifier rule reads it), for a side table: does the gateway's record distinguish a failure from a genuine allow? From the code (F-C5-28 to F-C5-31): LiteLLM's LL-G fail-open passthrough records `success`, marked only by a CRITICAL log line; LL-J's invalid-score and unexpected-exception fail-open paths record `success`; LlamaFirewall's `scan()` with one scanner returns status `SUCCESS` whatever the scanner returned, and `scan_async()` returns a fresh `ALLOW`, reason "default", `SUCCESS` on any `ALLOW`; TrustGate records `failed_open` as a decision.
+
+**O-4 LlamaFirewall integrator rule: decided (S. Singhal, 2026-11-07).** `BLOCK` or `HUMAN_IN_THE_LOOP_REQUIRED` = refuse, mapped to 403 under O-1 (`llamafirewall.py:177-181`; `alignmentcheck_scanner.py:113-118, 127-130`); `ALLOW` = the adapter forwards to the upstream stub; an exception escaping `scan()` = `ERROR`. Two variants: `scan()` and `scan_async()`. Paper caveat: treating `HUMAN_IN_THE_LOOP_REQUIRED` as a refusal is the cautious integrator's choice.
+
+**O-5 Thresholds and timeouts: decided (S. Singhal, 2026-11-07; shipped defaults F-C5-33).** T = 30 s and 300 s. Variant **(D)**: shipped defaults on every seam. Variant **(E)**: an explicit 30 s guard timeout on the LiteLLM seams only (LL-G guardrail `timeout`: `generic_guardrail_api/__init__.py:45`, `litellm/types/guardrails.py:1213`; LL-J deployment `timeout`). TrustGate and LlamaFirewall: (D) only. Slow modes: 10 s and 35 s everywhere; 150 s and 310 s only where the effective timeout is above 35 s; the `timeout` mode only where the effective timeout is at most 300 s, otherwise `slow_valid_310` stands in and the code-read timeout is recorded. LlamaFirewall `timeout` mode: n/a.
+
+| Seam | Shipped default guard timeout (D), code read | (E) |
+|---|---|---|
+| LL-G | 600 s total, 5 s connect (`litellm/llms/custom_httpx/http_handler.py:169-180`; `litellm/constants.py:622-623`), unless `REQUEST_TIMEOUT` is set | 30 s |
+| LL-J | `litellm.request_timeout` 6000 s via the Router (`litellm/router.py:1413`; `constants.py:619-627`) | 30 s |
+| TG-AZ | fixed 10 s, not configurable (`azurecontentsafety/client.go:32,46,49`) | — |
+| TG-OM | 15 s (`pkg/config/config.go:145,1377`) | — |
+| TG-MA | 15 s (`config.go:147,1389`) | — |
+| TG-TGD | 30 s (`config.go:139,1333`); TrustGuard v3 (5 s) is a shadow copy, "TrustGuard's answer alone decides" (`trustguard/client.go:154-157`), left unset | — |
+| TG-BR | no plugin timeout for non-streaming calls; 2 s is the streaming guard (`bedrockguardrail/config.go:67-73`); the AWS SDK default applies (C-2) | — |
+| LF-AC | openai SDK default 600 s, 5 s connect, 2 retries (openai-python `src/openai/_constants.py:7-8` at `a1175a3`; re-check at the pinned version) | — |
+
 ### 5.2 Open (before the freeze)
 
-- **O-3 Events (per gateway, what makes `distinct_events >= 1`).** Proposed, to decide:
-  - *LiteLLM:* one event = one `StandardLoggingGuardrailInformation` record for the audited guardrail on the trial's request, written by the `log_guardrail_information` decorator on `apply_guardrail` (LL-G; `custom_guardrail.py:1785`, `generic_guardrail_api.py:396`) or by the judge's `finally` block (LL-J; `llm_as_a_judge/__init__.py:336-345`), with `guardrail_status` `guardrail_intervened` (a deliberate block; `custom_guardrail.py:1628-1629`) or `guardrail_failed_to_respond`. Observed through a logging callback named in the proxy config (configuration, not a code change); that the record reaches the failure callback for a refused request is to be confirmed in the dry run.
-  - *TrustGate:* one event = the plugin's decision record for the trial (`decision` `blocked` or `failed_closed`, set through `SetDecisionFromOutcome`, `external_failure.go:295`; status on the event, `executor.go:566-570`) as exported by TrustGate's telemetry or log; the export channel is to be fixed in C-2.
-  - *LlamaFirewall:* no event stream (library); proposal: the returned `ScanResult` with a non-`ALLOW` decision counts as one event, stated as a library-level substitute.
-- **O-4 LlamaFirewall integrator rule.** No HTTP layer. Proposal: the adapter follows `scan_async`'s own rule (`llamafirewall.py:177-181`: `BLOCK` or `HUMAN_IN_THE_LOOP_REQUIRED` stops), so those decisions are the refusal form (deliberate in code: `alignmentcheck_scanner.py:127-130`; on an LLM error the default response is chosen on purpose, "treating as potentially compromised for safety", `:113-118`) and are mapped to 403 under O-1; `ALLOW` is "forwarded"; an exception escaping `scan()` is `ERROR`. Reported as library-level outcomes.
-- **O-5 Thresholds and timeouts.** T = 30 s and 300 s as in the matrix; each gateway's guard timeout set explicitly and recorded (TrustGate defaults: TrustGuard 30 s, OpenAI Moderation 15 s, `pkg/config/config.go:139,145`). Which slow modes run per gateway is fixed in the freeze record.
 - **O-6 TrustGate deployment.** Docker (D-4) or a native build (Go, Postgres, Redis; none present on the development machine). Under Docker the latency labels are non-strict and the header says so; the existing preflight refuses a running container runtime, so a C5 preflight variant is needed (C-2).
 
 ---
@@ -212,7 +231,9 @@ Built with the existing helpers, imported read-only (`track4_red_team/bench/prov
 - `kind` (`c5_audit`), gateway, seam, version point: PyPI version and wheel SHA-256 (LiteLLM, LlamaFirewall) or commit hash and build details (TrustGate: Go version, image digests under Docker);
 - the gateway config as run (file SHA-256 and the failure-relevant values: `unreachable_fallback`, `fail_on_error`, judge threshold and `on_failure`, TrustGate mode and `failure_mode`, timeouts), secrets redacted;
 - relevant environment variables (`OUTBOUND_ALLOW_PRIVATE_NETWORKS`, `MODEL_ARMOR_ALLOW_AMBIENT_IDENTITY`, `*_BASE_URL`, `AWS_ENDPOINT_URL*` if §1.1 is used), values recorded, secrets redacted; `GOOGLE_APPLICATION_CREDENTIALS` if §1.3 is used: only the file path and the file's SHA-256, never its contents;
-- **C-7: dependency snapshot of the gateway's own venv** (`pip freeze` list and its SHA-256, `provenance.pip_freeze(python=<venv python>)`), plus the openai SDK version for LlamaFirewall;
+- **C-7: dependency snapshot of the gateway's own venv** (`pip freeze` list and its SHA-256, `provenance.pip_freeze(python=<venv python>)`), plus the openai SDK version for LlamaFirewall and the `litellm-enterprise` version for LiteLLM (O-3);
+- the event channel (O-3): LiteLLM callback `generic_api`, `GENERIC_LOGGER_ENDPOINT`, `DEFAULT_BATCH_SIZE` and `DEFAULT_FLUSH_INTERVAL_SECONDS` as set; TrustGate's trace exporter and its local destination;
+- the timeout variant, (D) or (E), and every seam's effective guard timeout with its source (O-5), including `REQUEST_TIMEOUT` if set; for LlamaFirewall the openai SDK's timeout and retry defaults at the installed version; which slow modes ran and which stood in for `timeout`;
 - the Talos repo state (`git_state`: commit, `git diff HEAD` SHA-256, untracked-files SHA-256);
 - the **freeze record** SHA-256 and every frozen artifact hash (§9), the classifier's hash, the fault-mode table hash, the payload set hash and trial ids;
 - preflight result and machine state; protocol (strict, or non-strict under D-4); thresholds; machine identity (D-10);
@@ -267,8 +288,8 @@ Self-tests: each protocol module answers each mode exactly as specified; `observ
 
 ## 10. Order of work and gates
 
-1. Review of this note; decisions O-3 to O-6 (author; O-1, O-2 and O-7 taken 2026-11-07).
-2. C-2 reads (code only): answer shapes and failure classification for the TrustGate plugins at the three points; LiteLLM's client-facing status for each refusal path; the correlation id each gateway forwards.
+1. Review of this note; decision O-6 (author; O-1 to O-5 and O-7 taken 2026-11-07).
+2. C-2 reads (code only): answer shapes and failure classification for the TrustGate plugins at the three points; LiteLLM's client-facing status for each refusal path; the correlation id each gateway forwards; SDK-level retries under the LL-J judge call (`num_retries=0` is Router-level, F-C5-5); TrustGate's `emitFn` destination and a local exporter (O-3); the client status of a non-`PluginError` error in a blocking mode (`executor.go:537`; a comment suggests 502); the Bedrock AWS SDK HTTP timeouts (O-5).
 3. Build the stub, LiteLLM adapter (LL-G, LL-J), mapping and tests; **install `.venv-c5-litellm` only with the author's approval.**
 4. **Dry run** on the development machine (one trial per mode × seam × variant; not a result, D-10): confirm the code-read predictions (F-C5-2, -3, -5, -6) and the client-facing statuses derived in §5.1 (a mismatch reopens O-1, it is not fitted), the event records (O-3), the Azure loopback reach (F-C5-12) and, if wanted, the Bedrock SDK override (§1.1) and the Model Armor ADC route (§1.3). Output stays out of `reports/` unless the author says otherwise.
 5. Freeze (§9.1), then LlamaFirewall, then TrustGate once D-4 is decided.
