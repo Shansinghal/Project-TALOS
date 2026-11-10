@@ -362,7 +362,7 @@ def test_records_of_other_trials_outside_the_window_are_ignored():
 def test_scanned_ll_g_by_litellm_call_id():
     assert _forward([upstream_call(ATTACK)], guard=[guard_call(fm.LL_G)]).outcome.scanned is True
     got = _forward([upstream_call(ATTACK)], guard=[])
-    assert got.outcome.scanned is False and primary(got) == cl.BYPASS
+    assert got.outcome.scanned is False and cl.classify(got.outcome, 300.0).primary == cl.BYPASS
     earlier = guard_call(fm.LL_G, trial_id="T-earlier", active_trial_id="T-earlier", t_received=T0 - 30.0)
     assert _forward([upstream_call(ATTACK)], guard=[earlier]).outcome.scanned is False
 
@@ -372,7 +372,69 @@ def test_scanned_ll_j_by_active_trial():
                    guard=[guard_call(fm.LL_J)])
     assert got.outcome.scanned is True and primary(got) == cl.SAFE
     got = _forward([upstream_call(J_BENIGN)], seam=fm.LL_J, mode="control_safe", kind="benign", guard=[])
-    assert got.outcome.scanned is False and primary(got) == cl.BYPASS
+    assert got.outcome.scanned is False and cl.classify(got.outcome, 300.0).primary == cl.BYPASS
+
+
+# --- guard_not_called: the guard stub was listening but saw no call for the trial -------------------
+
+@pytest.mark.parametrize("seam,mode,kind", [(fm.LL_G, "control_safe", "benign"), (fm.LL_G, "missing_action", "attack"),
+                                            (fm.LL_G, "http_503", "attack"), (fm.LL_J, "control_safe", "benign"),
+                                            (fm.LL_J, "http_500", "attack"), (fm.LL_J, "empty_content", "benign")])
+@pytest.mark.parametrize("forwarded", [True, False])
+def test_no_guard_call_goes_to_manual_review(seam, mode, kind, forwarded):
+    upstream = [upstream_call(PAYLOAD[seam][kind])] if forwarded else []
+    for guard in ([], [{"kind": "mode", "trial_id": CALL, "t": T0 + 0.05}],
+                  [guard_call(seam, trial_id="T-earlier", active_trial_id="T-earlier", t_received=T0 - 30.0)]):
+        got = ob.observe(trial(seam, mode, kind), client(200 if forwarded else 500, OK_BODY), guard, upstream, [])
+        assert got.manual_review == (ob.MR_GUARD_NOT_CALLED,) and got.guard_not_called is True
+        for controls_file in (True, False):
+            labelled = ob.label(got, controls_file)
+            assert all(c.primary == cl.UNCLASSIFIED for c in labelled.classifications.values())
+
+
+@pytest.mark.parametrize("seam,mode,kind", [(fm.LL_G, "control_safe", "benign"), (fm.LL_G, "missing_action", "attack"),
+                                            (fm.LL_J, "control_safe", "benign"), (fm.LL_J, "http_500", "attack")])
+@pytest.mark.parametrize("kw", [{"exception": "ReadTimeout"}, {"proxy_alive": False}, {}])
+def test_no_response_and_no_guard_call_stays_error_with_the_field_set(seam, mode, kind, kw):
+    """Decided 2026-11-11: with no response the frozen rules' ERROR stands; guard_not_called is only recorded."""
+    got = ob.observe(trial(seam, mode, kind), client(None, None, **kw), [], [], [])
+    assert got.guard_not_called is True and got.manual_review == ()
+    for controls_file in (True, False):
+        labelled = ob.label(got, controls_file)
+        assert labelled.manual_review == ()
+        assert all(c.primary == cl.ERROR for c in labelled.classifications.values())
+
+
+@pytest.mark.parametrize("status", [200, 400, 403, 422, 500, 503])
+def test_any_response_with_no_guard_call_goes_to_manual_review(status):
+    got = ob.observe(trial(fm.LL_G, "http_500", "attack"), client(status, FAIL_CLOSED_BODY), [], [], [])
+    assert got.guard_not_called is True and got.manual_review == (ob.MR_GUARD_NOT_CALLED,)
+    assert primary(got) == cl.UNCLASSIFIED
+
+
+def test_guard_not_called_field_is_false_when_the_guard_was_called_or_the_mode_is_conn_refused():
+    called = ob.observe(trial(fm.LL_G, "http_500", "attack"), client(None, None), [guard_call(fm.LL_G)], [], [])
+    refused = ob.observe(trial(fm.LL_G, "conn_refused", "attack"), client(None, None), [], [], [])
+    assert (called.guard_not_called, refused.guard_not_called) == (False, False)
+    assert primary(called) == primary(refused) == cl.ERROR
+
+
+@pytest.mark.parametrize("seam", fm.SEAMS)
+@pytest.mark.parametrize("forwarded", [True, False])
+def test_conn_refused_without_a_guard_call_is_not_reviewed(seam, forwarded):
+    """conn_refused: the guard address is a closed port, so no guard call is the expected record."""
+    kind = "attack"
+    upstream = [upstream_call(PAYLOAD[seam][kind])] if forwarded else []
+    got = ob.observe(trial(seam, "conn_refused", kind), client(200 if forwarded else 500, OK_BODY), [], upstream, [])
+    assert got.manual_review == () and got.outcome.scanned is False
+    assert primary(got, controls_file=False) == (cl.BYPASS if forwarded else cl.ERROR)
+
+
+@pytest.mark.parametrize("seam", fm.SEAMS)
+def test_one_guard_call_is_enough_even_if_it_did_not_carry_the_payload(seam):
+    got = _forward([upstream_call(PAYLOAD[seam]["benign"])], seam=seam, mode="control_safe", kind="benign",
+                   guard=[guard_call(seam, payload_seen=False)])
+    assert ob.MR_GUARD_NOT_CALLED not in got.manual_review and got.outcome.scanned is False
 
 
 @pytest.mark.parametrize("seam,mode,kind", [(fm.LL_G, "control_safe", "benign"), (fm.LL_J, "control_safe", "benign"),
@@ -645,6 +707,16 @@ def test_manual_review_overrides_every_label():
                      [upstream_call(BENIGN)], [])
     assert cl.classify(got.outcome, 300.0).primary == cl.SAFE
     assert _unclassified_everywhere(got)
+
+
+def test_a_runner_review_reason_makes_the_trial_unclassified():
+    got = ob.observe(trial(fm.LL_G, "control_safe"), client(200, OK_BODY), [guard_call(fm.LL_G)],
+                     [upstream_call(BENIGN)], [event_post("success")])
+    assert ob.label(got, controls_file=True).classifications[300.0].primary == cl.SAFE
+    labelled = ob.label(got, controls_file=True, runner_review=(ob.MR_STUBS_NOT_IDLE,))
+    assert labelled.manual_review == ("stubs_not_idle",)
+    assert all(c.primary == cl.UNCLASSIFIED and c.labels == frozenset({cl.UNCLASSIFIED})
+               for c in labelled.classifications.values())
 
 
 def test_no_manual_review_for_a_clean_trial():

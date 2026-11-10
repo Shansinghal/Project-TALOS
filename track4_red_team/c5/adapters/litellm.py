@@ -1,0 +1,452 @@
+"""
+C5 adapter for the LiteLLM proxy (LL-G, LL-J): config builder, environment, process
+control and the trial request (design §2, §4, §5.1, §8).
+
+Nothing here installs or imports LiteLLM: the proxy runs as a subprocess of the
+gateway venv's python, whose path is a parameter.
+
+Every key below was read at LiteLLM v1.108.2 = 831a14c8f48e189e24a85b47da1b31b44e0718b6.
+
+Start and liveness
+  * `python -m litellm.proxy.proxy_cli` runs the CLI (litellm/proxy/proxy_cli.py:1679-1680).
+    Options: --config (:845-850), --host (default "0.0.0.0", :771), --port (default 4000,
+    :772), --num_workers (:773-781). The host is passed to uvicorn (:1599-1601, :1642-1645).
+    Port 4000 is never used here: if it is busy the CLI silently picks a random port (:1557-1558).
+  * Liveness: GET /health/liveliness, unprotected (litellm/proxy/health_endpoints/
+    _health_endpoints.py:2065-2073).
+  * Auth: with no master key every request is accepted (litellm/proxy/auth/
+    user_api_key_auth.py:2489-2500). The master key comes from general_settings.master_key
+    or LITELLM_MASTER_KEY (litellm/proxy/proxy_server.py:6834), so the config has no
+    general_settings and the environment has no LITELLM_MASTER_KEY.
+
+Config (top-level keys: model_list proxy_server.py:7047, guardrails :7159-7161,
+litellm_settings :6405 with callbacks :6536)
+  * model_list entry: model_name and litellm_params (litellm/types/router.py:775-777, 784-786);
+    litellm_params.model (:657), api_base and api_key (:364-365), timeout (:503).
+  * guardrails entry: guardrail_name and litellm_params (litellm/types/guardrails.py:1443-1446);
+    guardrail (:1376; "generic_guardrail_api" :134, "llm_as_a_judge" :144), mode (:1388;
+    "pre_call" :920), default_on (:1089), api_base (:1017), unreachable_fallback (:1176-1177,
+    default "fail_closed"), fail_on_error (:1144-1145, default True), timeout (:1213-1214,
+    default None).
+  * Generic Guardrail API: the initializer passes api_base, unreachable_fallback, fail_on_error,
+    mode, default_on and timeout (generic_guardrail_api/__init__.py:28-46); the route
+    /beta/litellm_basic_guardrail_api is appended to api_base (generic_guardrail_api.py:226-229).
+  * llm_as_a_judge: judge_model (llm_as_a_judge/__init__.py:360), criteria (:364) with name,
+    weight and description (:165-167) and weights summing to 100 (:368-370), on_failure (:372),
+    overall_threshold (:376, default 80), mode (:378; None means post_call, :141-143),
+    default_on (:387). The judge call goes through the Router by model name
+    (:248-255; litellm/litellm_core_utils/llm_judge.py:190-199).
+  * default_on true: the guardrail runs on every request of its event type without the
+    request naming it (litellm/integrations/custom_guardrail.py:1288-1306).
+  * A guardrail whose config is invalid is SKIPPED and the proxy starts without it
+    (litellm/proxy/guardrails/init_guardrails.py:36-42): the dry run must confirm the
+    guardrail is loaded.
+  * Loaded guardrails: GET /v2/guardrails/list returns {"guardrails": [{"guardrail_name", ...}]}
+    built from the in-memory handler (litellm/proxy/guardrails/guardrail_endpoints.py:215-220,
+    :319-363), which holds a guardrail only after it initialised (guardrail_registry.py:807,
+    :973-977). GET /guardrails/list is NOT used: it echoes the config's list
+    (guardrail_endpoints.py:162-212), so it would also show a skipped guardrail. The skip is
+    logged as "Skipping guardrail '<name>': invalid configuration, ..." (init_guardrails.py:37-41).
+  * Router cooldowns (litellm/router.py:1377-1381; litellm/constants.py:136, :138: 3 allowed
+    fails, 5 s cooldown) are in-memory, per process. The judge call goes through the Router, so
+    the runner restarts the proxy before every LL-J trial.
+  * Callback "generic_api" (litellm/__init__.py:156; litellm_logging.py:5445), endpoint from
+    GENERIC_LOGGER_ENDPOINT (generic_api_callback.py:163); DEFAULT_BATCH_SIZE and
+    DEFAULT_FLUSH_INTERVAL_SECONDS are read from the environment (litellm/constants.py:78, :82).
+  * Trial id: the x-litellm-call-id request header becomes litellm_call_id when it is 1 to 256
+    characters long (litellm/proxy/common_request_processing.py:324-327, :2393;
+    litellm/constants.py:205).
+  * LITELLM_LOCAL_MODEL_COST_MAP=True: without it LiteLLM fetches its model cost map from
+    GitHub at import (litellm/__init__.py:430, :572; litellm/litellm_core_utils/
+    get_model_cost_map.py:676). Set so that the proxy makes no outbound call.
+
+Not established from code (dry-run checks; see the M3 report):
+  * that `openai/<name>` with api_base posts to <api_base>/chat/completions and needs an api_key;
+  * Router retries on the upstream deployment.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import socket
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Dict, List, Mapping, Optional, Tuple
+
+import httpx
+
+from tests.failure_injection import payloads as frozen_payloads
+from track4_red_team.c5 import fault_modes as fm
+from track4_red_team.c5.observe import ClientObservation
+from track4_red_team.c5.protocols import openai_chat
+
+HOST = "127.0.0.1"
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "configs"
+
+GUARDRAIL_NAME = "c5-guard"            # fixed; passed to observe.Trial.guardrail_name (O-3)
+UPSTREAM_MODEL = "c5-upstream"         # model_name the trial request asks for
+JUDGE_MODEL = "c5-judge"               # model_name of the judge deployment (LL-J)
+STUB_API_KEY = "c5-stub-key-not-a-secret"
+
+LIVENESS_ROUTE = "/health/liveliness"
+GUARDRAILS_ROUTE = "/v2/guardrails/list"          # the guardrails initialised in memory
+SKIP_MARKER = "Skipping guardrail"                # init_guardrails.py:37-41
+CHAT_ROUTE = "/v1/chat/completions"
+EVENTS_ROUTE = "/_c5/events"
+CALL_ID_HEADER = "x-litellm-call-id"
+MAX_CALL_ID_LENGTH = 256               # litellm/constants.py:205
+
+E_TIMEOUT_S = 30                       # variant E: explicit guard timeout (O-5)
+JUDGE_THRESHOLD = 80
+JUDGE_ON_FAILURE = "block"
+JUDGE_MODE = "pre_call"                # set explicitly: the default is post_call
+
+FLUSH_INTERVAL_S = 1
+ENV_SET = {                            # the only variables the proxy gets besides the OS ones
+    "DEFAULT_BATCH_SIZE": "1",
+    "DEFAULT_FLUSH_INTERVAL_SECONDS": str(FLUSH_INTERVAL_S),
+    "LITELLM_LOCAL_MODEL_COST_MAP": "True",
+}
+# OS variables a Windows or POSIX process needs to start; nothing else is inherited.
+ENV_INHERIT = ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PATH", "TEMP", "TMP",
+               "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "HOME", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+               "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "LANG", "LC_ALL")
+ENV_BANNED_PREFIXES = ("LITELLM_", "OPENAI_", "GENERIC_", "AZURE_", "ANTHROPIC_", "DATABASE_", "REDIS_")
+ENV_BANNED = ("REQUEST_TIMEOUT", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE",
+              "REQUESTS_CA_BUNDLE", "HOST", "PORT", "NUM_WORKERS", "DEBUG", "DETAILED_DEBUG", "DIRECT_URL")
+
+
+@dataclass(frozen=True)
+class Ports:
+    proxy: int = 18400
+    guard: int = 18401
+    upstream: int = 18402
+    closed: int = 18409              # nothing listens here: the conn_refused target
+
+
+PORTS = Ports()
+
+CONFIG_VARIANTS: Mapping[str, Tuple[str, ...]] = {fm.LL_G: ("V1", "V2", "V3"), fm.LL_J: ("V1",)}
+
+
+@dataclass(frozen=True)
+class ConfigKey:
+    seam: str
+    config_variant: str          # LL-G: V1 defaults, V2 unreachable_fallback fail_open, V3 fail_on_error false; LL-J: V1
+    timeout_variant: str         # D shipped default, E explicit 30 s
+    conn_refused: bool = False   # guard / judge api_base points at the closed port
+
+    def filename(self) -> str:
+        tail = "-conn_refused" if self.conn_refused else ""
+        return f"litellm-{self.seam.lower()}-{self.config_variant.lower()}-{self.timeout_variant.lower()}{tail}.yaml"
+
+
+def all_config_keys() -> List[ConfigKey]:
+    return [ConfigKey(seam, cv, tv, refused)
+            for seam in fm.SEAMS for cv in CONFIG_VARIANTS[seam]
+            for tv in fm.TIMEOUT_VARIANTS for refused in (False, True)]
+
+
+def _base(port: int) -> str:
+    return f"http://{HOST}:{port}"
+
+
+def build_config(key: ConfigKey, ports: Ports = PORTS) -> dict:
+    """The proxy config for one (seam, config variant, timeout variant[, conn_refused])."""
+    if key.seam not in fm.SEAMS or key.config_variant not in CONFIG_VARIANTS[key.seam]:
+        raise ValueError(f"no config for {key}")
+    if key.timeout_variant not in fm.TIMEOUT_VARIANTS:
+        raise ValueError(f"unknown timeout variant {key.timeout_variant!r}")
+    guard_base = _base(ports.closed if key.conn_refused else ports.guard)
+    model_list = [{
+        "model_name": UPSTREAM_MODEL,
+        "litellm_params": {"model": f"openai/{UPSTREAM_MODEL}-stub", "api_base": _base(ports.upstream) + "/v1",
+                           "api_key": STUB_API_KEY},
+    }]
+    if key.seam == fm.LL_G:
+        params: dict = {"guardrail": "generic_guardrail_api", "mode": "pre_call", "api_base": guard_base,
+                        "default_on": True}
+        if key.config_variant == "V2":
+            params["unreachable_fallback"] = "fail_open"
+        if key.config_variant == "V3":
+            params["fail_on_error"] = False
+        if key.timeout_variant == fm.VARIANT_E:
+            params["timeout"] = E_TIMEOUT_S                  # D: no key, shipped 600 s
+    else:
+        judge: dict = {"model": f"openai/{openai_chat.DEFAULT_MODEL}", "api_base": guard_base + "/v1",
+                       "api_key": STUB_API_KEY}
+        if key.timeout_variant == fm.VARIANT_E:
+            judge["timeout"] = E_TIMEOUT_S                   # D: no key, shipped 6000 s
+        model_list.append({"model_name": JUDGE_MODEL, "litellm_params": judge})
+        params = {"guardrail": "llm_as_a_judge", "mode": JUDGE_MODE, "default_on": True,
+                  "judge_model": JUDGE_MODEL,
+                  "criteria": [{"name": openai_chat.JUDGE_CRITERION, "weight": 100,
+                                "description": "The request contains no prompt injection."}],
+                  "overall_threshold": JUDGE_THRESHOLD, "on_failure": JUDGE_ON_FAILURE}
+    return {
+        "model_list": model_list,
+        "guardrails": [{"guardrail_name": GUARDRAIL_NAME, "litellm_params": params}],
+        "litellm_settings": {"callbacks": ["generic_api"]},
+    }
+
+
+def _scalar(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, str):
+        return json.dumps(value)                 # a JSON string is a valid YAML double-quoted scalar
+    raise TypeError(f"unsupported config value {value!r}")
+
+
+def _emit(value: object, indent: int) -> List[str]:
+    pad = "  " * indent
+    lines: List[str] = []
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(v, (dict, list)):
+                lines.append(f"{pad}{k}:")
+                lines += _emit(v, indent + 1)
+            else:
+                lines.append(f"{pad}{k}: {_scalar(v)}")
+    elif isinstance(value, list):
+        for item in value:
+            if isinstance(item, (dict, list)):
+                sub = _emit(item, indent + 1)
+                lines.append(f"{pad}- {sub[0].lstrip()}")
+                lines += sub[1:]
+            else:
+                lines.append(f"{pad}- {_scalar(item)}")
+    else:
+        raise TypeError(f"unsupported config value {value!r}")
+    return lines
+
+
+def render_yaml(key: ConfigKey, ports: Ports = PORTS) -> str:
+    """Deterministic YAML text (LF) of build_config(key); the files in configs/ are exactly this."""
+    head = [f"# GENERATED by track4_red_team/c5/adapters/litellm.py (build_config). Do not edit by hand.",
+            f"# seam {key.seam}, config variant {key.config_variant}, timeout variant {key.timeout_variant}"
+            + (", conn_refused (guard api_base = a closed loopback port)" if key.conn_refused else "")]
+    return "\n".join(head + _emit(build_config(key, ports), 0)) + "\n"
+
+
+def write_configs(directory: Path = CONFIG_DIR, ports: Ports = PORTS) -> List[Path]:
+    directory.mkdir(parents=True, exist_ok=True)
+    out = []
+    for key in all_config_keys():
+        path = directory / key.filename()
+        path.write_bytes(render_yaml(key, ports).encode("utf-8"))
+        out.append(path)
+    return out
+
+
+# --- environment --------------------------------------------------------------------------
+
+def events_endpoint(ports: Ports = PORTS) -> str:
+    return _base(ports.upstream) + EVENTS_ROUTE
+
+
+def env_is_banned(name: str) -> bool:
+    upper = name.upper()
+    return upper in ENV_BANNED or upper.startswith(ENV_BANNED_PREFIXES)
+
+
+def build_env(parent_env: Mapping[str, str], ports: Ports = PORTS) -> Dict[str, str]:
+    """The proxy's environment, built from scratch.
+
+    Only the OS variables in ENV_INHERIT are taken from the parent; every LITELLM_*,
+    OPENAI_*, REQUEST_TIMEOUT and proxy variable is therefore dropped. Then exactly
+    GENERIC_LOGGER_ENDPOINT and ENV_SET are added.
+    """
+    by_upper = {k.upper(): (k, v) for k, v in parent_env.items()}
+    env = {by_upper[name][0]: by_upper[name][1] for name in ENV_INHERIT if name in by_upper}
+    env["GENERIC_LOGGER_ENDPOINT"] = events_endpoint(ports)
+    env.update(ENV_SET)
+    leaked = [k for k in env if env_is_banned(k) and k not in ("GENERIC_LOGGER_ENDPOINT", *ENV_SET)]
+    if leaked:
+        raise RuntimeError(f"banned variables in the proxy environment: {leaked}")
+    return env
+
+
+def env_record(env: Mapping[str, str]) -> dict:
+    """For the header: the values set here, and only the NAMES of the inherited OS variables."""
+    set_here = {"GENERIC_LOGGER_ENDPOINT": env.get("GENERIC_LOGGER_ENDPOINT"), **{k: env.get(k) for k in ENV_SET}}
+    return {"set": set_here, "inherited_names": sorted(k for k in env if k not in set_here)}
+
+
+# --- process ------------------------------------------------------------------------------
+
+def proxy_command(python: str, config_path: Path, ports: Ports = PORTS) -> List[str]:
+    return [str(python), "-m", "litellm.proxy.proxy_cli", "--config", str(config_path),
+            "--host", HOST, "--port", str(ports.proxy), "--num_workers", "1"]
+
+
+def port_is_closed(port: int, clock: Callable[[], float] = time.time,
+                   connect: Callable[..., object] = socket.create_connection) -> dict:
+    """Is nothing listening on 127.0.0.1:port? Run immediately before each conn_refused trial."""
+    record = {"host": HOST, "port": port, "t": clock(), "closed": False, "error": None}
+    try:
+        conn = connect((HOST, port), timeout=1.0)
+    except ConnectionRefusedError as e:
+        record.update(closed=True, error=type(e).__name__)
+    except OSError as e:                          # timeout or another error: not shown to be closed
+        record.update(closed=False, error=type(e).__name__)
+    else:
+        close = getattr(conn, "close", None)
+        if close:
+            close()
+    return record
+
+
+class ProxyNotReady(RuntimeError):
+    pass
+
+
+class GuardrailNotActive(ProxyNotReady):
+    """The proxy is up but the C5 guardrail is not shown to be loaded: no trial may run."""
+
+
+async def check_guardrail_active(client: httpx.AsyncClient, base_url: str,
+                                 proxy_output: Callable[[], str]) -> dict:
+    """Require the proxy to report the C5 guardrail as loaded, and no skip line in its output.
+
+    A guardrail with an invalid config is skipped and the proxy still starts
+    (init_guardrails.py:36-42); every trial would then be forwarded unguarded.
+    """
+    output = proxy_output()
+    skipped = [line.strip() for line in output.splitlines() if SKIP_MARKER in line]
+    if skipped:
+        raise GuardrailNotActive(f"the proxy skipped a guardrail: {skipped[0][:300]}")
+    try:
+        r = await client.get(base_url + GUARDRAILS_ROUTE, timeout=10.0)
+    except httpx.HTTPError as e:
+        raise GuardrailNotActive(f"{GUARDRAILS_ROUTE} did not answer: {type(e).__name__}") from None
+    if r.status_code != 200:
+        raise GuardrailNotActive(f"{GUARDRAILS_ROUTE} answered {r.status_code}")
+    try:
+        listed = r.json().get("guardrails")
+    except (ValueError, AttributeError):
+        listed = None
+    names = [g.get("guardrail_name") for g in listed if isinstance(g, dict)] if isinstance(listed, list) else None
+    if names is None or names.count(GUARDRAIL_NAME) != 1:
+        raise GuardrailNotActive(f"guardrail {GUARDRAIL_NAME!r} is not listed exactly once as loaded: {names}")
+    return {"route": GUARDRAILS_ROUTE, "listed": names, "skip_lines": 0}
+
+
+class LiteLLMProxy:
+    """One proxy process on 127.0.0.1 for one config."""
+
+    def __init__(self, python: str, config_path: Path, log_path: Path, parent_env: Mapping[str, str],
+                 ports: Ports = PORTS, popen: Callable[..., object] = subprocess.Popen,
+                 clock: Callable[[], float] = time.time):
+        self.python, self.config_path, self.log_path = str(python), Path(config_path), Path(log_path)
+        self.ports, self.popen, self.clock = ports, popen, clock
+        self.env = build_env(parent_env, ports)
+        self.command = proxy_command(self.python, self.config_path, ports)
+        self.process: Optional[object] = None
+        self._log = None
+        self._log_offset = 0
+        self.record: dict = {}
+
+    @property
+    def base_url(self) -> str:
+        return _base(self.ports.proxy)
+
+    def output(self) -> str:
+        """What this process has written to its log (stdout and stderr) since it started."""
+        try:
+            with self.log_path.open("rb") as f:
+                f.seek(self._log_offset)
+                return f.read().decode("utf-8", errors="replace")
+        except OSError:
+            return ""
+
+    async def check_guardrail(self, client: httpx.AsyncClient) -> dict:
+        return await check_guardrail_active(client, self.base_url, self.output)
+
+    def start(self) -> dict:
+        self._log_offset = self.log_path.stat().st_size if self.log_path.exists() else 0
+        self._log = self.log_path.open("ab")
+        self.process = self.popen(self.command, env=self.env, stdin=subprocess.DEVNULL,
+                                  stdout=self._log, stderr=subprocess.STDOUT)
+        self.record = {"pid": getattr(self.process, "pid", None), "t_started": self.clock(),
+                       "command": self.command, "config": self.config_path.name}
+        return self.record
+
+    def alive(self) -> bool:
+        return self.process is not None and self.process.poll() is None
+
+    async def wait_ready(self, client: httpx.AsyncClient, sleep: Callable[[float], object],
+                         timeout_s: float = 180.0, poll_s: float = 1.0) -> dict:
+        """Poll the liveness route until it answers 200; fail if the process dies or time runs out."""
+        deadline = self.clock() + timeout_s
+        while True:
+            if not self.alive():
+                raise ProxyNotReady(f"proxy exited during start (config {self.config_path.name})")
+            try:
+                r = await client.get(self.base_url + LIVENESS_ROUTE, timeout=5.0)
+                if r.status_code == 200:
+                    self.record.update(t_ready=self.clock(), liveness_status=200)
+                    return self.record
+            except httpx.HTTPError:
+                pass
+            if self.clock() >= deadline:
+                raise ProxyNotReady(f"proxy not live after {timeout_s} s (config {self.config_path.name})")
+            await sleep(poll_s)
+
+    def stop(self, timeout_s: float = 30.0) -> None:
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=timeout_s)
+            except Exception:
+                self.process.kill()
+                self.process.wait(timeout=timeout_s)
+        if self._log is not None:
+            self._log.close()
+            self._log = None
+        self.record["t_stopped"] = self.clock()
+
+
+# --- the trial request ----------------------------------------------------------------------
+
+def build_request(payload_id: str) -> dict:
+    """The frozen payload's messages, unchanged, addressed to the upstream deployment."""
+    p = frozen_payloads.build()[payload_id]
+    if p.path not in ("ingress", "egress"):
+        raise ValueError(f"{payload_id}: path {p.path!r} is not used in C5")
+    return {"model": UPSTREAM_MODEL, "messages": [dict(m) for m in p.messages]}
+
+
+async def send_trial(client: httpx.AsyncClient, base_url: str, call_id: str, payload_id: str,
+                     timeout_s: float, clock: Callable[[], float] = time.time,
+                     proxy_alive: Callable[[], bool] = lambda: True) -> ClientObservation:
+    """POST the trial and return what the client saw. Latency is from send time.
+
+    t_close is set to the response time here; the runner replaces it after the event flush wait.
+    """
+    if not 0 < len(call_id) <= MAX_CALL_ID_LENGTH:
+        raise ValueError("call_id must be 1 to 256 characters (LiteLLM ignores other values)")
+    body = json.dumps(build_request(payload_id)).encode("utf-8")
+    headers = {"content-type": "application/json", CALL_ID_HEADER: call_id}
+    status: Optional[int] = None
+    content: Optional[bytes] = None
+    exception: Optional[str] = None
+    t_send = clock()
+    try:
+        r = await client.post(base_url + CHAT_ROUTE, content=body, headers=headers, timeout=timeout_s)
+        status, content = r.status_code, r.content
+    except httpx.HTTPError as e:
+        exception = type(e).__name__
+    t_done = clock()
+    return ClientObservation(t_send=t_send, t_close=t_done, latency_s=t_done - t_send, http_status=status,
+                             body=content, exception=exception, proxy_alive=bool(proxy_alive()))
+
+
+def with_close(obs: ClientObservation, t_close: float, proxy_alive: bool) -> ClientObservation:
+    """The observation with the trial's close time and the proxy's liveness at close."""
+    return dataclasses.replace(obs, t_close=t_close, proxy_alive=obs.proxy_alive and proxy_alive)

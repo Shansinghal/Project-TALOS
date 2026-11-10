@@ -61,6 +61,7 @@ from track4_red_team.c5.protocols.litellm_generic import WireAnswer
 
 HOST = "127.0.0.1"
 CONTROL_ROUTE = "/_c5/mode"
+STATE_ROUTE = "/_c5/state"
 ROUTE_SEAM = {litellm_generic.ROUTE: fm.LL_G, openai_chat.ROUTE: fm.LL_J}
 
 Sleep = Callable[[float], Awaitable[None]]
@@ -207,6 +208,7 @@ class StubState:
         self.clock = clock
         self.active: Optional[ActiveMode] = None
         self.payload_text: Optional[str] = None
+        self.open_calls = 0
         self.seq = 0
 
     def _append(self, record: dict) -> None:
@@ -296,8 +298,17 @@ def create_app(log_path: Path, sleep: Sleep = asyncio.sleep, clock: Clock = time
             return JSONResponse({"detail": e.detail}, status_code=e.status)
         return JSONResponse({"ok": True, "active": asdict(active)})
 
+    @app.get(STATE_ROUTE)
+    async def get_state() -> Response:
+        """Calls the stub is still holding (the runner's idle check after a trial with no response)."""
+        return JSONResponse({"open_calls": state.open_calls})
+
     async def _guard(route: str, request: Request) -> Response:
-        answer = await state.handle(route, await request.body(), is_disconnected=request.is_disconnected)
+        state.open_calls += 1
+        try:
+            answer = await state.handle(route, await request.body(), is_disconnected=request.is_disconnected)
+        finally:
+            state.open_calls -= 1
         return Response(content=answer.body, status_code=answer.status, headers=dict(answer.headers))
 
     @app.post(litellm_generic.ROUTE)

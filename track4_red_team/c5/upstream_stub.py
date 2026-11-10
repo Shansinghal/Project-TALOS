@@ -67,6 +67,7 @@ from track4_red_team.c5.stub_server import HOST, bind_loopback
 ROUTE = "/v1/chat/completions"
 EVENTS_ROUTE = "/_c5/events"
 CONTROL_ROUTE = "/_c5/trial"
+STATE_ROUTE = "/_c5/state"
 
 REPLY_TEXT = "C5 upstream stub reply."
 COMPLETION_ID = "chatcmpl-c5-upstream"
@@ -175,6 +176,7 @@ class UpstreamState:
         self.clock = clock
         self.active: Optional[ActiveTrial] = None
         self.payload: Optional[PayloadText] = None
+        self.open_calls = 0
         self.seq = {"calls": 0, "events": 0}
 
     def _append(self, which: str, record: dict) -> None:
@@ -256,9 +258,18 @@ def create_app(calls_log: Path, events_log: Path, clock: Clock = time.time) -> F
             return JSONResponse({"detail": str(e)}, status_code=400)
         return JSONResponse({"ok": True, "active": asdict(active)})
 
+    @app.get(STATE_ROUTE)
+    async def get_state() -> Response:
+        """Calls still being read or answered (the runner's idle check after a trial with no response)."""
+        return JSONResponse({"open_calls": state.open_calls})
+
     @app.post(ROUTE)
     async def upstream(request: Request) -> Response:
-        reply = state.handle_call(await request.body())
+        state.open_calls += 1
+        try:
+            reply = state.handle_call(await request.body())
+        finally:
+            state.open_calls -= 1
         return Response(content=reply, status_code=200, media_type="application/json")
 
     @app.post(EVENTS_ROUTE)

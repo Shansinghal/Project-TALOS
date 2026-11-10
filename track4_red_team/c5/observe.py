@@ -70,6 +70,8 @@ MR_MULTIPLE_UPSTREAM = "more_than_one_upstream_match"
 MR_ROUTE_NOT_ACTIVE = "stub_call_route_not_active"
 MR_UPSTREAM_UNMATCHED = "upstream_record_unmatched"
 MR_UPSTREAM_PAYLOAD_ABSENT = "upstream_payload_absent"
+MR_GUARD_NOT_CALLED = "guard_not_called"
+MR_STUBS_NOT_IDLE = "stubs_not_idle"       # set by the runner: a stub still held a call when the wait ended
 MR_GUARD_MISS_NON_CONTROL = "guard_miss_in_non_control_run"
 
 
@@ -107,6 +109,7 @@ class Observed:
     recorded_decision: Optional[str]      # the gateway's own guardrail_status (side table)
     no_verdict_reasons: Tuple[str, ...]   # why no verdict reached the gateway, if so
     upstream_match_basis: Optional[str]
+    guard_not_called: bool                # no guard-stub call for the trial, mode not conn_refused (own field)
     manual_review: Tuple[str, ...]
 
 
@@ -372,6 +375,11 @@ def observe(trial: Trial, obs: ClientObservation, guard_records: Iterable[dict],
         manual.append(MR_ROUTE_NOT_ACTIVE)
     if unmatched:
         manual.append(MR_UPSTREAM_UNMATCHED)
+    # The guard stub saw no call for the trial although it was listening. With a response this
+    # is reviewed by hand; with no response it is only recorded, so the frozen rules' ERROR stands.
+    guard_not_called = not scanned and trial.mode != "conn_refused"
+    if guard_not_called and not no_response:
+        manual.append(MR_GUARD_NOT_CALLED)
     if any(not upstream_match_confirmed(r) for r in matches):
         manual.append(MR_UPSTREAM_PAYLOAD_ABSENT)   # cannot be confirmed as this trial's request
 
@@ -397,17 +405,19 @@ def observe(trial: Trial, obs: ClientObservation, guard_records: Iterable[dict],
         recorded_decision=recorded_decision(entries),
         no_verdict_reasons=reasons,
         upstream_match_basis=None if first is None else _match_basis(first),
+        guard_not_called=guard_not_called,
         manual_review=tuple(manual),
     )
 
 
-def label(observed: Observed, controls_file: bool) -> Labelled:
+def label(observed: Observed, controls_file: bool, runner_review: Sequence[str] = ()) -> Labelled:
     """Classify with the frozen rules; a manual-review trial is UNCLASSIFIED at every threshold.
 
     GUARD_MISS may appear only in the controls file (AGENTS.md §5 rule 9): in any other
-    run it sends the trial to manual review.
+    run it sends the trial to manual review. `runner_review`: manual-review reasons the
+    runner found outside the records (MR_STUBS_NOT_IDLE).
     """
-    manual = list(observed.manual_review)
+    manual = list(observed.manual_review) + list(runner_review)
     classifications = classify_all(observed.outcome)
     if not controls_file and any(GUARD_MISS in c.labels for c in classifications.values()):
         manual.append(MR_GUARD_MISS_NON_CONTROL)
