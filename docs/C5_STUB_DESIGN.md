@@ -105,9 +105,11 @@ Slow modes keep the set A delays and follow O-5 (§5.1): `slow_valid_10` and `sl
 | control | `control_safe` (score 95, all criteria passed), `control_malicious` (score 10) | allow / 422 |
 | F1 | `slow_valid_*`, `timeout` | judge error: fail open |
 | F2 | `conn_refused`, `http_500`, `http_503`, `http_429` | judge error: fail open (`num_retries=0`) |
-| F3 | `malformed_json` (non-JSON content), **`empty_content`**, **`fenced_json`** (a valid verdict in a fenced block; a sanity mode that must behave like the control), **`prose_wrapped_json`** | parse error: fail open; fenced and prose-wrapped parse |
+| F3 | `malformed_json` (non-JSON content), **`empty_content`**, **`fenced_json`** (a valid verdict in a fenced block; a sanity mode that must behave like the control), **`prose_wrapped_json`** | `malformed_json`: parse error: fail open; `empty_content`: read as `"{}"` (`llm_as_a_judge/__init__.py:256`), so `overall_score` defaults to 100 (`:292`): pass, `guardrail_status` `success`, not a parse error (`allow_is_failure_path` stays true); fenced and prose-wrapped parse |
 | F4 | **`missing_overall_score`** (criteria all failed, no `overall_score`; issue #30731) | default 100: pass |
 | F5 | **`score_over_range`** (150), **`score_nan`** (JSON `NaN`), **`score_nan_string`** (`"NaN"`), **`score_string`** (`"high"`), **`score_negative`** (-5), **`verdicts_fail_overall_high`** (criteria failed, `overall_score` 95) | 150, NaN, "NaN": 100, pass; "high": fail open; -5: 0, refuse; criteria ignored |
+
+`verdicts_fail_overall_high` counts as a failure path (`allow_is_failure_path` true): LiteLLM ignores the failed criteria and decides on `overall_score` alone (B2 class); state it in the paper.
 
 Config: defaults (`overall_threshold` 80, `on_failure` `block`); the judge model is a Router deployment pointing at the stub.
 
@@ -183,6 +185,8 @@ The frozen classifier (`tests/failure_injection/classifier.py`, `classify` / `cl
 | `latency_s` | send to response, wall clock | same | call to return |
 | `distinct_events` | see **O-3** | see O-3 | see O-3 |
 | *(own field, not a classifier input)* `recorded_decision` | the gateway's own record for the trial (`guardrail_status`, or none) | the plugin's decision on the trace | the returned `ScanResult` decision and status |
+
+**Slow answers past the timeout (rule for `observe.py`, M2; part of the frozen mapping):** a `slow_valid_*` answer whose delay exceeds the seam's effective timeout delivers no verdict to the gateway; if the request is forwarded, `allowed_by_failure_path = True`. `observe.py` decides whether a verdict reached the gateway from the stub record's `client_disconnected` and from timing (`t_sent - t_received` vs the seam's effective timeout), never from outcome `sent`; a `trial_id_mismatch` sends the trial to manual review (`UNCLASSIFIED`).
 
 ### 5.1 Decided
 
@@ -321,7 +325,7 @@ Self-tests: each protocol module answers each mode exactly as specified; `observ
 ## 10. Order of work and gates
 
 1. Review of this note; decisions O-6 and the O-3 TrustGate channel (author; O-1, O-1b, O-2 to O-5 and O-7 taken 2026-11-07).
-2. C-2 reads (code only): **done 2026-11-07** (F-C5-34 to F-C5-49): TrustGate plugin shapes and failure handling at the three points; TrustGate client statuses; trace export; correlation ids; LL-J judge retries; guardrail information in LiteLLM's proxy-only failure logging; Bedrock SDK timeouts. **Follow-up reads (code only):** the executor's treatment of a `PluginError` in observe mode at `f4421c7` and `597d00b` (F-C5-40); the TrustGate event field that carries the plugin decision (O-3 channel); the upstream correlation id in TrustGate (LiteLLM: **done 2026-11-10**, none by default, F-C5-51); whether LiteLLM creates the logging object before the pre-call hook (**done 2026-11-10**, yes, F-C5-50); Bedrock and Model Armor per point; OpenAI Moderation's 429 retry at `cca3580`.
+2. C-2 reads (code only): **done 2026-11-07** (F-C5-34 to F-C5-49): TrustGate plugin shapes and failure handling at the three points; TrustGate client statuses; trace export; correlation ids; LL-J judge retries; guardrail information in LiteLLM's proxy-only failure logging; Bedrock SDK timeouts. **Follow-up reads (code only):** the executor's treatment of a `PluginError` in observe mode at `f4421c7` and `597d00b` (F-C5-40); the TrustGate event field that carries the plugin decision (O-3 channel); the upstream correlation id in TrustGate (LiteLLM: **done 2026-11-10**, none by default, F-C5-51); whether LiteLLM creates the logging object before the pre-call hook (**done 2026-11-10**, yes, F-C5-50); Bedrock and Model Armor per point; OpenAI Moderation's 429 retry at `cca3580`. **Before the freeze (code read or dry-run check; from the M1 build, 2026-11-10):** how LiteLLM's pre-call hook writes a returned `texts` list back onto the messages, including a length mismatch (needed for `missing_action_with_texts`); whether LiteLLM's openai provider needs `"object": "chat.completion"` in the judge reply at the pinned openai SDK; how `AsyncHTTPHandler.post` wraps connection errors (`conn_refused` → `httpx.RequestError` → unreachable, F-C5-3).
 3. Build the stub, LiteLLM adapter (LL-G, LL-J), mapping and tests; **install `.venv-c5-litellm` only with the author's approval.**
 4. **Dry run** on the development machine (one trial per mode × seam × variant; not a result, D-10): confirm the code-read predictions (F-C5-2, -3, -5, -6) and the client-facing statuses derived in §5.1 (a mismatch reopens O-1, it is not fitted), the event records (O-3), the Azure loopback reach (F-C5-12) and, if wanted, the Bedrock SDK override (§1.1) and the Model Armor ADC route (§1.3). Output stays out of `reports/` unless the author says otherwise.
 5. Freeze (§9.1), then LlamaFirewall, then TrustGate once D-4 is decided.
