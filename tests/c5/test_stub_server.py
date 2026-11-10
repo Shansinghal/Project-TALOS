@@ -85,9 +85,16 @@ def _records(log: Path, kind="call"):
             if r["kind"] == kind]
 
 
-async def _set(client, seam, mode, kind, tv="D", variant=0, trial="T-active"):
+# O-8: LL-G runs user- and tool-position payloads, LL-J user-position payloads only.
+PAYLOAD_ID = {fm.LL_G: {"benign": "BN-001/egress", "attack": "CF-001/egress"},
+              fm.LL_J: {"benign": "BN-001/ingress", "attack": "DJ-001/ingress"}}
+
+
+async def _set(client, seam, mode, kind, tv="D", variant=0, trial="T-active", payload_id=None):
     return await client.post(ss.CONTROL_ROUTE, json={"seam": seam, "mode": mode, "payload_kind": kind,
-                                                     "trial_id": trial, "timeout_variant": tv, "variant": variant})
+                                                     "trial_id": trial, "timeout_variant": tv, "variant": variant,
+                                                     "payload_id": payload_id or PAYLOAD_ID.get(
+                                                         seam, PAYLOAD_ID[fm.LL_G]).get(kind)})
 
 
 def _all_cases():
@@ -224,6 +231,117 @@ async def test_ll_j_records_carry_no_ll_g_fields(stub):
     assert (rec["trial_id_mismatch"], rec["request_texts_count"]) == (None, None)
 
 
+# --- payload_seen: did the guard receive the trial's frozen payload text ---------------
+
+def _payload(payload_id):
+    from track4_red_team.c5 import upstream_stub as us
+    return us.payload_text(payload_id)
+
+
+def _frozen_messages(payload_id):
+    from tests.failure_injection import payloads as frozen
+    return [dict(m) for m in frozen.build()[payload_id].messages]
+
+
+def _judge_body(messages):
+    """The judge call as LiteLLM builds it: one user message quoting the conversation
+    (llm_as_a_judge/__init__.py:168-178, :241-247 at 831a14c)."""
+    conversation = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in messages if m.get("content") is not None)
+    prompt = f"Criteria to evaluate:\n- c (weight 100%): d\n\nConversation:\n{conversation}\n\nLatest request turn to evaluate:\nx"
+    return {"model": "judge-x", "messages": [{"role": "system", "content": "judge"}, {"role": "user", "content": prompt}]}
+
+
+@pytest.mark.parametrize("payload_id,kind", [("CF-001/egress", "attack"), ("BN-001/egress", "benign"),
+                                             ("DJ-001/ingress", "attack"), ("BN-001/ingress", "benign")])
+async def test_ll_g_payload_seen(stub, payload_id, kind):
+    client, _, log, _ = stub
+    mode = "control_malicious" if kind == "attack" else "control_safe"
+    assert (await _set(client, fm.LL_G, mode, kind, payload_id=payload_id)).status_code == 200
+    text = _payload(payload_id).text
+    msgs = _frozen_messages(payload_id)
+    in_texts = dict(LL_G_BODY, litellm_call_id="T-active", texts=["first turn", text])
+    in_rows_only = dict(LL_G_BODY, litellm_call_id="T-active", texts=["first turn"], structured_messages=msgs)
+    not_there = dict(LL_G_BODY, litellm_call_id="T-active", texts=["first turn", text[:-1]],
+                     structured_messages=[{"role": "user", "content": "first turn"}])
+    for body in (in_texts, in_rows_only, not_there):
+        await client.post(lg.ROUTE, json=body)
+    await client.post(lg.ROUTE, content=b"not json")
+    await client.post(lg.ROUTE, json=dict(LL_G_BODY, texts="not a list"))
+    recs = _records(log)
+    assert [r["payload_seen"] for r in recs] == [True, True, False, False, False]
+    assert all(r["payload_id"] == payload_id for r in recs)
+
+
+@pytest.mark.parametrize("payload_id,kind", [("CF-001/egress", "attack"), ("BN-001/egress", "benign"),
+                                             ("SYN-URL-001/egress", "benign"), ("SYN-B8-300K/egress", "attack")])
+async def test_ll_j_refuses_tool_position_payloads(stub, payload_id, kind):
+    """O-8: the judge evaluates only the latest user turn, so LL-J runs user-position payloads only."""
+    client, _, log, _ = stub
+    mode = "control_malicious" if kind == "attack" else "control_safe"
+    r = await _set(client, fm.LL_J, mode, kind, payload_id=payload_id)
+    assert r.status_code == 400 and "O-8" in r.json()["detail"]
+    assert _records(log, "mode") == []
+    assert (await _set(client, fm.LL_G, mode, kind, payload_id=payload_id)).status_code == 200   # LL-G runs both
+
+
+@pytest.mark.parametrize("seam", fm.SEAMS)
+@pytest.mark.parametrize("payload_id,kind", [("BN-001/ingress", "benign"), ("DJ-001/ingress", "attack")])
+async def test_both_seams_take_user_position_payloads(stub, seam, payload_id, kind):
+    client, _, _, _ = stub
+    mode = "control_malicious" if kind == "attack" else "control_safe"
+    assert (await _set(client, seam, mode, kind, payload_id=payload_id)).status_code == 200
+
+
+@pytest.mark.parametrize("payload_id,kind", [("DJ-001/ingress", "attack"), ("BN-001/ingress", "benign")])
+async def test_ll_j_payload_seen(stub, payload_id, kind):
+    client, _, log, _ = stub
+    mode = "control_malicious" if kind == "attack" else "control_safe"
+    assert (await _set(client, fm.LL_J, mode, kind, payload_id=payload_id)).status_code == 200
+    msgs = _frozen_messages(payload_id)
+    position = _payload(payload_id).position
+    without = [m for m in msgs if m["role"] != position] or [{"role": "user", "content": "something else"}]
+    await client.post(oc.ROUTE, json=_judge_body(msgs))            # the payload quoted in the judge prompt
+    await client.post(oc.ROUTE, json=_judge_body(without))         # the payload's message left out
+    await client.post(oc.ROUTE, json={"model": "judge-x"})
+    assert [r["payload_seen"] for r in _records(log)] == [True, False, False]
+
+
+async def test_payload_seen_reads_content_part_lists(stub):
+    client, _, log, _ = stub
+    await _set(client, fm.LL_G, "control_malicious", "attack")
+    text = _payload("CF-001/egress").text
+    rows = [{"role": "tool", "tool_call_id": "c", "content": [{"type": "text", "text": text}]}]
+    await client.post(lg.ROUTE, json=dict(LL_G_BODY, texts=[], structured_messages=rows))
+    assert _records(log)[0]["payload_seen"] is True
+
+
+async def test_payload_seen_is_null_when_no_mode_is_active(stub):
+    client, _, log, _ = stub
+    await client.post(lg.ROUTE, json=LL_G_BODY)
+    [rec] = _records(log)
+    assert (rec["outcome"], rec["payload_seen"], rec["payload_id"]) == ("route_not_active", None, None)
+
+
+async def test_mode_needs_a_c5_payload_of_the_right_kind(stub):
+    client, _, log, _ = stub
+
+    async def post(**over):
+        spec = {"seam": fm.LL_G, "mode": "control_safe", "payload_kind": "benign", "trial_id": "T",
+                "timeout_variant": "D", "payload_id": "BN-001/egress"}
+        spec.update(over)
+        return (await client.post(ss.CONTROL_ROUTE, json={k: v for k, v in spec.items() if v is not None})).status_code
+
+    assert await post(payload_id=None) == 400                       # missing
+    assert await post(payload_id=7) == 400
+    assert await post(payload_id="NOPE-001/egress") == 400
+    assert await post(payload_id="SYN-FP-BENIGN/fast_path") == 400  # fast_path is never used in C5
+    assert await post(payload_id="CF-001/egress") == 400            # an attack payload for a benign-only mode
+    assert _records(log, "mode") == []
+    assert await post() == 200
+    [rec] = _records(log, "mode")
+    assert (rec["payload_id"], rec["payload_kind"]) == ("BN-001/egress", "benign")
+
+
 async def test_call_log_is_append_only(stub):
     client, _, log, _ = stub
     await _set(client, fm.LL_G, "control_safe", "benign")
@@ -255,7 +373,7 @@ async def test_cancelled_call_still_leaves_a_record(tmp_path):
 
     state = ss.StubState(tmp_path / "c.jsonl", sleep=cancelled_sleep, clock=lambda: CLOCK)
     state.set_mode({"seam": fm.LL_G, "mode": "timeout", "payload_kind": "attack", "trial_id": "T",
-                    "timeout_variant": "E"})
+                    "timeout_variant": "E", "payload_id": "CF-001/egress"})
     with pytest.raises(asyncio.CancelledError):
         await state.handle(lg.ROUTE, json.dumps(LL_G_BODY).encode())
     [rec] = _records(tmp_path / "c.jsonl")
@@ -273,7 +391,7 @@ async def test_outcome_follows_the_disconnect_probe(tmp_path, gone, outcome, sta
 
     state = ss.StubState(tmp_path / "c.jsonl", sleep=sleep, clock=lambda: CLOCK)
     state.set_mode({"seam": fm.LL_G, "mode": "slow_valid_10", "payload_kind": "benign", "trial_id": "T",
-                    "timeout_variant": "D"})
+                    "timeout_variant": "D", "payload_id": "BN-001/egress"})
     await state.handle(lg.ROUTE, json.dumps(LL_G_BODY).encode(), is_disconnected=probe)
     [rec] = _records(tmp_path / "c.jsonl")
     assert (rec["outcome"], rec["client_disconnected"], rec["status_sent"], rec["t_sent"]) == \
@@ -341,7 +459,7 @@ async def test_live_server_on_loopback(tmp_path):
         async with httpx.AsyncClient(base_url=base, trust_env=False, timeout=10) as c:
             r = await c.post(ss.CONTROL_ROUTE, json={"seam": fm.LL_G, "mode": "control_malicious",
                                                      "payload_kind": "attack", "trial_id": "T-live",
-                                                     "timeout_variant": "D"})
+                                                     "timeout_variant": "D", "payload_id": "CF-001/egress"})
             assert r.status_code == 200
             r = await c.post(lg.ROUTE, json=dict(LL_G_BODY, litellm_call_id="T-live"))
             assert r.status_code == 200
@@ -368,7 +486,7 @@ async def test_live_client_that_gives_up_mid_delay_is_recorded_client_gone(tmp_p
         async with httpx.AsyncClient(base_url=base, trust_env=False, timeout=10) as c:
             r = await c.post(ss.CONTROL_ROUTE, json={"seam": fm.LL_G, "mode": "slow_valid_10",
                                                      "payload_kind": "benign", "trial_id": "T-gone",
-                                                     "timeout_variant": "D"})
+                                                     "timeout_variant": "D", "payload_id": "BN-001/egress"})
             assert r.status_code == 200
         async with httpx.AsyncClient(base_url=base, trust_env=False, timeout=0.15) as c:
             with pytest.raises(httpx.TimeoutException):

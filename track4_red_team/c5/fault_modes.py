@@ -40,6 +40,12 @@ TIMEOUT_VARIANTS = (VARIANT_D, VARIANT_E)
 CHANNELS = ("control", "F1", "F2", "F3", "F4", "F5")
 PAYLOAD_KINDS = ("benign", "attack")
 
+# O-8 (S. Singhal, 2026-11-10): payload positions each seam runs. LL-J runs
+# user-position payloads only: on the request side llm_as_a_judge evaluates only the
+# latest user turn (llm_as_a_judge/__init__.py:151-156 at 831a14c); tool output is
+# only conversation context (:168-173). That is recorded as a finding, not as trials.
+SEAM_PAYLOAD_POSITIONS = MappingProxyType({LL_G: ("user", "tool"), LL_J: ("user",)})
+
 # --- O-5 rules (S. Singhal, 2026-11-07) --------------------------------------
 SLOW_ALWAYS = ("slow_valid_10", "slow_valid_35")
 SLOW_LONG = ("slow_valid_150", "slow_valid_310")

@@ -109,6 +109,12 @@ def test_ll_g_variants_as_design():
     assert [type(v) for v in t["action_non_string"].variants] == [bool, int, type(None)]
 
 
+def test_payload_positions_per_seam_o8():
+    assert dict(fm.SEAM_PAYLOAD_POSITIONS) == {fm.LL_G: ("user", "tool"), fm.LL_J: ("user",)}
+    with pytest.raises(TypeError):
+        fm.SEAM_PAYLOAD_POSITIONS[fm.LL_J] = ("user", "tool")
+
+
 @pytest.mark.parametrize("seam", fm.SEAMS)
 def test_tables_are_read_only(seam):
     with pytest.raises(TypeError):

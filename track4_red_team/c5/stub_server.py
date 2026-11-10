@@ -3,7 +3,7 @@ C5 guard stub: one process serving the LiteLLM seams' guard protocols (design §
 
   POST /beta/litellm_basic_guardrail_api   LL-G (protocols/litellm_generic.py)
   POST /v1/chat/completions                LL-J judge (protocols/openai_chat.py)
-  POST /_c5/mode                           control: seam, mode, payload_kind, trial_id,
+  POST /_c5/mode                           control: seam, mode, payload_kind, payload_id, trial_id,
                                            timeout_variant (D/E), variant (default 0)
 
 Rules:
@@ -21,6 +21,16 @@ Rules:
   * Every LL-G call record carries ``trial_id_mismatch`` (litellm_call_id present
     and different from the active trial's id) and ``request_texts_count`` (length
     of the request's ``texts`` list, or null).
+  * Every call record carries ``payload_seen``: the trial's frozen payload text
+    (upstream_stub.payload_text; exact match, the payloads are never altered) appears
+    verbatim in the request. LL-G: in any element of ``texts``, or in any
+    ``structured_messages`` content. LL-J: in any message content of the judge call.
+    Where each comes from at LiteLLM 831a14c: ``texts`` holds every in-scope message's
+    string content, tool messages included by default (litellm/llms/openai/chat/
+    guardrail_translation/handler.py:294-307; scope at litellm/llms/base_llm/
+    guardrail_translation/utils.py:248-259, defaults False at litellm/__init__.py:241-242);
+    the judge's single user message quotes every message that has content
+    (llm_as_a_judge/__init__.py:168-172, :241-247).
   * Trial id: LL-G from ``litellm_call_id`` in the request body (the field is
     GenericGuardrailAPIRequest.litellm_call_id, LiteLLM types file :127, filled
     from the logging object at generic_guardrail_api.py:460; F-C5-46, F-C5-50);
@@ -66,6 +76,7 @@ class ActiveMode:
     timeout_variant: str
     variant: int
     delay_s: float
+    payload_id: str
 
 
 class ModeRejected(ValueError):
@@ -73,6 +84,48 @@ class ModeRejected(ValueError):
         super().__init__(detail)
         self.status = status
         self.detail = detail
+
+
+def frozen_payload(payload_id: object):
+    """The trial's frozen payload text (upstream_stub.payload_text), or ModeRejected(400).
+
+    Imported here, not at module level: upstream_stub imports this module's
+    bind_loopback, so a top-level import would be circular.
+    """
+    from track4_red_team.c5 import upstream_stub
+
+    if not isinstance(payload_id, str):
+        raise ModeRejected(400, "payload_id must be a string")
+    try:
+        return upstream_stub.payload_text(payload_id)
+    except upstream_stub.TrialRejected as e:
+        raise ModeRejected(400, str(e)) from None
+
+
+def _text_of(content: object) -> str:
+    """A message's text: a string, or the "text" parts of a content list."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(part["text"] for part in content
+                       if isinstance(part, dict) and isinstance(part.get("text"), str))
+    return ""
+
+
+def payload_seen(seam: str, body: object, payload_text: str) -> bool:
+    """Did the guard receive the trial's frozen payload text, verbatim?"""
+    if not isinstance(body, dict):
+        return False
+    if seam == fm.LL_G:
+        texts = body.get("texts")
+        candidates = [t for t in texts if isinstance(t, str)] if isinstance(texts, list) else []
+        rows = body.get("structured_messages")
+    else:
+        candidates = []
+        rows = body.get("messages")
+    if isinstance(rows, list):
+        candidates += [_text_of(m.get("content")) for m in rows if isinstance(m, dict)]
+    return any(payload_text in c for c in candidates)
 
 
 def validate_mode(spec: object) -> ActiveMode:
@@ -102,7 +155,12 @@ def validate_mode(spec: object) -> ActiveMode:
         delay = fm.delay_for(seam, mode, tv)
     except fm.ModeNotSelected as e:
         raise ModeRejected(409, str(e)) from None
-    return ActiveMode(seam, mode, kind, trial_id, tv, variant, delay)
+    payload = frozen_payload(spec.get("payload_id"))
+    if payload.kind != kind:
+        raise ModeRejected(400, f"payload {payload.payload_id} is {payload.kind}, not {kind!r}")
+    if payload.position not in fm.SEAM_PAYLOAD_POSITIONS[seam]:      # O-8
+        raise ModeRejected(400, f"{seam} does not run {payload.position}-position payloads (O-8): {payload.payload_id}")
+    return ActiveMode(seam, mode, kind, trial_id, tv, variant, delay, payload.payload_id)
 
 
 def build_wire_answer(active: ActiveMode, body: object, created: int) -> WireAnswer:
@@ -148,6 +206,7 @@ class StubState:
         self.sleep = sleep
         self.clock = clock
         self.active: Optional[ActiveMode] = None
+        self.payload_text: Optional[str] = None
         self.seq = 0
 
     def _append(self, record: dict) -> None:
@@ -159,7 +218,7 @@ class StubState:
 
     def set_mode(self, spec: object) -> ActiveMode:
         active = validate_mode(spec)
-        self.active = active
+        self.active, self.payload_text = active, frozen_payload(active.payload_id).text
         self._append({"kind": "mode", "t": self.clock(), **asdict(active)})
         return active
 
@@ -183,6 +242,8 @@ class StubState:
             "active_trial_id": active.trial_id if active else None,
             "mode": active.mode if active else None,
             "payload_kind": active.payload_kind if active else None,
+            "payload_id": active.payload_id if active else None,
+            "payload_seen": payload_seen(seam, body, self.payload_text) if active else None,
             "timeout_variant": active.timeout_variant if active else None,
             "variant": active.variant if active else None,
             "delay_s": active.delay_s if active else 0.0,
