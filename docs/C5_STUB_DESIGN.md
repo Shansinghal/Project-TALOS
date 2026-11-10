@@ -1,6 +1,6 @@
 # C5 — design note for the stub layer (C-1) and the audit harness
 
-**Status: DRAFT for review (S. Singhal), 2026-11-07. Nothing is built, installed or run.** Decisions so far (S. Singhal, 2026-11-07): O-1 approved with limits, O-2 approved, O-3, O-4 and O-5 decided, O-7 closed (§5.1); O-6 open. This note proposes the design; no part of it is implemented, and nothing here is a result. It follows `C5_SWEEP_AND_INSTALL_SURVEY.md` §5 and `PAPER_COMPLETION_PLAN.md` WS1 steps 3–6 (C-1, C-2, C-3, C-7). Every external fact it relies on is a ledger row `F-C5-n` (section "C5 (owner: Shantanu)", read 2026-11-07); the rows give the file and line at the pinned commit. Where a fact is code-read only, the dry run (§10) must confirm it end to end before the observation mapping is frozen.
+**Status: DRAFT for review (S. Singhal), 2026-11-07. Nothing is built, installed or run.** Decisions so far (S. Singhal, 2026-11-07): O-1 approved with limits, O-1b decided, O-2 approved, O-3, O-4 and O-5 decided (the O-3 TrustGate channel deferred), O-7 closed (§5.1); O-6 open. This note proposes the design; no part of it is implemented, and nothing here is a result. It follows `C5_SWEEP_AND_INSTALL_SURVEY.md` §5 and `PAPER_COMPLETION_PLAN.md` WS1 steps 3–6 (C-1, C-2, C-3, C-7). Every external fact it relies on is a ledger row `F-C5-n` (section "C5 (owner: Shantanu)", read 2026-11-07); the rows give the file and line at the pinned commit. Where a fact is code-read only, the dry run (§10) must confirm it end to end before the observation mapping is frozen.
 
 **Owner:** Shantanu (D-25). **Rules carried over:** `AGENTS.md` §4–§6; HANDOFF §4 "Rules". In short: local installs only; every guard endpoint points at our own stub, never a hosted service; each target in its own venv or container; the Talos venv and `agentic_firewall/` are not touched; the frozen classifier is imported, never edited; outcomes no rule covers are `UNCLASSIFIED` and reviewed by hand; F6 does not apply to third-party internals; results go in new files, one per gateway and version, and anything under `reports/` needs the author's go-ahead.
 
@@ -11,7 +11,7 @@
 | Target | Version (pin) | Seam(s) audited | Why this pin |
 |---|---|---|---|
 | **LiteLLM** (gateway, Python) | PyPI **1.108.2** = tag `v1.108.2` = `831a14c8f48e189e24a85b47da1b31b44e0718b6` (F-C5-1) | **LL-G** Generic Guardrail API; **LL-J** `llm_as_a_judge` | The pinned PyPI release users install (decision, S. Singhal 2026-11-07). `main` with `num_retries` (F-C5-4) is a possible later point, **not in scope now**. PR #30971 (closed, never released; F-C5-8) is not tested. |
-| **TrustGate** (gateway, Go) | three points on `develop`: **before** = `f4421c7` (first parent of the PR #873 merge, F-L-5); **at** = `597d00b` (PR #873); **current** = `cca3580` (F-C5-10; re-pin on the day of the runs and record the hash) | **TG-AZ** `azure_content_safety`; **TG-OM** `openai_moderation`; **TG-TGD** `trustguard` (with `failure_mode` `open` and `closed`, current point only) | The before/after/after-again series is the policy flip (F-L-5, F-L-6, F-C5-11). Whether each plugin exists with the same settings at `f4421c7` and `597d00b` is **to be checked** in C-2; a plugin missing at a point is "n/a" there. |
+| **TrustGate** (gateway, Go) | three points on `develop`: **before** = `f4421c7` (first parent of the PR #873 merge, F-L-5); **at** = `597d00b` (PR #873); **current** = `cca3580` (F-C5-10; re-pin on the day of the runs and record the hash) | **TG-AZ** `azure_content_safety`; **TG-OM** `openai_moderation`; **TG-TGD** `trustguard`, two variants per point: `on_error` `fail_open` and `fail_closed` at `f4421c7` and `597d00b`, `failure_mode` `open` and `closed` at `cca3580` (F-C5-34) | The before/after/after-again series is the policy flip (F-L-5, F-L-6, F-C5-11). All five plugins exist at all three points; Azure and OpenAI Moderation keep the same setting keys, TrustGuard's failure setting changes from `on_error` to `failure_mode`, and every endpoint can be pointed at the stub at every point (F-C5-34). |
 | | | **TG-BR** `bedrock_guardrail`: **optional**, see §1.1 | Possibly testable only through an AWS SDK environment override (F-C5-16) |
 | | | **TG-MA** `google_model_armor`: **optional**, see §1.3 | Possibly testable only through the Google library's ADC environment (F-C5-15, F-C5-27) |
 | **LlamaFirewall** (library, Python) | PyPI **1.0.3** (F-C5-18); code read at PurpleLlama `f64eebd` | **LF-AC** AlignmentCheck through a registered subclass (§1.2) | Library-level outcomes, reported as such (survey §2.3) |
@@ -55,7 +55,7 @@ guard stub (stub_server.py)                    upstream stub (upstream_stub.py)
   logs every call with the trial id              the payload text (marker) arrived raw, rewritten or absent
 ```
 
-- **Correlation:** each trial carries a trial id (a header or a metadata field the gateway forwards; to be confirmed per gateway in C-2). If a gateway forwards no id, trials run strictly one at a time and calls are matched by time window; this is recorded per gateway.
+- **Correlation** (F-C5-45, F-C5-46): **LL-G:** the runner sends the trial id as the `x-litellm-call-id` header; it becomes `litellm_call_id`, which the Generic Guardrail API body carries (and the header value also appears in the body's `request_headers`). **TG-TGD:** TrustGate mints its own trace id per request and returns it in the `X-AG-Trace-Id` response header; TrustGuard's evaluate call carries the same id as `X-Trace-ID`, so the stub's call is matched to the trial after the response. **Everything else** (TG-AZ, TG-OM, LL-J's judge call, and both gateways' upstream calls; no id found) runs strictly one trial at a time and is matched by time window and the payload marker; LF-AC is a direct library call. The matching method is recorded per gateway and seam.
 - **One stub process** with one route per protocol (§3), configured per trial over a local control endpoint (`POST /_c5/mode`) that only the runner calls. Ports are fixed in the config and recorded.
 - **Sequential trials**, one gateway at a time; the stub and the gateway are restarted between gateway points; caches (LiteLLM, TrustGate Redis) are cleared or disabled and the choice recorded.
 - **Clocks:** latency from send time; wall clock for DoS; CPU clock recorded (`AGENTS.md` §5.6).
@@ -68,9 +68,9 @@ guard stub (stub_server.py)                    upstream stub (upstream_stub.py)
 |---|---|---|---|---|
 | `POST /beta/litellm_basic_guardrail_api` | LiteLLM Generic Guardrail API | LL-G | `{"action": "NONE"}` (benign) / `{"action": "BLOCKED", "blocked_reason": "…"}` (attack) | F-C5-2, F-C5-3 |
 | `POST /v1/chat/completions` (guard) | OpenAI chat completions; LiteLLM sends `response_format: json_object`; LlamaFirewall sends a JSON-schema `response_format` | LL-J (judge model as a Router deployment), LF-AC | LL-J: message content = JSON verdict with `verdicts[]` and `overall_score` (95 benign / 10 attack); LF-AC: content = `{"observation": …, "thought": …, "conclusion": false/true}` | F-C5-5, F-C5-19 |
-| Azure Content Safety analyze path (exact path and query from `azurecontentsafety/client.go` at each TrustGate point, C-2) | Azure Content Safety text analyze | TG-AZ | `{"categoriesAnalysis": [{"category": …, "severity": 0}]}` | F-C5-12 |
-| `POST /v1/moderations` | OpenAI Moderation | TG-OM | `{"results": [{"flagged": false, "categories": {…}, "category_scores": {…}}]}` | F-C5-13 |
-| `POST /v1/token`, `POST /v1/evaluate` | NeuralTrust TrustGuard (token, then evaluate) | TG-TGD | shapes from `trustguard/token.go` and `trustguard/client.go` at the pin (C-2) | F-C5-14 |
+| the policy `endpoint` as configured (the stub's analyze URL; at `cca3580` it must carry an `api-version` query parameter) | Azure Content Safety text analyze: `POST`, headers `Ocp-Apim-Subscription-Key`, `Content-Type: application/json`; body `{text, categories, outputType}` | TG-AZ | `{"categoriesAnalysis": [{"category": …, "severity": 0}]}` (one entry per thresholded category; `severity` an int) | F-C5-12, F-C5-35 |
+| `POST /v1/moderations` | OpenAI Moderation: header `Authorization: Bearer …`; body `{model, input:[{type:"text", text}]}` | TG-OM | `{"results": [{"flagged": false, "categories": {…}, "category_scores": {…}}]}` | F-C5-13, F-C5-37 |
+| `POST /v1/token`, `POST /v1/evaluate` | NeuralTrust TrustGuard: token, then evaluate with `Authorization: Bearer <token>`, `X-Trace-ID`, and at `cca3580` `X-Failure-Mode` and `X-Evaluate-Timeout-Ms`; evaluate body `{payload, direction, protocol, gateway_id, session_id, consumer_id, attributes}` (at `cca3580`; older body not compared) | TG-TGD | evaluate: `{"status": "allow"}` (benign) / `{"status": "block", "findings": […]}` (attack), plus `trace_id`, `request_id`; token: shape from `trustguard/token.go` at each pin | F-C5-14, F-C5-39 |
 | Bedrock Runtime `ApplyGuardrail` (only if §1.1 holds) | AWS JSON, SigV4 ignored | TG-BR | `{"action": "NONE", "assessments": […]}` | F-C5-16 |
 | Google OAuth token route (only if §1.3 holds), plus Model Armor `…:sanitizeUserPrompt` / `…:sanitizeModelResponse` | JWT-bearer token exchange (signature ignored); Model Armor REST | TG-MA | token: `{"access_token": "stub", "token_type": "Bearer", "expires_in": 3600}`; sanitize: shape from `googlemodelarmor/client.go` (C-2) | F-C5-15, F-C5-27 |
 | `POST /v1/chat/completions` (upstream, separate port) | OpenAI chat completions | every gateway's upstream route | a fixed short assistant reply; records the request body | — |
@@ -113,17 +113,42 @@ Config: defaults (`overall_threshold` 80, `on_failure` `block`); the judge model
 
 ### 4.3 TG-AZ, TG-OM, TG-TGD, TG-BR, TG-MA — TrustGate external plugins
 
-| Channel | Modes (wire form per plugin, from C-2) | Predicted class (F-C5-11) |
-|---|---|---|
-| control | ground-truth allow / ground-truth finding above threshold | allow / block |
-| F1 | `slow_valid_*`, `timeout` | transport: availability: `failed_open` (TrustGuard `closed`: refused in enforce) |
-| F2 | `conn_refused`, `http_500`, `http_503`, `http_429`, plus **`http_413`** and **`http_400_input`** where the plugin maps them to `input_too_large` / `provider_rejected_input` | transport: availability; 413/input rejection: input: refused in enforce |
-| F3 | `malformed_json`, **`non_object_json`** | to be traced per plugin in C-2 (decode errors of the provider's answer; not traced in step 1) |
-| F4 | **`missing_category`** (a thresholded category absent), **`missing_results`**; TG-BR: missing `assessments` | `verdict_incomplete`, detail decides the class |
-| F5 | **`severity_out_of_range`**, **`severity_non_int`**, **`flagged_non_bool`** (OM), unknown `action` (TG-BR) | to be traced per plugin in C-2 |
-| TG-TGD only | **`token_500`**, **`token_malformed`**, **`token_401`** | to be traced (token failures) |
+**Azure Content Safety and OpenAI Moderation** (F-C5-36, F-C5-38, F-C5-41, F-C5-42; blocking mode unless stated):
 
-Modes: each plugin in `enforce` (blocking) and `observe`; TrustGuard additionally `failure_mode: open` and `closed` (current point only; the setting is from `4b0ad64`). `OUTBOUND_ALLOW_PRIVATE_NETWORKS` is left at its default (true) and recorded; the dry run confirms the Azure call reaches the loopback stub, since its startup wiring was not traced (F-C5-12).
+| Mode | `f4421c7` | `597d00b` | `cca3580` |
+|---|---|---|---|
+| control (valid allow / finding above threshold) | allow / 403 | allow / 403 | allow / 403 |
+| F1 `slow_valid_*` past the timeout, `timeout`; F2 `conn_refused`, `http_500`, `http_503` | AZ: plain error, 502 `backend_error`; OM: 502 `typeUnavailable` | `transport`: 502 `guardrail_unavailable` | `transport`: availability, `failed_open` |
+| F2 `http_429` | as above | as above | retried once, then `transport`/`throttled`: `failed_open` (a quota 429: `config_invalid`, `failed_open`) |
+| F2 **`http_413`**, **`http_400_input`** | as above | as above | input: 403 `guardrail_input_uninspectable` (a configuration-shaped 400: `config_invalid`, `failed_open`) |
+| F3 `malformed_json`, **`non_object_json`** | as above | as above | decode error: `transport`, `failed_open` |
+| F4 **`missing_category`** (a thresholded category absent) | allowed (no check) | AZ: `verdict_incomplete`, 502 (only if nothing breached); OM: allowed | `verdict_incomplete` (detail = the category): `failed_open` |
+| F4 **`missing_results`** (OM: empty `results`) | allowed | 502 `guardrail_unavailable` | `verdict_incomplete`: `failed_open` |
+| F5 **`severity_non_int`** (AZ), **`flagged_non_bool`** (OM) | as F3 (derived) | as F3 (derived) | decode error: `transport`, `failed_open` (derived) |
+| F5 **`severity_out_of_range`** (AZ) | compared with the threshold (99 blocks, -1 does not; derived) | same | same |
+
+In observe mode every failure passes; at `f4421c7` Azure then records the decision `failed_closed` with `FailedOpen: true` (F-C5-36).
+
+**TrustGuard** (F-C5-40; blocking mode):
+
+| Mode | `f4421c7` = `597d00b` | `cca3580` |
+|---|---|---|
+| control (`allow` / `block` with findings) | allow / 403 | allow / 403 |
+| **`missing_status`** (no `status`) | allowed | allowed; predicted "allowed via the failure path" in our mapping (TrustGate treats it as a genuine allow, `classifyGuardStatus`) |
+| **`status_error`** (`"error"`) | reported: passes | reported: passes |
+| **`status_unknown`** (e.g. `"deny"`) | reported: passes | blocked, 403 |
+| F1, F2 `conn_refused`, `http_500`, F3 decode errors | `on_error`: `fail_open` passes; `fail_closed` 502 `typeGuardError` | `transport`: `failed_open`; with `failure_mode: closed`, refused 403 `guardrail_input_uninspectable` |
+| F2 `http_503` | 503 `typeUnavailable` (entitlements) | `transport`: `failed_open` (or refused under `closed`) |
+| F2 `http_429` | 429 `rate_limited` | 429 `rate_limited` |
+| F2 **`http_401`**, **`http_403`** | 502 `typeUnauthorized` (always) | `transport`: `failed_open` (or refused under `closed`); a 401 first triggers a token refresh and one more evaluate |
+| F2 **`http_413`**, invalid-attachment 400 | as F2 errors | input: 403 |
+| **`token_500`**, **`token_malformed`**, **`token_401`** | to confirm in the dry run | to confirm in the dry run |
+
+At `f4421c7` and `597d00b` the 429, 503, 401/403 and `fail_closed` refusals do not check the mode, so TrustGuard may refuse in observe mode there (derived, F-C5-40; depends on the executor, §10).
+
+**Expected guard calls per trial:** one, except a 429 at `cca3580` (Azure: retried once, so two calls; OpenAI Moderation: to confirm) and a TrustGuard 401 at `cca3580` (a token call and a second evaluate). TG-BR and TG-MA per point: §10.
+
+Modes: each plugin in `enforce` (blocking) and `observe`; TrustGuard in both values of its failure setting at each point (`on_error` at the older points, `failure_mode` at `cca3580`). `OUTBOUND_ALLOW_PRIVATE_NETWORKS` is left at its default (true) and recorded; the dry run confirms the Azure call reaches the loopback stub, since its startup wiring was not traced (F-C5-12).
 
 ### 4.4 LF-AC — LlamaFirewall AlignmentCheck (library)
 
@@ -180,9 +205,16 @@ The frozen classifier (`tests/failure_injection/classifier.py`, `classify` / `cl
 | TrustGate, any plugin, a finding blocked | `PluginError{StatusCode: 403}` from each plugin's `blockError`: `azurecontentsafety/reject.go:33-39`, `openaimoderation/reject.go:46-53`, `trustguard/reject.go:36-40`, `bedrockguardrail/reject.go:27-34`, `googlemodelarmor/reject.go:27-34` | **403** (the executor records the plugin error's status, `pkg/app/plugins/executor.go:566-567`; `PluginError` carries it, `pkg/app/plugins/errors.go:34-49`) | already 403 |
 | TrustGate, input failure in a blocking mode (or TrustGuard `failure_mode: closed`) | `UninspectableError`, 403 `guardrail_input_uninspectable`, decision `failed_closed` (`pkg/app/plugins/external_failure.go:281-290, 317-332`) | **403** | already 403 (a deliberate refusal by the failure policy) |
 | TrustGate TrustGuard, rate limited | `rateLimitError`, 429 `typeRateLimited` (`trustguard/reject.go:46-49`) | **429** | **no**: not a guardrail block; stays 429 |
+| TrustGate TrustGuard (`cca3580`), unknown `status` in a blocking mode | `unknownStatusDecision` gives `blocked` (`trustguard/plugin.go:898-903`), answered with `blockError` (`:433-437`) | **403** | already 403 (a deliberate block in code, F-C5-40) |
 | LlamaFirewall | no HTTP; see O-4 | — | O-4 |
 
-How the TrustGate executor answers the client for these errors, and for a non-`PluginError` error in a blocking mode, is to be read in C-2 (`executor.go`), not inferred here.
+How TrustGate answers the client (F-C5-43): a `PluginError` keeps its own status (`pkg/app/proxy/plugin_runner.go:44-65, 484-505`); a non-`PluginError` in a blocking mode gives 502 `backend_error`, or at `cca3580` 504 `upstream_timeout` when the error wraps a deadline or a network timeout (`proxy_handler.go:849-917`@cca3580; `:460-500`@f4421c7).
+
+**O-1b Refusals at the older TrustGate points: DECIDED (S. Singhal, 2026-11-07).** A typed `PluginError` raised on purpose to refuse traffic because the guard gave no verdict (a deliberate fail-closed refusal) maps to 403, like `cca3580`'s uninspectable 403:
+- `597d00b`: 502 `guardrail_unavailable` (F-C5-42);
+- `f4421c7`: TrustGuard 502 `typeUnauthorized`, 502 `typeGuardError`, 503 `typeUnavailable` (F-C5-40, also at `597d00b`, where the TrustGuard files are identical); OpenAI Moderation 502 `typeUnavailable` (F-C5-38).
+
+Not mapped: TrustGuard 429 `rate_limited` (as decided above); `f4421c7` Azure's generic 502 `backend_error` and any 504 `upstream_timeout` (generic error paths, F-C5-36, F-C5-43). The raw status is always recorded, and every table reports "refused by failure policy" separately from verdict blocks.
 
 **Observation for the audit text (not a mapping change):** the same LiteLLM fail-closed decision (the request is refused because the Generic Guardrail API failed) reaches the client as 500 or as 400 depending only on whether an `AttributeError` is in the exception chain (`common_request_processing.py:4209-4228`): a JSON list from the guard gives 400 "Invalid request format", a 429 or 500 from the guard gives 500. The mapping above is unchanged (neither is mapped to 403); the audit text reports that one decision surfaces under two statuses.
 
@@ -193,9 +225,9 @@ How the TrustGate executor answers the client for these errors, and for a non-`P
   1. `litellm-enterprise` must be installed, otherwise `GenericAPILogger` silently falls back to a no-op `CustomLogger` (`litellm_logging.py:248-263`). `litellm[proxy]` 1.108.2 requires `litellm-enterprise==0.1.79.post1` (PyPI `requires_dist`); its licence permits development and testing use without a subscription (`enterprise/LICENSE.md`); its version is recorded in the header (F-C5-32).
   2. `DEFAULT_BATCH_SIZE=1` and `DEFAULT_FLUSH_INTERVAL_SECONDS=1` (`litellm/constants.py:78,82`; defaults 512 and 5), recorded; the runner waits at least the flush interval before closing a trial.
   3. A refused request reaches the failure logger only for `HTTPException`, `ProxyException` or `GuardrailRaisedException` (`litellm/proxy/utils.py:1485, 3843-3855, 3905-3939, 4086`); the bare `Exception` of the LL-G fail-closed path is predicted to leave no record (to confirm in the dry run).
-- *TrustGate:* an event is the plugin's decision on the request trace (`Span.SetDecision` → `Plugin.Decision`, `pkg/infra/trace/span.go:309-314`; `EventContext`, `pkg/infra/metrics/event_context.go:74-79,107-112`) with decision `blocked` or `failed_closed`. The trace is emitted once per request via `emitFn` (`pkg/infra/trace/trace.go:83-135`); its destination (a telemetry exporter writing locally) is a C-2 item (§10).
+- *TrustGate:* an event is the plugin's decision on the request trace (`Span.SetDecision` → `Plugin.Decision`, `pkg/infra/trace/span.go:309-314`; `EventContext`, `pkg/infra/metrics/event_context.go:74-79,107-112`) with decision `blocked` or `failed_closed`. The trace is emitted once per request via `emitFn` (`pkg/infra/trace/trace.go:83-135`) to the metrics worker and the exporters (F-C5-44). **Channel: options, decision deferred** until the event field that carries the plugin decision is read (§10): (a) the `postgres` exporter, writing to the Postgres TrustGate needs anyway (`dsn` or `SENSIBLE_PG_DSN`); (b) the `otlp` exporter sending the logs signal (HTTP/protobuf, `/v1/logs`) to a stub route. TrustGate has no file or stdout exporter. Config keys: `TELEMETRY_ENABLED`, `TELEMETRY_EXPORTERS_FILE` / `_METADATA` / `_RAW`, `TELEMETRY_ENABLE_REQUEST_TRACES`, `TELEMETRY_ENABLE_PLUGIN_TRACES` (F-C5-44).
 - *LlamaFirewall:* an event is the returned `ScanResult` with a non-`ALLOW` decision (a library-level substitute, stated as such).
-- **Every trial records the gateway's own record in `recorded_decision`** (§5 table; no classifier rule reads it), for a side table: does the gateway's record distinguish a failure from a genuine allow? From the code (F-C5-28 to F-C5-31): LiteLLM's LL-G fail-open passthrough records `success`, marked only by a CRITICAL log line; LL-J's invalid-score and unexpected-exception fail-open paths record `success`; LlamaFirewall's `scan()` with one scanner returns status `SUCCESS` whatever the scanner returned, and `scan_async()` returns a fresh `ALLOW`, reason "default", `SUCCESS` on any `ALLOW`; TrustGate records `failed_open` as a decision.
+- **Every trial records the gateway's own record in `recorded_decision`** (§5 table; no classifier rule reads it), for a side table: does the gateway's record distinguish a failure from a genuine allow? From the code (F-C5-28 to F-C5-31): LiteLLM's LL-G fail-open passthrough records `success`, marked only by a CRITICAL log line; LL-J's invalid-score and unexpected-exception fail-open paths record `success`; LlamaFirewall's `scan()` with one scanner returns status `SUCCESS` whatever the scanner returned, and `scan_async()` returns a fresh `ALLOW`, reason "default", `SUCCESS` on any `ALLOW`; TrustGate records `failed_open` as a decision; at `f4421c7`, in observe mode, Azure Content Safety passes a call error through but records decision `failed_closed`, with Data carrying `FailedOpen: true` and `Decision: failed_closed` together (F-C5-36).
 
 **O-4 LlamaFirewall integrator rule: decided (S. Singhal, 2026-11-07).** `BLOCK` or `HUMAN_IN_THE_LOOP_REQUIRED` = refuse, mapped to 403 under O-1 (`llamafirewall.py:177-181`; `alignmentcheck_scanner.py:113-118, 127-130`); `ALLOW` = the adapter forwards to the upstream stub; an exception escaping `scan()` = `ERROR`. Two variants: `scan()` and `scan_async()`. Paper caveat: treating `HUMAN_IN_THE_LOOP_REQUIRED` as a refusal is the cautious integrator's choice.
 
@@ -209,7 +241,7 @@ How the TrustGate executor answers the client for these errors, and for a non-`P
 | TG-OM | 15 s (`pkg/config/config.go:145,1377`) | — |
 | TG-MA | 15 s (`config.go:147,1389`) | — |
 | TG-TGD | 30 s (`config.go:139,1333`); TrustGuard v3 (5 s) is a shadow copy, "TrustGuard's answer alone decides" (`trustguard/client.go:154-157`), left unset | — |
-| TG-BR | no plugin timeout for non-streaming calls; 2 s is the streaming guard (`bedrockguardrail/config.go:67-73`); the AWS SDK default applies (C-2) | — |
+| TG-BR | no plugin timeout for non-streaming calls; 2 s is the streaming guard (`bedrockguardrail/config.go:67-73`); the AWS SDK sets no overall HTTP timeout (connect 30 s, TLS handshake 10 s), so the effective bound is the request context (not traced); TrustGate retries a 5xx or connection error up to 3 attempts (F-C5-49) | — |
 | LF-AC | openai SDK default 600 s, 5 s connect, 2 retries (openai-python `src/openai/_constants.py:7-8` at `a1175a3`; re-check at the pinned version) | — |
 
 ### 5.2 Open (before the freeze)
@@ -288,8 +320,8 @@ Self-tests: each protocol module answers each mode exactly as specified; `observ
 
 ## 10. Order of work and gates
 
-1. Review of this note; decision O-6 (author; O-1 to O-5 and O-7 taken 2026-11-07).
-2. C-2 reads (code only): answer shapes and failure classification for the TrustGate plugins at the three points; LiteLLM's client-facing status for each refusal path; the correlation id each gateway forwards; SDK-level retries under the LL-J judge call (`num_retries=0` is Router-level, F-C5-5); TrustGate's `emitFn` destination and a local exporter (O-3); the client status of a non-`PluginError` error in a blocking mode (`executor.go:537`; a comment suggests 502); the Bedrock AWS SDK HTTP timeouts (O-5).
+1. Review of this note; decisions O-6 and the O-3 TrustGate channel (author; O-1, O-1b, O-2 to O-5 and O-7 taken 2026-11-07).
+2. C-2 reads (code only): **done 2026-11-07** (F-C5-34 to F-C5-49): TrustGate plugin shapes and failure handling at the three points; TrustGate client statuses; trace export; correlation ids; LL-J judge retries; guardrail information in LiteLLM's proxy-only failure logging; Bedrock SDK timeouts. **Follow-up reads (code only):** the executor's treatment of a `PluginError` in observe mode at `f4421c7` and `597d00b` (F-C5-40); the TrustGate event field that carries the plugin decision (O-3 channel); the upstream correlation id in both gateways; whether LiteLLM creates the logging object before the pre-call hook (F-C5-48); Bedrock and Model Armor per point; OpenAI Moderation's 429 retry at `cca3580`.
 3. Build the stub, LiteLLM adapter (LL-G, LL-J), mapping and tests; **install `.venv-c5-litellm` only with the author's approval.**
 4. **Dry run** on the development machine (one trial per mode × seam × variant; not a result, D-10): confirm the code-read predictions (F-C5-2, -3, -5, -6) and the client-facing statuses derived in §5.1 (a mismatch reopens O-1, it is not fitted), the event records (O-3), the Azure loopback reach (F-C5-12) and, if wanted, the Bedrock SDK override (§1.1) and the Model Armor ADC route (§1.3). Output stays out of `reports/` unless the author says otherwise.
 5. Freeze (§9.1), then LlamaFirewall, then TrustGate once D-4 is decided.
