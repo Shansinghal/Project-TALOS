@@ -569,7 +569,7 @@ async def test_proxy_is_not_started_if_its_port_is_not_closed(rig):
     session, fake, run_dir, closed, _ = rig
     closed["open"].add(ad.PORTS.proxy)
     item = pick(fm.LL_G, "V1", "D", "control_safe", "BN-001/egress")
-    with pytest.raises(ra.RunnerError, match=f"port {ad.PORTS.proxy} .proxy. is not closed"):
+    with pytest.raises(ra.RunnerError, match=f"port {ad.PORTS.proxy} .proxy. is not shown closed"):
         await ra.run_plan([item], session, run_dir, "t1", out=lambda s: None)
     assert fake.starts == [] and session.proxy is None and session.proxy_events == []      # no proxy was started
     assert closed["checked"] == [ad.PORTS.proxy] * (1 + ra.PORT_CLOSE_POLLS)               # polled, then refused
@@ -601,7 +601,7 @@ async def test_a_restart_is_refused_if_the_port_never_closes(rig):
     key = ad.ConfigKey(fm.LL_J, "V1", "D")
     await session.ensure_config(key)
     closed["open"].add(ad.PORTS.proxy)
-    with pytest.raises(ra.RunnerError, match="is not closed before the proxy start"):
+    with pytest.raises(ra.RunnerError, match="is not shown closed before the proxy start"):
         await session.ensure_config(key, fresh=True)
     assert len(fake.starts) == 1 and session.proxy is None       # the old proxy was stopped, no new one started
 
@@ -617,7 +617,7 @@ def test_run_is_refused_if_a_c5_port_is_open_before_the_stubs_start():
     assert checked == [ad.PORTS.guard, ad.PORTS.upstream, ad.PORTS.proxy]
     for name in ("guard", "upstream", "proxy"):
         port = getattr(ad.PORTS, name)
-        with pytest.raises(ra.RunnerError, match=rf"port {port} \({name}\) is not closed before the run"):
+        with pytest.raises(ra.RunnerError, match=rf"port {port} \({name}\) is not shown closed before the run"):
             ra.require_ports_closed(ad.PORTS, lambda p, port=port: check(p, port))
 
 

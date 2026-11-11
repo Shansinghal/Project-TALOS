@@ -285,12 +285,23 @@ def proxy_command(python: str, config_path: Path, ports: Ports = PORTS) -> List[
             "--host", HOST, "--port", str(ports.proxy), "--num_workers", "1"]
 
 
+# Connect timeout of the closed-port check. On Windows a connect to a closed loopback port is
+# refused only after about 2 s of SYN retries (measured 2026-11-11 on the development machine:
+# 2.01-2.05 s, five tries, ConnectionRefusedError), so the former 1.0 s timed out first and the
+# check could never report "closed" (dry run attempt 1, dry-20261111-221857). 5.0 s leaves a margin.
+PORT_CHECK_TIMEOUT_S = 5.0
+
+
 def port_is_closed(port: int, clock: Callable[[], float] = time.time,
                    connect: Callable[..., object] = socket.create_connection) -> dict:
-    """Is nothing listening on 127.0.0.1:port? Run immediately before each conn_refused trial."""
+    """Is nothing listening on 127.0.0.1:port? Run immediately before each conn_refused trial.
+
+    Only ConnectionRefusedError counts as closed. A timeout or any other error leaves the port
+    "not shown closed" (closed=False), the safe side.
+    """
     record = {"host": HOST, "port": port, "t": clock(), "closed": False, "error": None}
     try:
-        conn = connect((HOST, port), timeout=1.0)
+        conn = connect((HOST, port), timeout=PORT_CHECK_TIMEOUT_S)
     except ConnectionRefusedError as e:
         record.update(closed=True, error=type(e).__name__)
     except OSError as e:                          # timeout or another error: not shown to be closed

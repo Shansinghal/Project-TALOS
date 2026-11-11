@@ -532,8 +532,8 @@ class Session:
             check = self.check_closed(self.ports.proxy)
             polls += 1
         if not check.get("closed"):
-            raise RunnerError(f"port {self.ports.proxy} (proxy) is not closed before the proxy start: "
-                              f"another process is listening ({check})")
+            raise RunnerError(f"port {self.ports.proxy} (proxy) is not shown closed before the proxy start "
+                              f"(a listener, or no answer within the timeout): {check}")
         return {**check, "polls": polls}
 
     async def _start(self, key: ad.ConfigKey, reason: str) -> None:
@@ -774,7 +774,8 @@ def require_ports_closed(ports: ad.Ports, check: Callable[[int], dict] = ad.port
         port = getattr(ports, name)
         record = check(port)
         if not record.get("closed"):
-            raise RunnerError(f"port {port} ({name}) is not closed before the run: another process is listening ({record})")
+            raise RunnerError(f"port {port} ({name}) is not shown closed before the run "
+                              f"(a listener, or no answer within the timeout): {record}")
         checks.append({"name": name, **record})
     return checks
 

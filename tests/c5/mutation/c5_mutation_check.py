@@ -230,6 +230,8 @@ MUTATIONS: List[Mutation] = [
              T_AD, "test_env_allowlist_holds_no_banned_name_and_a_leak_raises"),
     Mutation("V2 config left fail_closed", AD, 'params["unreachable_fallback"] = "fail_open"',
              'params["unreachable_fallback"] = "fail_closed"', T_AD, "test_ll_g_config"),
+    Mutation("closed-port check timeout back to 1.0 s", AD, "PORT_CHECK_TIMEOUT_S = 5.0", "PORT_CHECK_TIMEOUT_S = 1.0",
+             T_AD, "test_port_check_uses_the_named_timeout_longer_than_the_windows_refusal"),
 ]
 
 

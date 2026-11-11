@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 from pathlib import Path
 
 import httpx
@@ -375,6 +376,41 @@ def test_port_is_not_closed_when_something_answers_or_the_check_is_inconclusive(
 
     rec = ad.port_is_closed(18409, connect=timeout)
     assert (rec["closed"], rec["error"]) == (False, "TimeoutError")
+
+
+def test_port_check_uses_the_named_timeout_longer_than_the_windows_refusal():
+    # Windows refuses a connect to a closed loopback port only after about 2 s (measured
+    # 2.01-2.05 s, 2026-11-11); the timeout must leave at least twice that.
+    seen = []
+
+    def refuse(addr, timeout):
+        seen.append(timeout)
+        raise ConnectionRefusedError()
+
+    assert ad.port_is_closed(18409, connect=refuse)["closed"] is True
+    assert seen == [ad.PORT_CHECK_TIMEOUT_S]
+    assert ad.PORT_CHECK_TIMEOUT_S >= 4.0
+
+
+def test_port_is_closed_on_a_real_closed_loopback_port():
+    # Reproduces dry run attempt 1 on Windows: with a 1.0 s timeout this port is reported not closed.
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    rec = ad.port_is_closed(port)
+    assert (rec["closed"], rec["error"]) == (True, "ConnectionRefusedError"), rec
+
+
+def test_port_is_not_closed_with_a_real_listener():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", 0))
+        s.listen(1)
+        rec = ad.port_is_closed(s.getsockname()[1])
+    finally:
+        s.close()
+    assert (rec["closed"], rec["error"]) == (False, None), rec
 
 
 # --- the trial request --------------------------------------------------------------------------
