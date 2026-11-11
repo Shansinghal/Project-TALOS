@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import socket
 import subprocess
 import time
@@ -109,6 +110,11 @@ ENV_SET = {                            # the only variables the proxy gets besid
     "DEFAULT_BATCH_SIZE": "1",
     "DEFAULT_FLUSH_INTERVAL_SECONDS": str(FLUSH_INTERVAL_S),
     "LITELLM_LOCAL_MODEL_COST_MAP": "True",
+    # stdio encoding only (not PYTHONUTF8, which would also change open() defaults inside LiteLLM):
+    # the proxy's stdout goes to proxy.log, and on Windows its startup banner (box-drawing
+    # characters, litellm/proxy/common_utils/banner.py, click.echo) raised UnicodeEncodeError
+    # in cp1252 and stopped the start (dry run attempt 2, dry-20261111-233025).
+    "PYTHONIOENCODING": "utf-8",
 }
 # OS variables a Windows or POSIX process needs to start; nothing else is inherited.
 ENV_INHERIT = ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PATH", "TEMP", "TMP",
@@ -317,6 +323,113 @@ class ProxyNotReady(RuntimeError):
     pass
 
 
+# --- the proxy's working directory ------------------------------------------------------------
+# LiteLLM calls load_dotenv() in its default DEV mode (litellm/__init__.py:29-30, proxy/proxy_cli.py:55-57
+# at 1.108.2). Under `python -m litellm.proxy.proxy_cli` the package is imported before __main__ has a
+# __file__, so python-dotenv (1.2.4, find_dotenv) takes its interactive branch and searches for ".env"
+# from the WORKING DIRECTORY upward; proxy_cli's own call searches from the litellm package directory
+# upward. proxy_cli also appends the working directory to sys.path. Started in the repo root, the proxy
+# loaded the repo's .env on top of build_env (hand start 2026-11-11: LITELLM_MASTER_KEY, REDIS_*,
+# REQUEST_TIMEOUT and others). So the proxy runs in a directory outside the repo, and is refused if a
+# .env exists on either search path (decision S. Singhal, 2026-11-12; no LITELLM_MODE change).
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PROXY_CWD_NAME = "proxy-cwd"
+DOTENV_NAME = ".env"
+_PACKAGE_DIR_CODE = ("import importlib.util as u; s = u.find_spec('litellm'); "
+                     "print(s.submodule_search_locations[0] if s and s.submodule_search_locations else '')")
+
+
+class ProxyCwdRefused(ProxyNotReady):
+    """The proxy's working directory is inside the repo, or a .env is on a dotenv search path."""
+
+
+def default_proxy_cwd(gateway_python: str) -> Optional[Path]:
+    """<directory holding the gateway venv>/proxy-cwd, or None if no venv (pyvenv.cfg) is found.
+
+    The venv is the nearest directory with a pyvenv.cfg, from the python's directory upward
+    (two levels at most: <venv>/Scripts/python.exe, <venv>/bin/python).
+    """
+    here = Path(os.path.abspath(gateway_python)).parent
+    for venv in (here, here.parent):
+        if (venv / "pyvenv.cfg").is_file():
+            return venv.parent / PROXY_CWD_NAME
+    return None
+
+
+def litellm_package_dir(gateway_python: str, run: Callable[..., object] = subprocess.run) -> Optional[Path]:
+    """The gateway venv's litellm package directory, found without importing litellm (read-only).
+
+    find_spec on a top-level package does not execute it, so load_dotenv() is not triggered.
+    None if it cannot be found (the check then refuses).
+    """
+    try:
+        proc = run([str(gateway_python), "-I", "-c", _PACKAGE_DIR_CODE], capture_output=True, text=True,
+                   encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+    except Exception:
+        return None
+    out = (getattr(proc, "stdout", "") or "").strip()
+    return Path(out) if getattr(proc, "returncode", 1) == 0 and out else None
+
+
+def dotenv_search_path(start: Path) -> List[Path]:
+    """The directories python-dotenv looks in when it starts at `start`: it and every parent."""
+    start = Path(os.path.abspath(start))
+    return [start, *start.parents]
+
+
+def env_files_on(start: Path) -> List[str]:
+    """Every ".env" entry (a file or anything else: the strict side) on the search path from `start`."""
+    return [str(d / DOTENV_NAME) for d in dotenv_search_path(start) if os.path.lexists(d / DOTENV_NAME)]
+
+
+def is_inside(path: Path, root: Path) -> bool:
+    path, root = Path(path).resolve(), Path(root).resolve()
+    return path == root or root in path.parents
+
+
+def check_proxy_cwd(proxy_cwd: Optional[Path], package_dir: Optional[Path], repo_root: Path = REPO_ROOT,
+                    clock: Callable[[], float] = time.time) -> dict:
+    """May the proxy start in `proxy_cwd`? A record with `ok` and, if not, the `refusal`.
+
+    Refused if (a) proxy_cwd is inside the repo, or (b) a .env exists on either dotenv search
+    path: from proxy_cwd up to the root, or from the litellm package directory up to the root.
+    Also refused if either directory is unknown or proxy_cwd is not a directory (the safe side).
+    """
+    record = {"t": clock(), "proxy_cwd": str(proxy_cwd) if proxy_cwd is not None else None,
+              "litellm_package_dir": str(package_dir) if package_dir is not None else None,
+              "repo_root": str(repo_root), "inside_repo": None, "env_files_from_proxy_cwd": None,
+              "env_files_from_package_dir": None, "ok": False, "refusal": None}
+    if proxy_cwd is None:
+        record["refusal"] = "no proxy working directory (no venv found next to the gateway python: give --proxy-cwd)"
+        return record
+    record["inside_repo"] = is_inside(proxy_cwd, repo_root)
+    if record["inside_repo"]:
+        record["refusal"] = f"the proxy working directory {proxy_cwd} is inside the repo {repo_root}"
+        return record
+    if not Path(proxy_cwd).is_dir():
+        record["refusal"] = f"the proxy working directory {proxy_cwd} is not a directory"
+        return record
+    if package_dir is None:
+        record["refusal"] = "the litellm package directory of the gateway venv was not found"
+        return record
+    record["env_files_from_proxy_cwd"] = env_files_on(proxy_cwd)
+    record["env_files_from_package_dir"] = env_files_on(package_dir)
+    found = record["env_files_from_proxy_cwd"] + record["env_files_from_package_dir"]
+    if found:
+        record["refusal"] = "a .env file is on a dotenv search path of the proxy: " + ", ".join(found)
+        return record
+    record["ok"] = True
+    return record
+
+
+def prepare_proxy_cwd(proxy_cwd: Optional[Path], package_dir: Optional[Path], repo_root: Path = REPO_ROOT) -> dict:
+    """Create proxy_cwd (empty) if it is missing and outside the repo, then check_proxy_cwd."""
+    if proxy_cwd is not None and not is_inside(proxy_cwd, repo_root) and not Path(proxy_cwd).exists():
+        Path(proxy_cwd).mkdir(parents=True)
+    return check_proxy_cwd(proxy_cwd, package_dir, repo_root)
+
+
 class GuardrailNotActive(ProxyNotReady):
     """The proxy is up but the C5 guardrail is not shown to be loaded: no trial may run."""
 
@@ -353,8 +466,10 @@ class LiteLLMProxy:
 
     def __init__(self, python: str, config_path: Path, log_path: Path, parent_env: Mapping[str, str],
                  ports: Ports = PORTS, popen: Callable[..., object] = subprocess.Popen,
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time, *, proxy_cwd: Path, package_dir: Optional[Path],
+                 repo_root: Path = REPO_ROOT):
         self.python, self.config_path, self.log_path = str(python), Path(config_path), Path(log_path)
+        self.proxy_cwd, self.package_dir, self.repo_root = Path(proxy_cwd), package_dir, repo_root
         self.ports, self.popen, self.clock = ports, popen, clock
         self.env = build_env(parent_env, ports)
         self.command = proxy_command(self.python, self.config_path, ports)
@@ -380,12 +495,17 @@ class LiteLLMProxy:
         return await check_guardrail_active(client, self.base_url, self.output)
 
     def start(self) -> dict:
+        # Checked at every start: the working directory rule (see check_proxy_cwd).
+        cwd_check = check_proxy_cwd(self.proxy_cwd, self.package_dir, self.repo_root, clock=self.clock)
+        if not cwd_check["ok"]:
+            raise ProxyCwdRefused(f"proxy not started: {cwd_check['refusal']}")
         self._log_offset = self.log_path.stat().st_size if self.log_path.exists() else 0
         self._log = self.log_path.open("ab")
-        self.process = self.popen(self.command, env=self.env, stdin=subprocess.DEVNULL,
+        self.process = self.popen(self.command, env=self.env, cwd=str(self.proxy_cwd), stdin=subprocess.DEVNULL,
                                   stdout=self._log, stderr=subprocess.STDOUT)
         self.record = {"pid": getattr(self.process, "pid", None), "t_started": self.clock(),
-                       "command": self.command, "config": self.config_path.name}
+                       "command": self.command, "config": self.config_path.name,
+                       "proxy_cwd": str(self.proxy_cwd), "cwd_check": cwd_check}
         return self.record
 
     def alive(self) -> bool:

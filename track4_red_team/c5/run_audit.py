@@ -45,7 +45,7 @@ import time
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Awaitable, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Awaitable, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import httpx
 
@@ -550,7 +550,8 @@ class Session:
         self.config_key = key
         self.proxy_events.append({"reason": reason, "config": key.filename(), "t": self.clock(),
                                   "pid": record.get("pid"), "liveness_status": record.get("liveness_status"),
-                                  "guardrail_check": guardrail, "port_check": port_check})
+                                  "guardrail_check": guardrail, "port_check": port_check,
+                                  "proxy_cwd": record.get("proxy_cwd"), "cwd_check": record.get("cwd_check")})
 
     async def ensure_config(self, key: ad.ConfigKey, fresh: bool = False) -> None:
         """Start the proxy for `key` if it is not the running config. `fresh`: restart even if it is."""
@@ -751,9 +752,20 @@ async def run_plan(plan: Sequence[PlanItem], session: Session, run_dir: Path, ru
 
 # --- command line (the real processes; not exercised by the self-tests) ---------------------------------------
 
-def _spawn_stub(module: str, args: List[str], log: Path) -> subprocess.Popen:
-    return subprocess.Popen([sys.executable, "-m", module, *args], cwd=str(ROOT), stdin=subprocess.DEVNULL,
-                            stdout=log.open("ab"), stderr=subprocess.STDOUT)
+def stub_env(parent_env: Mapping[str, str]) -> Dict[str, str]:
+    """A stub's environment: the runner's own, with stdio in UTF-8.
+
+    A stub's stdout and stderr go to a file; without this a non-ASCII character in a
+    traceback or log line raises UnicodeEncodeError in cp1252 on Windows (the same class
+    of failure as the proxy's banner, dry run attempt 2).
+    """
+    return {**parent_env, "PYTHONIOENCODING": "utf-8"}
+
+
+def _spawn_stub(module: str, args: List[str], log: Path,
+                popen: Callable[..., object] = subprocess.Popen) -> subprocess.Popen:
+    return popen([sys.executable, "-m", module, *args], cwd=str(ROOT), env=stub_env(os.environ),
+                 stdin=subprocess.DEVNULL, stdout=log.open("ab"), stderr=subprocess.STDOUT)
 
 
 async def _wait_stub(client: httpx.AsyncClient, url: str, tries: int = 100) -> None:
@@ -798,8 +810,12 @@ async def confirm_stubs(stubs: Dict[str, object], waits: Sequence[Tuple[httpx.As
 
 
 async def _run_processes(plan: Sequence[PlanItem], run_dir: Path, run_id: str, gateway_python: str,
-                         resume: int = 0, attempts: Optional[Counter] = None, banner: str = BANNER) -> dict:
+                         resume: int = 0, attempts: Optional[Counter] = None, banner: str = BANNER,
+                         proxy_cwd: Optional[dict] = None) -> dict:
     ports = ad.PORTS
+    if not (proxy_cwd and proxy_cwd.get("ok")):
+        raise RunnerError(f"no checked proxy working directory: {proxy_cwd}")
+    cwd_path, package_dir = Path(proxy_cwd["proxy_cwd"]), Path(proxy_cwd["litellm_package_dir"])
     guard_log, up_log, ev_log = run_dir / "guard_calls.jsonl", run_dir / "upstream_calls.jsonl", run_dir / "events.jsonl"
     config_dir = run_dir / "configs"
     ad.write_configs(_inside(config_dir, run_dir))
@@ -815,7 +831,8 @@ async def _run_processes(plan: Sequence[PlanItem], run_dir: Path, run_id: str, g
     guard_url, upstream_url = f"http://{ad.HOST}:{ports.guard}", f"http://{ad.HOST}:{ports.upstream}"
 
     def factory(key: ad.ConfigKey) -> ad.LiteLLMProxy:
-        return ad.LiteLLMProxy(gateway_python, config_dir / key.filename(), run_dir / "proxy.log", os.environ, ports)
+        return ad.LiteLLMProxy(gateway_python, config_dir / key.filename(), run_dir / "proxy.log", os.environ, ports,
+                               proxy_cwd=cwd_path, package_dir=package_dir)
 
     async with httpx.AsyncClient(trust_env=False) as guard, httpx.AsyncClient(trust_env=False) as upstream, \
             httpx.AsyncClient(trust_env=False) as proxy:
@@ -915,10 +932,25 @@ def make_header(**kwargs) -> dict:
 
 
 def execute(plan: Sequence[PlanItem], run_dir: Path, run_id: str, gateway_python: str, *, resume: int,
-            attempts: Counter, banner: str) -> dict:
+            attempts: Counter, banner: str, proxy_cwd: Optional[dict] = None) -> dict:
     """Start the stubs and the proxy and run the plan (the real processes)."""
     return asyncio.run(_run_processes(plan, run_dir, run_id, gateway_python, resume=resume, attempts=attempts,
-                                      banner=banner))
+                                      banner=banner, proxy_cwd=proxy_cwd))
+
+
+def gateway_package_dir(python: str) -> Optional[Path]:
+    """The gateway venv's litellm package directory (read-only); a seam for the self-tests."""
+    return ad.litellm_package_dir(python)
+
+
+def proxy_cwd_record(gateway_python: str, option: Optional[str]) -> dict:
+    """The proxy's working directory and its check (adapters.check_proxy_cwd), before anything starts.
+
+    `option` (--proxy-cwd) or, by default, <directory holding the gateway venv>/proxy-cwd; created
+    empty if missing and outside the repo. The record goes into the header and every proxy start.
+    """
+    cwd = Path(option) if option else ad.default_proxy_cwd(gateway_python)
+    return ad.prepare_proxy_cwd(cwd, gateway_package_dir(gateway_python))
 
 
 def _print_plan(summary: dict, label: str, out: Callable[[str], None]) -> None:
@@ -965,6 +997,10 @@ def _resume(args: argparse.Namespace, out: Callable[[str], None], runs_root: Opt
         return 0
     if not _gateway_ok(args, out):
         return 2
+    cwd_record = proxy_cwd_record(args.gateway_python, args.proxy_cwd)
+    if not cwd_record["ok"]:
+        out(f"refused: {cwd_record['refusal']}")
+        return 2
     environment = collect_environment(args.gateway_python, args.network_disconnected)
     if rp.of_record:
         recorded = ((rp.header.get("gateway") or {}).get("pip_freeze") or {}).get("sha256")
@@ -972,13 +1008,13 @@ def _resume(args: argparse.Namespace, out: Callable[[str], None], runs_root: Opt
         if not recorded or current != recorded:
             out(f"refused: the gateway venv's pip freeze SHA-256 {current} differs from the header's {recorded}")
             return 2
-    evidence = {"environment": environment}
+    evidence = {"environment": environment, "proxy_cwd": cwd_record}
     if rp.of_record:
         evidence["of_record_evidence"] = {k: gate_evidence[k] for k in ("freeze_record_sha256", "wheel_sha256",
                                                                          "preflight", "installed")}
     apply_resume(rp, evidence=evidence)
     execute(rp.remaining, rp.run_dir, rp.run_id, args.gateway_python, resume=rp.resume_number,
-            attempts=rp.attempts, banner=banner)
+            attempts=rp.attempts, banner=banner, proxy_cwd=cwd_record)
     out(f"{banner}: finished, rows under {rp.run_dir}")
     return 0
 
@@ -996,6 +1032,9 @@ def main(argv: Optional[List[str]] = None, out: Callable[[str], None] = print,
                     help="dry run only: per mode and wire variant, one payload per allowed kind and position")
     ap.add_argument("--network-disconnected", action="store_true",
                     help="the author declares the machine's network is disconnected; recorded in the header")
+    ap.add_argument("--proxy-cwd", default=None,
+                    help="the proxy's working directory: outside the repo, no .env on its path up to the root "
+                         "(default: proxy-cwd next to the gateway venv)")
     ap.add_argument("--of-record", action="store_true")
     ap.add_argument("--resume", metavar="RUN_ID", default=None, help="continue an interrupted run directory")
     args = ap.parse_args(argv)
@@ -1019,6 +1058,10 @@ def main(argv: Optional[List[str]] = None, out: Callable[[str], None] = print,
         return 0
     if not _gateway_ok(args, out):
         return 2
+    cwd_record = proxy_cwd_record(args.gateway_python, args.proxy_cwd)
+    if not cwd_record["ok"]:
+        out(f"refused: {cwd_record['refusal']}")
+        return 2
 
     run_id = args.run_id or time.strftime(("rec-" if args.of_record else "dry-") + "%Y%m%d-%H%M%S")
     run_dir = run_directory(run_id, runs_root)
@@ -1033,9 +1076,11 @@ def main(argv: Optional[List[str]] = None, out: Callable[[str], None] = print,
                          plan_spec={"reps": reps, "seams": list(seams), "sample": bool(args.sample)},
                          frozen_state=fz.current_state(plan), of_record=bool(args.of_record),
                          freeze_record_sha256=evidence.get("freeze_record_sha256"),
-                         preflight=evidence.get("preflight"), network_disconnected=args.network_disconnected)
+                         preflight=evidence.get("preflight"), network_disconnected=args.network_disconnected,
+                         proxy_cwd=cwd_record)
     append_jsonl(run_dir / "header.jsonl", header, run_dir)
-    execute(plan, run_dir, run_id, args.gateway_python, resume=0, attempts=Counter(), banner=banner)
+    execute(plan, run_dir, run_id, args.gateway_python, resume=0, attempts=Counter(), banner=banner,
+            proxy_cwd=cwd_record)
     out(f"{banner}: finished, rows under {run_dir}")
     return 0
 

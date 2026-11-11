@@ -214,7 +214,9 @@ MUTATIONS: List[Mutation] = [
     Mutation("resume record drops the gate evidence", RA, '    if rp.of_record:\n        evidence["of_record_evidence"]',
              '    if False:\n        evidence["of_record_evidence"]', T_RS,
              "test_a_resumed_run_of_record_keeps_the_gate_evidence"),
-    Mutation("resume record drops the environment", RA, 'evidence = {"environment": environment}', "evidence = {}",
+    Mutation("resume record drops the environment", RA, 'evidence = {"environment": environment, ', "evidence = {",
+             T_RS, "test_resume_runs_the_remaining_trials"),
+    Mutation("resume record drops the proxy working directory check", RA, ', "proxy_cwd": cwd_record}', "}",
              T_RS, "test_resume_runs_the_remaining_trials"),
     # --- run_audit.py: runner rules
     Mutation("runner timeout without the 60 s margin", RA, "return max(delays) + RUNNER_MARGIN_S", "return max(delays)",
@@ -232,6 +234,19 @@ MUTATIONS: List[Mutation] = [
              'params["unreachable_fallback"] = "fail_closed"', T_AD, "test_ll_g_config"),
     Mutation("closed-port check timeout back to 1.0 s", AD, "PORT_CHECK_TIMEOUT_S = 5.0", "PORT_CHECK_TIMEOUT_S = 1.0",
              T_AD, "test_port_check_uses_the_named_timeout_longer_than_the_windows_refusal"),
+    Mutation("proxy stdio encoding not set", AD, '    "PYTHONIOENCODING": "utf-8",\n', "", T_AD,
+             "test_env_is_built_from_scratch"),
+    Mutation("stub stdio encoding not set", RA, 'return {**parent_env, "PYTHONIOENCODING": "utf-8"}',
+             "return {**parent_env}", T_RA, "test_stubs_get_utf8_stdio_and_the_runner_environment"),
+    Mutation("proxy working directory inside the repo accepted", AD, '    if record["inside_repo"]:\n', "    if False:\n",
+             T_AD, "test_proxy_is_refused_inside_the_repo"),
+    Mutation("a .env on a dotenv search path accepted", AD, "    if found:\n", "    if False:\n",
+             T_AD, "test_proxy_is_refused_when_a_dotenv_file_is_on_a_search_path"),
+    Mutation("proxy started without its working directory", AD, "cwd=str(self.proxy_cwd), ", "",
+             T_AD, "test_proxy_starts_in_its_working_directory_and_records_the_check"),
+    Mutation("unchecked proxy working directory reaches the real run path", RA,
+             'if not (proxy_cwd and proxy_cwd.get("ok")):', "if False:", T_RA,
+             "test_the_real_run_path_refuses_without_a_checked_proxy_working_directory"),
 ]
 
 

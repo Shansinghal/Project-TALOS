@@ -114,6 +114,7 @@ def build_header(*, run_id: str, gateway_python: str, wheel_path: Optional[Path]
                  of_record: bool = False, wheel_sha256: Optional[str] = None,
                  freeze_record_sha256: Optional[str] = None, preflight: Optional[Mapping] = None,
                  network_disconnected: Optional[bool] = None,
+                 proxy_cwd: Optional[Mapping[str, object]] = None,
                  ports: ad.Ports = ad.PORTS,
                  pip_freeze: Callable[..., dict] = provenance.pip_freeze,
                  git_state: Callable[[], dict] = provenance.git_state,
@@ -167,6 +168,9 @@ def build_header(*, run_id: str, gateway_python: str, wheel_path: Optional[Path]
         "plan_kind": "sample" if plan_spec.get("sample") else "full",
         "network": {"declared_disconnected": network_disconnected,
                     "note": "declared by the author (--network-disconnected); the runner does not detect it"},
+        # The proxy's working directory and its check (adapters.check_proxy_cwd): outside the repo, and
+        # no .env on either dotenv search path. Checked again at every proxy start (proxy_events).
+        "proxy_cwd": dict(proxy_cwd) if proxy_cwd is not None else None,
         "proxy_restart_rule": "LL-G: once per config block; LL-J: before every trial (Router cooldown "
                               "state is in memory, per process)",
         "reps": plan_spec.get("reps"),

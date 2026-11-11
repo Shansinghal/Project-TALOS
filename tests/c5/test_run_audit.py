@@ -646,6 +646,93 @@ async def test_run_is_refused_if_a_stub_process_exited_although_its_url_answers(
         assert waited == [u for _, u in urls]              # the URLs did answer; the process check refused
 
 
+def test_no_test_writes_under_the_real_runs_directory_or_reaches_the_real_executor(tmp_path):
+    from tests.c5 import conftest as cf
+    assert cf.REAL_RUNS_ROOT == ROOT / "runs" / "c5" and ra.RUNS_ROOT == tmp_path / "runs" / "c5"
+    assert ra.run_directory("dry-1") == (tmp_path / "runs" / "c5" / "dry-1").resolve()
+    with pytest.raises(AssertionError, match="reached the real ra.execute"):
+        ra.execute([], tmp_path, "r", "py", resume=0, attempts=None, banner="x")
+
+
+def test_the_session_check_fails_the_run_when_the_real_runs_directory_changes(monkeypatch, capsys):
+    from tests.c5 import conftest as cf
+
+    class Config:
+        class pluginmanager:
+            @staticmethod
+            def get_plugin(name):
+                return None
+
+    class Session:
+        config, exitstatus = Config, 0
+
+    monkeypatch.setitem(cf._STATE, "before", frozenset({"dry-1", "dry-1/header.jsonl"}))
+    monkeypatch.setattr(cf, "real_runs_listing", lambda: frozenset({"dry-1", "dry-1/header.jsonl"}))
+    same = Session()
+    cf.pytest_sessionfinish(same, 0)
+    assert same.exitstatus == 0 and capsys.readouterr().out == ""
+    monkeypatch.setattr(cf, "real_runs_listing", lambda: frozenset({"dry-1", "rec-9", "rec-9/header.jsonl"}))
+    changed = Session()
+    cf.pytest_sessionfinish(changed, 0)
+    out = capsys.readouterr().out
+    assert changed.exitstatus == 1 and "C5 TEST ISOLATION BROKEN" in out
+    assert "appeared: rec-9" in out and "appeared: rec-9/header.jsonl" in out and "disappeared: dry-1/header.jsonl" in out
+
+
+async def test_the_real_run_path_refuses_without_a_checked_proxy_working_directory(tmp_path):
+    run_dir = tmp_path / "runs" / "c5" / "r"
+    run_dir.mkdir(parents=True)
+    for record in (None, {"ok": False, "refusal": "x", "proxy_cwd": "a", "litellm_package_dir": "b"}):
+        with pytest.raises(ra.RunnerError, match="no checked proxy working directory"):
+            await ra._run_processes([], run_dir, "r", "py", proxy_cwd=record)
+    assert list(run_dir.iterdir()) == []                       # refused before configs, stubs or proxy
+
+
+def test_proxy_cwd_record_uses_the_option_or_the_default_next_to_the_venv(tmp_path, monkeypatch):
+    venv = tmp_path / "home" / ".venv-gw"
+    (venv / "Scripts").mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
+    python = venv / "Scripts" / "python.exe"
+    python.write_bytes(b"")
+    package = venv / "Lib" / "site-packages" / "litellm"
+    package.mkdir(parents=True)
+    asked = []
+    monkeypatch.setattr(ra, "gateway_package_dir", lambda py: (asked.append(py), package)[1])
+    default = ra.proxy_cwd_record(str(python), None)
+    assert default["proxy_cwd"] == str(tmp_path / "home" / "proxy-cwd") and (tmp_path / "home" / "proxy-cwd").is_dir()
+    assert default["litellm_package_dir"] == str(package) and asked == [str(python)]
+    chosen = ra.proxy_cwd_record(str(python), str(tmp_path / "elsewhere"))
+    assert chosen["proxy_cwd"] == str(tmp_path / "elsewhere") and (tmp_path / "elsewhere").is_dir()
+    inside = ra.proxy_cwd_record(str(python), str(ROOT / "runs" / "c5" / "no-such-proxy-cwd"))
+    assert inside["ok"] is False and inside["inside_repo"] is True
+    assert not (ROOT / "runs" / "c5" / "no-such-proxy-cwd").exists()      # never created inside the repo
+    no_venv = tmp_path / "bare" / "python.exe"
+    no_venv.parent.mkdir()
+    no_venv.write_bytes(b"")
+    assert ra.proxy_cwd_record(str(no_venv), None)["refusal"].startswith("no proxy working directory")
+
+
+async def test_every_proxy_start_records_the_working_directory_and_its_check(rig):
+    session, fake, _run_dir, _closed, _ = rig
+    check = {"ok": True, "proxy_cwd": "C:/x/proxy-cwd", "env_files_from_proxy_cwd": []}
+
+    class Handle(FakeProxyHandle):
+        async def wait_ready(self, client, sleep):
+            return {**(await super().wait_ready(client, sleep)), "proxy_cwd": "C:/x/proxy-cwd", "cwd_check": check}
+
+    session.proxy_factory = lambda key: Handle(fake, key)
+    await session.ensure_config(ad.ConfigKey(fm.LL_G, "V1", "D"))
+    await session.restart_proxy("no_response")
+    assert [(e["proxy_cwd"], e["cwd_check"]) for e in session.proxy_events] == [("C:/x/proxy-cwd", check)] * 2
+
+
+def test_header_carries_the_proxy_working_directory_check(tmp_path):
+    check = {"ok": True, "proxy_cwd": "C:/x/proxy-cwd", "litellm_package_dir": "C:/x/venv/Lib/site-packages/litellm",
+             "inside_repo": False, "env_files_from_proxy_cwd": [], "env_files_from_package_dir": []}
+    assert _header(tmp_path, proxy_cwd=check)["proxy_cwd"] == check
+    assert _header(tmp_path)["proxy_cwd"] is None
+
+
 def test_the_real_run_path_uses_the_stale_process_guards():
     source = Path(ra.__file__).read_text(encoding="utf-8")
     body = source[source.index("async def _run_processes"):source.index("def main(")]
@@ -794,7 +881,9 @@ async def test_a_stub_refusal_stops_the_run(rig):
 def test_run_directory_is_only_under_runs_c5(tmp_path):
     root = tmp_path / "runs" / "c5"
     assert ra.run_directory("dry-1", root) == (root / "dry-1").resolve()
-    assert ra.RUNS_ROOT == ROOT / "runs" / "c5" and ra.run_directory("x").parent == ra.RUNS_ROOT.resolve()
+    # RUNS_ROOT is pointed at tmp_path for every test (conftest.py); its real value is checked in
+    # the source text (test_runner_never_names_the_reports_directory_as_a_target).
+    assert ra.RUNS_ROOT == root and ra.run_directory("x").parent == root.resolve()
     for bad in ("", "../x", "a/b", "..", "x" * 65, ".hidden", "a b"):
         with pytest.raises(ra.RunnerError):
             ra.run_directory(bad, root)
@@ -822,6 +911,38 @@ def test_log_tail_reads_only_complete_new_lines(tmp_path):
     with path.open("ab") as f:
         f.write(b'}\n{"a": 4}\n')
     assert tail.read_new() == [{"a": 3}, {"a": 4}] and tail.read_new() == []
+
+
+def test_non_ascii_text_survives_the_runner_writer_and_the_readers(tmp_path):
+    # Block characters, an accented letter and a CJK character: none exists in cp1252 as a whole.
+    text = "\u2588\u2588 \u00e9 \u4e2d"
+    run_dir = tmp_path / "runs" / "c5" / "r"
+    run_dir.mkdir(parents=True)
+    path = run_dir / "trials.jsonl"
+    row = {"kind": "trial", "call_id": "r-00001", "body_signature": text}
+    ra.append_jsonl(path, row, run_dir)
+    assert path.read_bytes().isascii()                     # json.dumps escapes: no encoding can fail
+    with path.open("ab") as f:                             # a line written as raw UTF-8 is read too
+        f.write(json.dumps({"kind": "trial", "call_id": "r-00002", "body_signature": text},
+                           ensure_ascii=False).encode("utf-8") + b"\n")
+    rows = ra.LogTail(path).read_new()
+    assert [r["body_signature"] for r in rows] == [text, text] and rows[0] == row
+    assert [r["body_signature"] for _, r in ra.scan_lines(path).records] == [text, text]
+    assert ra.scan_rows(path).done == ("r-00001", "r-00002")
+
+
+def test_stubs_get_utf8_stdio_and_the_runner_environment(tmp_path):
+    env = ra.stub_env({"PATH": r"C:\bin", "PYTHONIOENCODING": "cp1252"})
+    assert env == {"PATH": r"C:\bin", "PYTHONIOENCODING": "utf-8"} and "PYTHONUTF8" not in env
+    seen = {}
+
+    def popen(command, **kwargs):
+        seen.update(kwargs, command=command)
+        kwargs["stdout"].close()
+        return object()
+
+    ra._spawn_stub("track4_red_team.c5.stub_server", ["--port", "1"], tmp_path / "stub.log", popen=popen)
+    assert seen["env"]["PYTHONIOENCODING"] == "utf-8" and seen["command"][1:3] == ["-m", "track4_red_team.c5.stub_server"]
 
 
 def _snapshot():
@@ -873,7 +994,8 @@ def test_a_run_needs_the_gateway_python():
 
 def test_runner_never_names_the_reports_directory_as_a_target():
     source = Path(ra.__file__).read_text(encoding="utf-8")
-    assert 'RUNS_ROOT = ROOT / "runs" / "c5"' in source
+    assert 'RUNS_ROOT = ROOT / "runs" / "c5"' in source and source.count("RUNS_ROOT = ") == 1
+    assert "ROOT = Path(__file__).resolve().parents[2]" in source and ROOT == Path(ra.__file__).resolve().parents[2]
     assert not re.search(r'ROOT\s*/\s*"reports"', source)
 
 

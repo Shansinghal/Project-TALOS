@@ -185,40 +185,51 @@ def gate(tmp_path, monkeypatch):
         return state["freeze"]
 
     monkeypatch.setattr(ra, "gateway_pip_freeze", pip_freeze)
+    state["proxy_cwd"] = {"ok": True, "refusal": None, "proxy_cwd": str(tmp_path / "proxy-cwd"),
+                          "litellm_package_dir": str(tmp_path / "pkg")}
+    state["proxy_cwd_calls"] = []
+
+    def proxy_cwd_record(python, option):
+        state["proxy_cwd_calls"].append((python, option))
+        return state["proxy_cwd"]
+
+    monkeypatch.setattr(ra, "proxy_cwd_record", proxy_cwd_record)
     argv = ["--of-record", "--wheel", str(wheel), "--network-disconnected", "--gateway-python", str(gateway)]
     return {"argv": argv, "wheel": wheel, "sha": sha, "path": record_path, "write": write, "state": state,
             "root": tmp_path / "runs" / "c5", "tmp": tmp_path, "gateway": str(gateway)}
 
 
-def _refusal(argv, **kw):
+def _refusal(argv, root):
+    """The refusal of a run of record. `root` (a tmp_path runs/c5) is always passed: if the code
+    under test is mutated and does not refuse, nothing is written under the real runs/c5/."""
     printed = []
-    assert ra.main(argv, out=printed.append, **kw) == 2
+    assert ra.main(argv, out=printed.append, runs_root=root) == 2
     assert len(printed) == 1 and printed[0].startswith("refused: ")
     return printed[0][len("refused: "):]
 
 
 def test_gate_refuses_a_missing_record(gate):
     gate["path"].unlink()
-    assert _refusal(gate["argv"]).startswith("freeze record missing")
+    assert _refusal(gate["argv"], gate["root"]).startswith("freeze record missing")
 
 
 def test_gate_refuses_an_unreadable_record(gate):
     gate["path"].write_text("not a record", encoding="utf-8")
-    assert _refusal(gate["argv"]).startswith("freeze record unreadable")
+    assert _refusal(gate["argv"], gate["root"]).startswith("freeze record unreadable")
 
 
 def test_gate_refuses_a_record_that_is_not_frozen(gate):
     record = copy.deepcopy(gate["state"]["record"])
     record["status"] = "draft"
     gate["write"](record)
-    assert "status is 'draft'" in _refusal(gate["argv"])
+    assert "status is 'draft'" in _refusal(gate["argv"], gate["root"])
 
 
 def test_gate_refuses_a_single_todo(gate):
     record = copy.deepcopy(gate["state"]["record"])
     record["open"]["D-8"] = "TODO (D-8): disclosure window"
     gate["write"](record)
-    assert "1 TODO value(s): open/D-8" in _refusal(gate["argv"])
+    assert "1 TODO value(s): open/D-8" in _refusal(gate["argv"], gate["root"])
 
 
 @pytest.mark.parametrize("where", ["files", "fault_table_sha256", "payload_set_sha256", "trial_list_sha256"])
@@ -234,41 +245,41 @@ def test_gate_refuses_a_hash_that_differs_from_the_tree(gate, where):
         record["state"][where] = "0" * 64
         expected = f"hash differs: {where}"
     gate["write"](record)
-    assert expected in _refusal(gate["argv"])
+    assert expected in _refusal(gate["argv"], gate["root"])
 
 
 def test_gate_refuses_when_the_classifier_differs_from_its_pin(gate, monkeypatch):
     monkeypatch.setattr(fz.hd, "classifier_check", lambda **kw: {"equal_to_pin": False})
-    assert "classifier.py is not identical to its blob at 965bed0" in _refusal(gate["argv"])
+    assert "classifier.py is not identical to its blob at 965bed0" in _refusal(gate["argv"], gate["root"])
 
 
 def test_gate_requires_the_wheel(gate):
     argv = [a for a in gate["argv"] if a not in ("--wheel", str(gate["wheel"]))]
-    assert _refusal(argv) == "--wheel is required for a run of record"
+    assert _refusal(argv, gate["root"]) == "--wheel is required for a run of record"
 
 
 def test_gate_refuses_an_unreadable_wheel(gate):
     gate["wheel"].unlink()
-    assert _refusal(gate["argv"]).startswith("wheel unreadable: ")
+    assert _refusal(gate["argv"], gate["root"]).startswith("wheel unreadable: ")
 
 
 def test_gate_refuses_a_wheel_whose_sha256_differs(gate):
     gate["wheel"].write_bytes(b"another wheel")
-    assert _refusal(gate["argv"]) == (f"wheel SHA-256 {hashlib.sha256(b'another wheel').hexdigest()} "
+    assert _refusal(gate["argv"], gate["root"]) == (f"wheel SHA-256 {hashlib.sha256(b'another wheel').hexdigest()} "
                                       f"does not match the freeze record")
 
 
 def test_gate_requires_the_gateway_python(gate):
     argv = [a for a in gate["argv"] if a not in ("--gateway-python", gate["gateway"])]
-    assert _refusal(argv) == "--gateway-python is required for a run of record"
+    assert _refusal(argv, gate["root"]) == "--gateway-python is required for a run of record"
     argv += ["--gateway-python", str(gate["tmp"] / "no-such-python.exe")]
-    assert _refusal(argv).startswith("--gateway-python does not exist: ")
+    assert _refusal(argv, gate["root"]).startswith("--gateway-python does not exist: ")
     assert gate["state"]["freeze_calls"] == []                        # refused before pip freeze ran
 
 
 def test_gate_refuses_when_pip_freeze_is_unavailable(gate):
     gate["state"]["freeze"] = {"packages": None, "sha256": None, "python": "x"}
-    assert _refusal(gate["argv"]) == "pip freeze of the gateway venv is unavailable"
+    assert _refusal(gate["argv"], gate["root"]) == "pip freeze of the gateway venv is unavailable"
     assert gate["state"]["freeze_calls"] == [gate["gateway"]]
 
 
@@ -282,7 +293,7 @@ def test_gate_refuses_when_pip_freeze_is_unavailable(gate):
 ])
 def test_gate_refuses_installed_versions_that_differ_from_the_record(gate, packages, expected):
     gate["state"]["freeze"] = {"packages": packages, "sha256": "d" * 64, "python": "x"}
-    assert _refusal(gate["argv"]) == expected
+    assert _refusal(gate["argv"], gate["root"]) == expected
 
 
 def test_installed_versions_read_the_pip_freeze():
@@ -294,23 +305,36 @@ def test_installed_versions_read_the_pip_freeze():
 
 def test_gate_requires_the_network_disconnected_flag(gate):
     argv = [a for a in gate["argv"] if a != "--network-disconnected"]
-    assert _refusal(argv) == "--network-disconnected is required for a run of record"
+    assert _refusal(argv, gate["root"]) == "--network-disconnected is required for a run of record"
 
 
 def test_gate_refuses_a_failed_preflight(gate):
     gate["state"]["preflight"] = {"passed": False, "failed": ["power_plan_high_performance"], "checks": []}
-    assert _refusal(gate["argv"]) == "preflight failed: ['power_plan_high_performance']"
+    assert _refusal(gate["argv"], gate["root"]) == "preflight failed: ['power_plan_high_performance']"
 
 
 def test_gate_refuses_the_sample_plan(gate):
-    assert _refusal(gate["argv"] + ["--sample"]) == "a run of record uses the full plan (--sample is dry run only)"
+    assert _refusal(gate["argv"] + ["--sample"], gate["root"]) == "a run of record uses the full plan (--sample is dry run only)"
+
+
+def test_a_run_is_refused_when_the_proxy_working_directory_check_refuses(gate, monkeypatch):
+    monkeypatch.setattr(ra, "execute", lambda *a, **kw: pytest.fail("execute was reached"))
+    gate["state"]["proxy_cwd"] = {"ok": False, "refusal": "a .env file is on a dotenv search path of the proxy: X",
+                                  "proxy_cwd": "X", "litellm_package_dir": "Y"}
+    printed = []
+    argv = gate["argv"] + ["--run-id", "rec-1", "--proxy-cwd", "X"]
+    assert ra.main(argv, out=printed.append, runs_root=gate["root"]) == 2
+    assert printed[-1] == "refused: a .env file is on a dotenv search path of the proxy: X"
+    assert gate["state"]["proxy_cwd_calls"] == [(gate["gateway"], "X")]
+    assert not (gate["root"] / "rec-1").exists()             # refused before the run directory is made
 
 
 def test_a_run_of_record_starts_only_when_every_condition_holds(gate, monkeypatch):
     calls = []
 
-    def fake_execute(plan, run_dir, run_id, gateway_python, *, resume, attempts, banner):
-        calls.append({"plan": list(plan), "run_dir": run_dir, "resume": resume, "banner": banner})
+    def fake_execute(plan, run_dir, run_id, gateway_python, *, resume, attempts, banner, proxy_cwd=None):
+        calls.append({"plan": list(plan), "run_dir": run_dir, "resume": resume, "banner": banner,
+                      "proxy_cwd": proxy_cwd})
 
     def fake_header(**kw):
         return hd.build_header(**kw, pip_freeze=lambda python: {"packages": ["litellm==1.108.2"], "sha256": "f" * 64,
@@ -323,6 +347,9 @@ def test_a_run_of_record_starts_only_when_every_condition_holds(gate, monkeypatc
     assert ra.main(gate["argv"] + ["--run-id", "rec-1"], out=printed.append, runs_root=gate["root"]) == 0
     assert printed[0] == "RUN OF RECORD" and printed[1] == "plan (full): 6084 trials"
     [call] = calls
+    assert call["proxy_cwd"] == gate["state"]["proxy_cwd"]   # the checked record reaches the executor
+    written = json.loads((gate["root"] / "rec-1" / "header.jsonl").read_text(encoding="utf-8"))
+    assert written["proxy_cwd"] == gate["state"]["proxy_cwd"]
     assert call["banner"] == "RUN OF RECORD" and call["resume"] == 0 and len(call["plan"]) == 6084
     header = json.loads((gate["root"] / "rec-1" / "header.jsonl").read_text(encoding="utf-8"))
     assert (header["of_record"], header["banner"], header["reps"]) == (True, "RUN OF RECORD", 3)

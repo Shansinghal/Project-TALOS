@@ -417,8 +417,12 @@ def test_resume_runs_the_remaining_trials(run, tmp_path, monkeypatch):
     _write(run_dir / "attempts.jsonl", _start(0) + "\n" + _start(1) + "\n")
     monkeypatch.setattr(ra, "collect_environment", lambda python, net: {**ENVIRONMENT, "network_disconnected": net})
     calls = []
-    monkeypatch.setattr(ra, "execute", lambda plan, rd, rid, gp, *, resume, attempts, banner:
-                        calls.append((list(plan), rd, rid, resume, attempts, banner)))
+    cwd_record = {"ok": True, "refusal": None, "proxy_cwd": str(tmp_path / "proxy-cwd"),
+                  "litellm_package_dir": str(tmp_path / "pkg")}
+    monkeypatch.setattr(ra, "proxy_cwd_record", lambda python, option: cwd_record)
+    seen_cwd = []
+    monkeypatch.setattr(ra, "execute", lambda plan, rd, rid, gp, *, resume, attempts, banner, proxy_cwd=None:
+                        (seen_cwd.append(proxy_cwd), calls.append((list(plan), rd, rid, resume, attempts, banner))))
     printed = []
     assert ra.main(["--resume", RUN_ID, "--gateway-python", _gateway(tmp_path)], out=printed.append,
                    runs_root=root) == 0
@@ -430,7 +434,19 @@ def test_resume_runs_the_remaining_trials(run, tmp_path, monkeypatch):
     assert summary[-1]["kind"] == "resume" and summary[-1]["rerun_planned_by_seam"] == {"LL-J": 1}
     assert printed[1] == "resume 1 of r1: 77 of 78 trials remain (1 re-run)"
     assert summary[-1]["environment"] == ENVIRONMENT                     # recorded for a dry run too
+    assert summary[-1]["proxy_cwd"] == cwd_record and seen_cwd == [cwd_record]   # checked again on resume
     assert "of_record_evidence" not in summary[-1]
+
+
+def test_resume_is_refused_when_the_proxy_working_directory_check_refuses(run, tmp_path, monkeypatch):
+    root, run_dir = run
+    _write(run_dir / "trials.jsonl", _row(0) + "\n")
+    monkeypatch.setattr(ra, "proxy_cwd_record", lambda python, option: {"ok": False, "refusal": "inside the repo"})
+    monkeypatch.setattr(ra, "execute", lambda *a, **kw: pytest.fail("execute was reached"))
+    printed = []
+    assert ra.main(["--resume", RUN_ID, "--gateway-python", _gateway(tmp_path)], out=printed.append,
+                   runs_root=root) == 2
+    assert printed[-1] == "refused: inside the repo" and not (run_dir / "summary.jsonl").exists()
 
 
 def test_collect_environment_records_versions_repo_machine_and_network(monkeypatch):

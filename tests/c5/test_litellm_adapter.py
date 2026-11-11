@@ -149,7 +149,10 @@ def test_env_is_built_from_scratch():
     assert env == {"SystemRoot": r"C:\Windows", "PATH": r"C:\bin", "TEMP": r"C:\t", "USERPROFILE": r"C:\Users\x",
                    "GENERIC_LOGGER_ENDPOINT": "http://127.0.0.1:18402/_c5/events",
                    "DEFAULT_BATCH_SIZE": "1", "DEFAULT_FLUSH_INTERVAL_SECONDS": "1",
-                   "LITELLM_LOCAL_MODEL_COST_MAP": "True"}
+                   "LITELLM_LOCAL_MODEL_COST_MAP": "True", "PYTHONIOENCODING": "utf-8"}
+    assert ad.ENV_SET == {"DEFAULT_BATCH_SIZE": "1", "DEFAULT_FLUSH_INTERVAL_SECONDS": "1",
+                          "LITELLM_LOCAL_MODEL_COST_MAP": "True", "PYTHONIOENCODING": "utf-8"}
+    assert "PYTHONUTF8" not in env
 
 
 def test_env_inherits_nothing_but_the_os_allowlist():
@@ -207,9 +210,121 @@ class FakeProcess:
         self.returncode = -9
 
 
+def _dirs(tmp_path):
+    """A proxy working directory, a package directory and a repo root, all under tmp_path."""
+    cwd, package, repo = tmp_path / "out" / "proxy-cwd", tmp_path / "venv" / "site-packages" / "litellm", tmp_path / "repo"
+    for d in (cwd, package, repo):
+        d.mkdir(parents=True, exist_ok=True)
+    return cwd, package, repo
+
+
 def _proxy(tmp_path, **kw):
+    cwd, package, repo = _dirs(tmp_path)
+    kw = {"proxy_cwd": cwd, "package_dir": package, "repo_root": repo, **kw}
     return ad.LiteLLMProxy(r"C:\venv\python.exe", tmp_path / "cfg.yaml", tmp_path / "proxy.log", PARENT,
                            popen=FakeProcess, **kw)
+
+
+def _refused_start(tmp_path, **kw):
+    proxy = _proxy(tmp_path, **kw)
+    with pytest.raises(ad.ProxyCwdRefused) as e:
+        proxy.start()
+    assert proxy.process is None and not (tmp_path / "proxy.log").exists()      # nothing was started
+    return str(e.value)
+
+
+# --- the proxy's working directory ---------------------------------------------------------------
+
+def test_proxy_starts_in_its_working_directory_and_records_the_check(tmp_path):
+    cwd, package, repo = _dirs(tmp_path)
+    proxy = _proxy(tmp_path, clock=lambda: 9.0)
+    rec = proxy.start()
+    assert proxy.process.kwargs["cwd"] == str(cwd) and rec["proxy_cwd"] == str(cwd)
+    assert rec["cwd_check"] == {"t": 9.0, "proxy_cwd": str(cwd), "litellm_package_dir": str(package),
+                                "repo_root": str(repo), "inside_repo": False, "env_files_from_proxy_cwd": [],
+                                "env_files_from_package_dir": [], "ok": True, "refusal": None}
+    proxy.stop()
+
+
+def test_proxy_is_refused_inside_the_repo(tmp_path):
+    cwd, package, repo = _dirs(tmp_path)
+    for inside in (repo, repo / "runs" / "c5" / "x"):
+        inside.mkdir(parents=True, exist_ok=True)
+        assert "is inside the repo" in _refused_start(tmp_path, proxy_cwd=inside)
+    assert ad.check_proxy_cwd(ad.REPO_ROOT, package)["inside_repo"] is True
+    assert ad.check_proxy_cwd(ad.REPO_ROOT / "runs" / "c5", package)["refusal"].endswith(f"is inside the repo {ad.REPO_ROOT}")
+    assert ad.REPO_ROOT == Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("where", ["proxy_cwd", "above_proxy_cwd", "package_dir", "above_package_dir"])
+def test_proxy_is_refused_when_a_dotenv_file_is_on_a_search_path(tmp_path, where):
+    cwd, package, repo = _dirs(tmp_path)
+    target = {"proxy_cwd": cwd, "above_proxy_cwd": cwd.parent, "package_dir": package,
+              "above_package_dir": package.parent.parent}[where]
+    (target / ".env").write_text("LITELLM_MASTER_KEY=x\n", encoding="utf-8")
+    message = _refused_start(tmp_path)
+    assert message == f"proxy not started: a .env file is on a dotenv search path of the proxy: {target / '.env'}"
+    check = ad.check_proxy_cwd(cwd, package, repo)
+    side = "env_files_from_proxy_cwd" if "proxy_cwd" in where else "env_files_from_package_dir"
+    other = "env_files_from_package_dir" if "proxy_cwd" in where else "env_files_from_proxy_cwd"
+    assert check[side] == [str(target / ".env")] and check[other] == [] and check["ok"] is False
+
+
+def test_a_dotenv_directory_or_an_unknown_directory_also_refuses(tmp_path):
+    cwd, package, repo = _dirs(tmp_path)
+    assert "is not a directory" in _refused_start(tmp_path, proxy_cwd=tmp_path / "missing")
+    assert "package directory of the gateway venv was not found" in _refused_start(tmp_path, package_dir=None)
+    assert ad.check_proxy_cwd(None, package, repo)["refusal"].startswith("no proxy working directory")
+    (cwd / ".env").mkdir()                                   # not a file: still refused (the strict side)
+    assert ".env" in _refused_start(tmp_path)
+
+
+def test_dotenv_search_path_is_the_directory_and_every_parent(tmp_path):
+    path = ad.dotenv_search_path(tmp_path / "a" / "b")
+    assert path[0] == tmp_path / "a" / "b" and path[1] == tmp_path / "a" and path[2] == tmp_path
+    assert path[-1] == Path(path[-1].anchor) and len(path) == len(set(path))
+
+
+def test_prepare_creates_the_working_directory_only_outside_the_repo(tmp_path):
+    cwd, package, repo = _dirs(tmp_path)
+    new = tmp_path / "out" / "new-cwd"
+    assert ad.prepare_proxy_cwd(new, package, repo)["ok"] is True and new.is_dir() and list(new.iterdir()) == []
+    inside = repo / "proxy-cwd"
+    assert ad.prepare_proxy_cwd(inside, package, repo)["inside_repo"] is True and not inside.exists()
+
+
+def test_default_proxy_cwd_is_next_to_the_gateway_venv(tmp_path):
+    for layout in (("Scripts", "python.exe"), ("bin", "python")):
+        venv = tmp_path / layout[0] / "home" / ".venv-gw"
+        (venv / layout[0]).mkdir(parents=True)
+        (venv / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
+        assert ad.default_proxy_cwd(str(venv / layout[0] / layout[1])) == venv.parent / "proxy-cwd"
+    assert ad.default_proxy_cwd(str(tmp_path / "nowhere" / "python.exe")) is None
+
+
+def test_litellm_package_dir_asks_the_gateway_python_without_importing_litellm(tmp_path):
+    seen = {}
+
+    class Done:
+        returncode, stdout = 0, str(tmp_path / "site-packages" / "litellm") + "\n"
+
+    def run(command, **kwargs):
+        seen.update(command=command, kwargs=kwargs)
+        return Done()
+
+    assert ad.litellm_package_dir("py.exe", run=run) == tmp_path / "site-packages" / "litellm"
+    assert seen["command"][:3] == ["py.exe", "-I", "-c"] and "find_spec('litellm')" in seen["command"][3]
+    assert "import litellm" not in seen["command"][3] and "cwd" not in seen["kwargs"]
+
+    class Failed:
+        returncode, stdout = 1, ""
+
+    assert ad.litellm_package_dir("py.exe", run=lambda *a, **k: Failed()) is None
+
+    def boom(*a, **k):
+        raise OSError("no such python")
+
+    assert ad.litellm_package_dir("py.exe", run=boom) is None
 
 
 def test_proxy_command_binds_loopback_only(tmp_path):
