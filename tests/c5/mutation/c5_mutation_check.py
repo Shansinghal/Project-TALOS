@@ -89,7 +89,7 @@ MUTATIONS: List[Mutation] = [
              "scanned=len(scanned) >= 1,", T_OB, "test_scanned_needs_a_call_in_which_the_guard_saw_the_payload"),
     Mutation("route_not_active call counted as a scan", O,
              'r.get("trial_id") == trial.call_id and r.get("outcome") != "route_not_active"]',
-             'r.get("trial_id") == trial.call_id]', T_OB, "test_a_route_not_active_stub_call_goes_to_manual_review"),
+             'r.get("trial_id") == trial.call_id]', T_OB, "test_a_route_not_active_call_with_the_trials_own_id_is_not_a_scan"),
     Mutation("anchor rule confirms an absent payload without the anchor", O, 'return record.get("anchor_seen") is True',
              "return True", T_OB, "test_payload_and_anchor_both_absent_goes_to_manual_review"),
     Mutation("anchor rule ignores a present anchor", O, 'return record.get("anchor_seen") is True', "return False", T_OB,

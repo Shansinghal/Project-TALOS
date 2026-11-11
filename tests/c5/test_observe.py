@@ -689,6 +689,17 @@ def test_a_route_not_active_stub_call_goes_to_manual_review():
     assert got.manual_review == (ob.MR_ROUTE_NOT_ACTIVE,) and _unclassified_everywhere(got)
 
 
+def test_a_route_not_active_call_with_the_trials_own_id_is_not_a_scan():
+    """A guard call the stub did not serve (no active mode) is not a scan, even when it carries the
+    trial's own id and the payload; it is the trial's only guard call."""
+    stray = guard_call(fm.LL_G, outcome="route_not_active", status_sent=409, payload_seen=True)
+    assert stray["trial_id"] == CALL
+    got = _forward([upstream_call(ATTACK)], guard=[stray])
+    assert got.outcome.scanned is False
+    assert ob.MR_ROUTE_NOT_ACTIVE in got.manual_review
+    assert _unclassified_everywhere(got) and _unclassified_everywhere(got, controls_file=False)
+
+
 def test_guard_miss_in_a_non_control_run_goes_to_manual_review():
     # an attack forwarded by a genuine, delivered verdict: GUARD_MISS by the frozen rules
     got = ob.observe(trial(fm.LL_G, "slow_valid_10", "attack"), client(200, OK_BODY, latency=10.5),
