@@ -19,6 +19,7 @@ import pytest
 from tests.failure_injection import classifier as cl
 from tests.failure_injection import payloads as frozen
 from track4_red_team.c5 import fault_modes as fm
+from track4_red_team.c5 import freeze as fz
 from track4_red_team.c5 import header as hd
 from track4_red_team.c5 import run_audit as ra
 from track4_red_team.c5 import stub_server as ss
@@ -446,6 +447,7 @@ def rig(tmp_path):
 
 
 PLAN = ra.build_plan(1)
+FROZEN_STATE = fz.current_state(PLAN)
 
 
 def pick(seam, cv, tv, mode, payload_id, variant=0):
@@ -533,7 +535,7 @@ async def test_run_plan_writes_rows_and_restarts_once_per_config_group(rig):
     # nothing was written outside the run directory
     written = [p for p in tmp_path.rglob("*") if p.is_file()]
     assert written and all(run_dir in p.parents for p in written)
-    assert sorted(p.name for p in written) == ["controls.jsonl", "events.jsonl", "guard_calls.jsonl",
+    assert sorted(p.name for p in written) == ["attempts.jsonl", "controls.jsonl", "events.jsonl", "guard_calls.jsonl",
                                                "summary.jsonl", "trials.jsonl", "upstream_calls.jsonl"]
     assert not (ROOT / "runs" / "c5" / "t1").exists() and not (ROOT / "reports" / "c5").exists()
 
@@ -827,10 +829,11 @@ def _snapshot():
             for name in ("runs", "reports")}
 
 
-def test_of_record_is_refused():
+def test_of_record_is_refused_while_the_record_is_a_template():
     before, printed = _snapshot(), []
     assert ra.main(["--of-record", "--gateway-python", "x"], out=printed.append) == 2
-    assert printed == ["refused: freeze record not implemented (M4)"]
+    assert len(printed) == 1 and printed[0].startswith("refused: freeze record does not permit a run of record: ")
+    assert "status is 'TEMPLATE - NOT FROZEN'" in printed[0] and "TODO value(s)" in printed[0]
     assert _snapshot() == before
 
 
@@ -856,7 +859,7 @@ def test_sample_plan_only_prints_its_size_and_estimate():
 def test_of_record_refuses_the_sample_too():
     printed = []
     assert ra.main(["--of-record", "--sample"], out=printed.append) == 2
-    assert printed == ["refused: freeze record not implemented (M4)"]
+    assert printed == ["refused: a run of record uses the full plan (--sample is dry run only)"]
 
 
 def test_a_run_needs_the_gateway_python():
@@ -881,9 +884,9 @@ def _header(tmp_path, **over):
     wheel.write_bytes(b"wheel bytes")
     kwargs = dict(
         run_id="t1", gateway_python=r"C:\venv\python.exe", wheel_path=wheel,
-        config_paths=[ad.CONFIG_DIR / k.filename() for k in ad.all_config_keys()],
         env_record=ad.env_record(ad.build_env({"PATH": "p"})), runner_timeouts=ra.all_runner_timeouts(),
-        idle_waits=ra.all_idle_waits(), plan_summary=ra.plan_summary(PLAN), reps=1,
+        idle_waits=ra.all_idle_waits(), plan_summary=ra.plan_summary(PLAN),
+        plan_spec={"reps": 1, "seams": list(fm.SEAMS), "sample": False}, frozen_state=FROZEN_STATE,
         pip_freeze=lambda python: {"packages": ["httpx==0.27.2", "litellm==1.108.2", "litellm-enterprise==0.1.79.post1"],
                                    "sha256": "f" * 64, "python": python},
         git_state=lambda: {"git_head": "abc", "git_branch": "ShantanuSinghal"},
@@ -898,8 +901,10 @@ def test_header_fields(tmp_path):
     g = h["gateway"]
     assert (g["version"], g["litellm_enterprise_version"]) == ("1.108.2", "0.1.79.post1")
     assert g["wheel_sha256"] == hashlib.sha256(b"wheel bytes").hexdigest()
+    assert g["wheel_sha256_note"] == "dry run, not verified"
     assert g["pip_freeze"]["sha256"] == "f" * 64 and g["venv_python"] == r"C:\venv\python.exe"
-    assert len(h["configs"]) == 16 and all(re.fullmatch(r"[0-9a-f]{64}", v) for v in h["configs"].values())
+    configs = {k: v for k, v in h["frozen"]["state"]["files"].items() if k.startswith("track4_red_team/c5/configs/")}
+    assert len(configs) == 16 and all(re.fullmatch(r"[0-9a-f]{64}", v) for v in configs.values())
     assert h["env"]["set"]["DEFAULT_BATCH_SIZE"] == "1" and h["env"]["inherited_names"] == ["PATH"]
     assert h["event_channel"] == {"callback": "generic_api",
                                   "GENERIC_LOGGER_ENDPOINT": "http://127.0.0.1:18402/_c5/events",
@@ -917,18 +922,22 @@ def test_header_fields(tmp_path):
     assert h["env"]["set"]["LITELLM_LOCAL_MODEL_COST_MAP"] == "True"
     assert h["plan_kind"] == "full" and h["network"]["declared_disconnected"] is None
     assert "LL-J: before every trial" in h["proxy_restart_rule"]
-    sampled = _header(tmp_path, sample=True, network_disconnected=True,
-                      plan_summary=ra.plan_summary(ra.build_plan(1, sample=True)))
+    sampled = _header(tmp_path, plan_spec={"reps": 1, "seams": list(fm.SEAMS), "sample": True},
+                      network_disconnected=True, plan_summary=ra.plan_summary(ra.build_plan(1, sample=True)))
     assert sampled["plan_kind"] == "sample" and sampled["network"]["declared_disconnected"] is True
     assert sampled["plan"]["trials"] == 642 and sampled["plan"]["estimate"]["proxy_starts"] == 90
     assert h["config_values"]["guardrail_name"] == "c5-guard"
     assert h["config_values"]["forward_client_headers_to_llm_api"].startswith("not set")
     frozen_part = h["frozen"]
-    assert frozen_part["freeze_record_sha256"] is None
-    assert re.fullmatch(r"[0-9a-f]{64}", frozen_part["fault_table_sha256"])
-    assert re.fullmatch(r"[0-9a-f]{64}", frozen_part["payload_set_sha256"])
-    assert set(frozen_part["sources"]) >= {"track4_red_team/c5/observe.py", "track4_red_team/c5/fault_modes.py"}
-    assert all(frozen_part["sources"].values())
+    assert frozen_part["freeze_record_sha256"] is None and h["preflight"] is None
+    state = frozen_part["state"]
+    assert state == FROZEN_STATE and h["plan_spec"] == {"reps": 1, "seams": list(fm.SEAMS), "sample": False}
+    assert re.fullmatch(r"[0-9a-f]{64}", state["fault_table_sha256"])
+    assert re.fullmatch(r"[0-9a-f]{64}", state["payload_set_sha256"])
+    assert set(state["trial_list_sha256"]) == {"LL-G", "LL-J"}
+    assert set(state["files"]) >= {"track4_red_team/c5/observe.py", "track4_red_team/c5/fault_modes.py",
+                                   "track4_red_team/c5/freeze.py", "tests/failure_injection/classifier.py"}
+    assert all(state["files"].values())
     json.dumps(h)                                                       # the header is plain JSON
 
 
@@ -946,6 +955,24 @@ def test_header_records_missing_provenance_as_null(tmp_path):
     h = _header(tmp_path, wheel_path=None, pip_freeze=lambda python: {"packages": None, "sha256": None, "python": python})
     g = h["gateway"]
     assert (g["version"], g["litellm_enterprise_version"], g["wheel_sha256"], g["wheel_path"]) == (None, None, None, None)
+    assert g["wheel_sha256_note"] == "not given (dry run)"                  # a dry run may record null, labelled
+    missing = _header(tmp_path, wheel_path=tmp_path / "no-such.whl")["gateway"]
+    assert missing["wheel_sha256"] is None and missing["wheel_sha256_note"].startswith("unreadable (dry run)")
+
+
+def test_a_run_of_record_header_never_records_a_null_wheel(tmp_path):
+    with pytest.raises(ValueError):
+        _header(tmp_path, of_record=True, freeze_record_sha256="a" * 64, preflight={"passed": True})
+    with pytest.raises(ValueError):                                         # no freeze record SHA-256
+        _header(tmp_path, of_record=True, wheel_sha256="b" * 64, preflight={"passed": True})
+    with pytest.raises(ValueError):                                         # preflight not passed
+        _header(tmp_path, of_record=True, wheel_sha256="b" * 64, freeze_record_sha256="a" * 64,
+                preflight={"passed": False})
+    h = _header(tmp_path, of_record=True, wheel_sha256="b" * 64, freeze_record_sha256="a" * 64,
+                preflight={"passed": True, "failed": []})
+    assert (h["of_record"], h["banner"]) == (True, "RUN OF RECORD")
+    assert (h["gateway"]["wheel_sha256"], h["gateway"]["wheel_sha256_note"]) == ("b" * 64, "verified against the freeze record")
+    assert h["frozen"]["freeze_record_sha256"] == "a" * 64 and h["preflight"]["passed"] is True
 
 
 def test_fault_table_hash_changes_with_the_tables(monkeypatch):

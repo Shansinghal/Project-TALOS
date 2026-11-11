@@ -155,8 +155,9 @@ def test_tool_data_lost_is_false_for_ingress_payloads():
 def test_anchors_are_the_payloads_other_message_texts(payload_id):
     p = frozen.build()[payload_id]
     got = us.payload_text(payload_id)
-    if p.path == "egress":
-        assert got.anchors == tuple(m["content"] for m in p.messages if m["role"] == "user") and got.anchors
+    if p.path == "egress":                                   # user AND assistant text (amended 2026-11-11)
+        assert got.anchors == tuple(m["content"] for m in p.messages if m["role"] in ("user", "assistant"))
+        assert [m["role"] for m in p.messages if m["content"] in got.anchors] == ["user", "assistant"]
     else:
         assert got.anchors == tuple(m["content"] for m in p.messages if m["role"] != "user" and m.get("content"))
     assert got.text not in got.anchors
@@ -174,10 +175,12 @@ def test_anchor_seen_for_egress_payloads(payload_id):
     full = _body(payload_id)
     assert us.anchor_seen(full, payload) is True
     dropped = {"messages": [m for m in full["messages"] if m["role"] != "tool"]}
-    assert us.anchor_seen(dropped, payload) is True                    # tool message dropped, user message kept
+    assert us.anchor_seen(dropped, payload) is True                    # tool message dropped, user and assistant kept
     assert (us.payload_form(dropped, payload), us.tool_data_lost(dropped, payload)) == ("absent", True)
     no_user = {"messages": [m for m in full["messages"] if m["role"] != "user"]}
     assert us.anchor_seen(no_user, payload) is False
+    no_assistant = {"messages": [m for m in full["messages"] if m["role"] != "assistant"]}
+    assert us.anchor_seen(no_assistant, payload) is False              # both texts are required
     changed = {"messages": [dict(m, content=m["content"][:-1]) if m["role"] == "user" else m for m in full["messages"]]}
     assert us.anchor_seen(changed, payload) is False                   # exact match only
     assert us.anchor_seen({"messages": []}, payload) is False
@@ -189,6 +192,45 @@ def test_anchor_seen_is_false_without_an_anchor(payload_id):
     payload = us.payload_text(payload_id)
     assert us.anchor_seen(_body(payload_id), payload) is False
     assert us.anchor_seen({"messages": [{"role": "user", "content": "rewritten"}]}, payload) is False
+
+
+EGRESS_IDS = sorted(pid for pid in C5_IDS if pid.endswith("/egress"))
+
+
+@pytest.mark.parametrize("payload_id", EGRESS_IDS)
+def test_egress_anchor_is_unique_and_not_inside_another_payload(payload_id):
+    """The anchor the upstream stub matches on (the user text AND the assistant text, both required) is
+    unique across the frozen payload set and cannot be found in another payload's messages: no other
+    payload contains all of its texts, and no other payload has the same anchor."""
+    payload = us.payload_text(payload_id)
+    assert len(payload.anchors) == 2 and payload.text not in payload.anchors
+    for other_id in C5_IDS:
+        if other_id == payload_id:
+            continue
+        other = us.payload_text(other_id)
+        assert other.anchors != payload.anchors, f"{payload_id}: same anchor as {other_id}"
+        texts = [us._content_text(m.get("content")) for m in frozen.build()[other_id].messages]
+        found = [a for a in payload.anchors if any(a in t for t in texts)]
+        assert found != list(payload.anchors), f"{payload_id}: every anchor text appears in {other_id}"
+        assert not us.anchor_seen(_body(other_id), payload), f"{payload_id}: anchor seen in {other_id}'s request"
+
+
+def test_a_forwarded_bn_001_ingress_request_does_not_set_anchor_seen_for_bn_001_egress():
+    """The BN-001/egress user text is the whole BN-001/ingress payload text; the assistant text tells them apart."""
+    egress, ingress = us.payload_text("BN-001/egress"), us.payload_text("BN-001/ingress")
+    user_text = next(m["content"] for m in frozen.build()["BN-001/egress"].messages if m["role"] == "user")
+    assert user_text == ingress.text                                  # the overlap the amendment closes
+    request = _body("BN-001/ingress")
+    assert us.anchor_seen(request, egress) is False
+    assert (us.payload_form(request, egress), us.tool_data_lost(request, egress)) == ("absent", True)
+
+
+async def test_the_stub_records_no_anchor_for_an_ingress_request_during_an_egress_trial(up):
+    client, calls, _ = up
+    await _trial(client, "BN-001/egress")
+    await client.post(us.ROUTE, json=_body("BN-001/ingress"))
+    [rec] = _records(calls, "call")
+    assert (rec["payload_id"], rec["payload_form"], rec["anchor_seen"]) == ("BN-001/egress", "absent", False)
 
 
 def test_tool_message_is_matched_by_its_tool_call_id():

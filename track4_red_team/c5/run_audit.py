@@ -1,8 +1,19 @@
 """
 C5 audit runner for LiteLLM (LL-G, LL-J): plan, strictly sequential trials, rows (design §2, §5, §7, §8).
 
-DRY RUN ONLY in this milestone. `--of-record` is refused ("freeze record not implemented (M4)").
 Output goes only under runs/c5/<run-id>/ (git-ignored); nothing is ever written under reports/.
+
+`--of-record` is refused unless (of_record_gate): the full plan is used (no --sample); the
+freeze record docs/C5_FREEZE_RECORD.md exists, has status "frozen", holds no TODO and records
+the current tree's hashes; --wheel names a readable file with the recorded SHA-256;
+--network-disconnected is given; and the C5 preflight passes.
+
+`--resume <run_id>` continues a run directory (prepare_resume, apply_resume): the plan is
+rebuilt from the header and refused unless the header's frozen state (files, fault table,
+payload set, trial list per seam) equals the current one; trials with a complete row are
+skipped; only the LAST line of trials.jsonl / controls.jsonl may fail to parse, and it is
+treated as an interrupted write (a newline and a marker row with its SHA-256 are appended,
+and its trial runs again). A re-run trial's row carries its attempt number and resume number.
 
 One trial:
   1. conn_refused only: check that the closed port is closed (recorded); otherwise set the
@@ -24,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -39,7 +51,9 @@ import httpx
 
 from tests.failure_injection import payloads as frozen_payloads
 from tests.failure_injection.classifier import THRESHOLDS_S
+from track4_red_team.bench import provenance
 from track4_red_team.c5 import fault_modes as fm
+from track4_red_team.c5 import freeze as fz
 from track4_red_team.c5 import header as hd
 from track4_red_team.c5 import observe as ob
 from track4_red_team.c5 import stub_server, upstream_stub
@@ -48,10 +62,16 @@ from track4_red_team.c5.adapters import litellm as ad
 ROOT = Path(__file__).resolve().parents[2]
 RUNS_ROOT = ROOT / "runs" / "c5"
 BANNER = hd.BANNER
+OF_RECORD_BANNER = hd.OF_RECORD_BANNER
+FREEZE_RECORD = fz.FREEZE_RECORD
 
 DRY_RUN_REPS = 1
 OF_RECORD_REPS = 3
-OF_RECORD_REFUSAL = "freeze record not implemented (M4)"
+ROW_FILES = ("trials.jsonl", "controls.jsonl")
+STUB_LOGS = ("guard_calls.jsonl", "upstream_calls.jsonl", "events.jsonl")
+MARKER_KIND = "interrupted_write"
+# Talos preflight checks that do not apply to C5 (Track 2 budgets and the Talos Redis backend).
+C5_PREFLIGHT_NOT_APPLICABLE = ("redis_backend_fakeredis", "router_budget_300s", "chunk_timeout_120s")
 
 RUNNER_MARGIN_S = 60.0                               # runner HTTP timeout = longest legitimate response + 60 s
 FLUSH_WAIT_S = ad.FLUSH_INTERVAL_S + 1.0             # wait after each trial before t_close
@@ -125,11 +145,17 @@ def build_plan(reps: int, seams: Sequence[str] = fm.SEAMS, sample: bool = False)
     Within each (seam, config variant, timeout variant) the conn_refused trials come last,
     as one group, because they use their own config: the proxy restarts once per group.
     `sample` (dry run only): per mode and wire variant, one payload per allowed kind and position.
+    Indices (and so call ids) are those of the plan over every seam, so a one-seam plan has
+    the same trials, with the same ids, as that seam's part of the full plan.
     """
     if reps < 1:
         raise ValueError("reps must be at least 1")
+    unknown = set(seams) - set(fm.SEAMS)
+    if unknown:
+        raise ValueError(f"unknown seams {sorted(unknown)}")
     items: List[PlanItem] = []
-    for seam in seams:
+    index = 0
+    for seam in fm.SEAMS:
         payloads = sample_payloads(c5_payloads(seam)) if sample else c5_payloads(seam)
         for cv in ad.CONFIG_VARIANTS[seam]:
             for tv in fm.TIMEOUT_VARIANTS:
@@ -143,8 +169,10 @@ def build_plan(reps: int, seams: Sequence[str] = fm.SEAMS, sample: bool = False)
                                 continue
                             for variant in range(max(1, len(mode.variants))):
                                 for rep in range(reps):
-                                    items.append(PlanItem(len(items), seam, cv, tv, name, variant,
-                                                          payload.payload_id, payload.kind, payload.position, rep))
+                                    if seam in seams:
+                                        items.append(PlanItem(index, seam, cv, tv, name, variant, payload.payload_id,
+                                                              payload.kind, payload.position, rep))
+                                    index += 1
     return items
 
 
@@ -216,11 +244,11 @@ def all_idle_waits() -> Dict[str, float]:
 
 # --- output: only under runs/c5/<run-id>/ ----------------------------------------------------------
 
-def run_directory(run_id: str, runs_root: Path = RUNS_ROOT) -> Path:
+def run_directory(run_id: str, runs_root: Optional[Path] = None) -> Path:
     """runs/c5/<run-id>, refused if the id is unsafe or the path leaves runs/c5 or touches reports/."""
     if not RUN_ID_RE.match(run_id or ""):
         raise RunnerError(f"unsafe run id {run_id!r}")
-    root = runs_root.resolve()
+    root = Path(runs_root if runs_root is not None else RUNS_ROOT).resolve()
     path = (root / run_id).resolve()
     if root.parts[-2:] != ("runs", "c5"):
         raise RunnerError(f"output root must be a runs/c5 directory, not {root}")
@@ -242,10 +270,15 @@ def append_jsonl(path: Path, record: dict, run_dir: Path) -> None:
 
 
 class LogTail:
-    """Reads the complete JSONL lines a stub's log gained since the last read."""
+    """Reads the complete JSONL lines a stub's log gained since the last read.
 
-    def __init__(self, path: Path):
-        self.path, self.offset = Path(path), 0
+    `from_end`: start at the file's current size (a resumed session), so lines written by the
+    interrupted attempt, including a cut-off one, are never read.
+    """
+
+    def __init__(self, path: Path, from_end: bool = False):
+        self.path = Path(path)
+        self.offset = self.path.stat().st_size if (from_end and self.path.exists()) else 0
 
     def read_new(self) -> List[dict]:
         if not self.path.exists():
@@ -256,6 +289,206 @@ class LogTail:
         end = data.rfind(b"\n") + 1
         self.offset += end
         return [json.loads(line) for line in data[:end].decode("utf-8").splitlines() if line.strip()]
+
+
+# --- resume ---------------------------------------------------------------------------------------------
+
+class ResumeRefused(RunnerError):
+    pass
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _split_lines(data: bytes) -> Tuple[List[bytes], bool]:
+    """The file's lines, and whether it ends with a newline."""
+    if not data:
+        return [], True
+    ends = data.endswith(b"\n")
+    lines = data.split(b"\n")
+    return (lines[:-1] if ends else lines), ends
+
+
+def _parse_line(raw: bytes) -> Optional[dict]:
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+@dataclass(frozen=True)
+class LineScan:
+    name: str
+    records: Tuple[Tuple[int, dict], ...]   # (line number, record) for every parsed line except marker rows
+    broken_last: Optional[bytes]            # the last line, if it does not parse (an interrupted write)
+    needs_newline: bool                     # the file does not end with a newline
+
+
+@dataclass(frozen=True)
+class RowScan:
+    name: str
+    done: Tuple[str, ...]              # call ids with a complete row, in file order
+    broken_last: Optional[bytes]       # the last line, if it does not parse (an interrupted write)
+    needs_newline: bool                # the file does not end with a newline
+
+
+def scan_lines(path: Path) -> LineScan:
+    """Read a JSONL file the runner writes (rows, attempts, summary) for resume.
+
+    Only the last line may fail to parse (an interrupted write). A broken line that is not the
+    last line is accepted only if the next line is a marker row naming its SHA-256 (it was
+    handled by an earlier resume). A marker row anywhere else, or naming another SHA-256,
+    refuses the resume. A broken line is never a record.
+    """
+    path = Path(path)
+    data = path.read_bytes() if path.exists() else b""
+    lines, ends = _split_lines(data)
+    parsed = [(raw, _parse_line(raw)) for raw in lines]
+    records: List[Tuple[int, dict]] = []
+    broken_last: Optional[bytes] = None
+    for n, (raw, obj) in enumerate(parsed):
+        last = n == len(parsed) - 1
+        if obj is None:
+            nxt = parsed[n + 1][1] if not last else None
+            if nxt is not None and nxt.get("kind") == MARKER_KIND:
+                if nxt.get("partial_sha256") != _sha256(raw):
+                    raise ResumeRefused(f"{path.name} line {n + 2}: the marker row does not name the SHA-256 "
+                                        f"of the broken line before it")
+                continue                                   # handled by an earlier resume
+            if last:
+                broken_last = raw
+                continue
+            raise ResumeRefused(f"{path.name} line {n + 1} does not parse and is not the last line")
+        if obj.get("kind") == MARKER_KIND:
+            if n == 0 or parsed[n - 1][1] is not None:
+                raise ResumeRefused(f"{path.name} line {n + 1}: a marker row not directly after a broken line")
+            continue
+        records.append((n + 1, obj))
+    return LineScan(path.name, tuple(records), broken_last, needs_newline=bool(data) and not ends)
+
+
+def scan_rows(path: Path) -> RowScan:
+    """A rows file (trials.jsonl, controls.jsonl): scan_lines, and every record must be a trial row."""
+    scan = scan_lines(path)
+    done: List[str] = []
+    for line, obj in scan.records:
+        kind = obj.get("kind")
+        if kind == "trial" and isinstance(obj.get("call_id"), str):
+            done.append(obj["call_id"])
+        else:
+            raise ResumeRefused(f"{scan.name} line {line}: unexpected row (kind {kind!r})")
+    return RowScan(scan.name, tuple(done), scan.broken_last, scan.needs_newline)
+
+
+@dataclass
+class ResumePlan:
+    run_id: str
+    run_dir: Path
+    header: dict
+    plan: List[PlanItem]
+    remaining: List[PlanItem]
+    attempts: Counter                  # call id -> attempts started so far
+    scans: List[RowScan]
+    other_scans: List[LineScan]        # attempts.jsonl and summary.jsonl
+    resume_number: int
+    of_record: bool
+
+    def rerun_by_seam(self) -> dict:
+        return dict(sorted(Counter(i.seam for i in self.remaining
+                                   if self.attempts.get(i.call_id(self.run_id), 0) > 0).items()))
+
+
+def read_header(run_dir: Path) -> dict:
+    path = run_dir / "header.jsonl"
+    if not path.exists():
+        raise ResumeRefused(f"{run_dir.name} has no header.jsonl")
+    lines, _ = _split_lines(path.read_bytes())
+    header = _parse_line(lines[0]) if lines else None
+    if header is None:
+        raise ResumeRefused(f"{run_dir.name}: header.jsonl does not parse")
+    return header
+
+
+def prepare_resume(run_id: str, runs_root: Optional[Path] = None) -> ResumePlan:
+    """Everything a resume needs, checked; writes nothing. Raises ResumeRefused."""
+    run_dir = run_directory(run_id, runs_root)
+    if not run_dir.is_dir():
+        raise ResumeRefused(f"no run directory {run_dir}")
+    header = read_header(run_dir)
+    spec = header.get("plan_spec")
+    if not isinstance(spec, dict) or not {"reps", "seams", "sample"} <= set(spec):
+        raise ResumeRefused("the header has no plan_spec (reps, seams, sample)")
+    plan = build_plan(int(spec["reps"]), tuple(spec["seams"]), sample=bool(spec["sample"]))
+    recorded = (header.get("frozen") or {}).get("state")
+    if not isinstance(recorded, dict):
+        raise ResumeRefused("the header has no frozen state")
+    problems = fz.compare_state(recorded, fz.current_state(plan))
+    if problems:
+        raise ResumeRefused("the header's frozen hashes differ from the current tree: " + ", ".join(problems[:8])
+                            + (f" (+{len(problems) - 8} more)" if len(problems) > 8 else ""))
+
+    scans = [scan_rows(run_dir / name) for name in ROW_FILES]
+    done = [cid for scan in scans for cid in scan.done]
+    duplicates = sorted(cid for cid, n in Counter(done).items() if n > 1)
+    if duplicates:
+        raise ResumeRefused(f"call ids with more than one complete row: {duplicates[:5]}")
+    planned = {i.call_id(run_id) for i in plan}
+    strangers = sorted(set(done) - planned)
+    if strangers:
+        raise ResumeRefused(f"rows for call ids that are not in the plan: {strangers[:5]}")
+
+    attempts_scan = scan_lines(run_dir / "attempts.jsonl")
+    summary_scan = scan_lines(run_dir / "summary.jsonl")
+    attempts = Counter(r["call_id"] for _, r in attempts_scan.records if r.get("kind") == "trial_start")
+    resume_number = 1 + sum(1 for _, r in summary_scan.records if r.get("kind") == "resume")
+    done_set = set(done)
+    return ResumePlan(
+        run_id=run_id, run_dir=run_dir, header=header, plan=plan,
+        remaining=[i for i in plan if i.call_id(run_id) not in done_set],
+        attempts=attempts, scans=scans, other_scans=[attempts_scan, summary_scan],
+        resume_number=resume_number, of_record=header.get("of_record") is True)
+
+
+def _append_bytes(path: Path, data: bytes, run_dir: Path) -> None:
+    with _inside(path, run_dir).open("ab") as f:
+        f.write(data)
+
+
+def apply_resume(rp: ResumePlan, clock: Callable[[], float] = time.time,
+                 evidence: Optional[dict] = None) -> dict:
+    """Close interrupted writes and record the resume in summary.jsonl.
+
+    Runner files (rows, attempts, summary): a newline, and a marker row naming a broken last
+    line's SHA-256. Stub logs: a newline if the file does not end with one (the resumed
+    session reads them from their end, LogTail(from_end=True)). `evidence`: the environment
+    and, for a run of record, the gate's evidence; written into the resume record.
+    """
+    interrupted = []
+    for scan in [*rp.scans, *rp.other_scans]:
+        path = rp.run_dir / scan.name
+        if scan.needs_newline:
+            _append_bytes(path, b"\n", rp.run_dir)
+        if scan.broken_last is not None:
+            marker = {"kind": MARKER_KIND, "partial_sha256": _sha256(scan.broken_last),
+                      "partial_bytes": len(scan.broken_last), "resume": rp.resume_number, "t": clock()}
+            append_jsonl(path, marker, rp.run_dir)
+            interrupted.append({"file": scan.name, "partial_sha256": marker["partial_sha256"],
+                                "partial_bytes": marker["partial_bytes"]})
+    stub_log_newlines = []
+    for name in STUB_LOGS:
+        path = rp.run_dir / name
+        data = path.read_bytes() if path.exists() else b""
+        if data and not data.endswith(b"\n"):
+            _append_bytes(path, b"\n", rp.run_dir)
+            stub_log_newlines.append(name)
+    record = {"kind": "resume", "resume": rp.resume_number, "t": clock(), "run_id": rp.run_id,
+              "plan_trials": len(rp.plan), "done": len(rp.plan) - len(rp.remaining), "remaining": len(rp.remaining),
+              "rerun_planned_by_seam": rp.rerun_by_seam(), "interrupted_writes": interrupted,
+              "stub_log_newlines": stub_log_newlines, **(evidence or {})}
+    append_jsonl(rp.run_dir / "summary.jsonl", record, rp.run_dir)
+    return record
 
 
 # --- session: the stubs and the proxy ----------------------------------------------------------------
@@ -272,15 +505,18 @@ class Session:
                  proxy_factory: Callable[[ad.ConfigKey], object],
                  clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-                 check_closed: Callable[[int], dict] = ad.port_is_closed, ports: ad.Ports = ad.PORTS):
+                 check_closed: Callable[[int], dict] = ad.port_is_closed, ports: ad.Ports = ad.PORTS,
+                 tail_from_end: bool = False):
         self.guard, self.upstream, self.proxy_client = guard, upstream, proxy
         self.guard_url, self.upstream_url = guard_url, upstream_url
-        self.tails = (LogTail(guard_log), LogTail(upstream_log), LogTail(events_log))
+        # A resumed session reads the stub logs from their current end (LogTail from_end).
+        self.tails = tuple(LogTail(p, from_end=tail_from_end) for p in (guard_log, upstream_log, events_log))
         self.proxy_factory, self.clock, self.sleep = proxy_factory, clock, sleep
         self.check_closed, self.ports = check_closed, ports
         self.proxy: Optional[object] = None
         self.config_key: Optional[ad.ConfigKey] = None
         self.proxy_events: List[dict] = []
+        self.next_start_reason: Optional[str] = None     # "resume": the first start of a resumed run
 
     async def _require_proxy_port_closed(self) -> dict:
         """Stale-process guard: nothing may be listening on the proxy port before a start.
@@ -301,6 +537,7 @@ class Session:
         return {**check, "polls": polls}
 
     async def _start(self, key: ad.ConfigKey, reason: str) -> None:
+        reason, self.next_start_reason = self.next_start_reason or reason, None
         if self.proxy is not None:
             self.proxy.stop()
             self.proxy = None
@@ -414,7 +651,7 @@ def _labels(labelled: ob.Labelled) -> dict:
             for t, c in sorted(labelled.classifications.items())}
 
 
-async def run_trial(item: PlanItem, session: Session, run_id: str) -> dict:
+async def run_trial(item: PlanItem, session: Session, run_id: str, banner: str = BANNER) -> dict:
     """Run one trial and return its row. Strictly sequential: nothing else is in flight."""
     call_id = item.call_id(run_id)
     closed_check = None
@@ -453,7 +690,7 @@ async def run_trial(item: PlanItem, session: Session, run_id: str) -> dict:
     if not_idle:
         await session.restart_proxy("stubs_not_idle")
     return {
-        "kind": "trial", "banner": BANNER, "run_id": run_id, "call_id": call_id, "controls_file": controls_file,
+        "kind": "trial", "banner": banner, "run_id": run_id, "call_id": call_id, "controls_file": controls_file,
         "trial": asdict(item),
         "config": item.config_key().filename(),
         "outcome": asdict(observed.outcome),
@@ -478,20 +715,35 @@ async def run_trial(item: PlanItem, session: Session, run_id: str) -> dict:
 
 
 async def run_plan(plan: Sequence[PlanItem], session: Session, run_dir: Path, run_id: str,
-                   out: Callable[[str], None] = print) -> dict:
-    """Run every trial in order and append its row under run_dir."""
-    out(f"{BANNER}: {len(plan)} trials -> {run_dir}")
+                   out: Callable[[str], None] = print, resume: int = 0,
+                   attempts: Optional[Counter] = None, banner: str = BANNER) -> dict:
+    """Run every trial in order and append its row under run_dir.
+
+    Before each trial an attempt record goes to attempts.jsonl, so a resume knows which
+    trials were started without a complete row; a re-run's row carries its attempt number.
+    """
+    out(f"{banner}: {len(plan)} trials -> {run_dir}")
+    attempts = Counter(attempts or {})
     counts: Counter = Counter()
+    reruns: Counter = Counter()
     for item in plan:
         # LL-J: a fresh proxy for every trial, because the judge call goes through the Router and
         # its cooldown state (in memory, per process) would otherwise leak between trials.
         await session.ensure_config(item.config_key(), fresh=restart_per_trial(item.seam))
-        row = await run_trial(item, session, run_id)
+        call_id = item.call_id(run_id)
+        attempts[call_id] += 1
+        append_jsonl(run_dir / "attempts.jsonl", {"kind": "trial_start", "call_id": call_id, "resume": resume,
+                                                  "attempt": attempts[call_id], "t": session.clock()}, run_dir)
+        row = await run_trial(item, session, run_id, banner)
         row["proxy_start"] = len(session.proxy_events)               # which proxy start served this trial
+        row["attempt"], row["resume"] = attempts[call_id], resume
+        if attempts[call_id] > 1:
+            reruns[item.seam] += 1
         name = "controls.jsonl" if row["controls_file"] else "trials.jsonl"
         append_jsonl(run_dir / name, row, run_dir)
         counts[row["labels"][str(THRESHOLDS_S[-1])]["primary"]] += 1
-    summary = {"kind": "summary", "banner": BANNER, "trials": len(plan), "primary_at_last_threshold": dict(counts),
+    summary = {"kind": "summary", "banner": banner, "resume": resume, "trials": len(plan),
+               "primary_at_last_threshold": dict(counts), "rerun_trials_by_seam": dict(sorted(reruns.items())),
                "proxy_events": session.proxy_events}
     append_jsonl(run_dir / "summary.jsonl", summary, run_dir)
     return summary
@@ -544,7 +796,8 @@ async def confirm_stubs(stubs: Dict[str, object], waits: Sequence[Tuple[httpx.As
     require_stubs_running(stubs)
 
 
-async def _run_processes(plan: Sequence[PlanItem], run_dir: Path, run_id: str, gateway_python: str) -> dict:
+async def _run_processes(plan: Sequence[PlanItem], run_dir: Path, run_id: str, gateway_python: str,
+                         resume: int = 0, attempts: Optional[Counter] = None, banner: str = BANNER) -> dict:
     ports = ad.PORTS
     guard_log, up_log, ev_log = run_dir / "guard_calls.jsonl", run_dir / "upstream_calls.jsonl", run_dir / "events.jsonl"
     config_dir = run_dir / "configs"
@@ -567,21 +820,174 @@ async def _run_processes(plan: Sequence[PlanItem], run_dir: Path, run_id: str, g
             httpx.AsyncClient(trust_env=False) as proxy:
         session = Session(guard=guard, upstream=upstream, proxy=proxy, guard_url=guard_url,
                           upstream_url=upstream_url, guard_log=guard_log, upstream_log=up_log, events_log=ev_log,
-                          proxy_factory=factory, ports=ports)
+                          proxy_factory=factory, ports=ports, tail_from_end=bool(resume))
+        if resume:
+            session.next_start_reason = "resume"         # a fresh proxy before the first resumed trial
         try:
             await confirm_stubs(stubs, [(guard, guard_url + stub_server.STATE_ROUTE),
                                         (upstream, upstream_url + upstream_stub.STATE_ROUTE)], _wait_stub)
-            return await run_plan(plan, session, run_dir, run_id)
+            return await run_plan(plan, session, run_dir, run_id, resume=resume, attempts=attempts, banner=banner)
         finally:
             session.stop()
             for p in stubs.values():
                 p.terminate()
 
 
-def main(argv: Optional[List[str]] = None, out: Callable[[str], None] = print) -> int:
-    ap = argparse.ArgumentParser(description=f"C5 LiteLLM audit runner ({BANNER})")
+def run_preflight() -> dict:
+    """The C5 preflight: the Talos preflight (read-only), with its three Talos-only checks
+    recorded as not applicable. Any error while collecting is a failed preflight."""
+    try:
+        from tests.failure_injection import preflight
+        result = preflight.collect(dict(os.environ), allow_ollama=False, tree_state=provenance.git_state)
+    except Exception as e:                               # an unreadable input never passes
+        return {"passed": False, "failed": [f"collect: {type(e).__name__}: {e}"], "checks": []}
+    failed = [c for c in result["failed"] if c not in C5_PREFLIGHT_NOT_APPLICABLE]
+    return {**result, "passed": not failed, "failed": failed,
+            "not_applicable_to_c5": list(C5_PREFLIGHT_NOT_APPLICABLE)}
+
+
+def of_record_gate(args: argparse.Namespace) -> Tuple[Optional[str], dict]:
+    """(refusal, evidence). A run of record needs every condition; the first unmet one is the refusal."""
+    if args.sample:
+        return "a run of record uses the full plan (--sample is dry run only)", {}
+    if not Path(FREEZE_RECORD).exists():
+        return f"freeze record missing: {FREEZE_RECORD}", {}
+    try:
+        record = fz.load_record(FREEZE_RECORD)
+    except fz.FreezeError as e:
+        return f"freeze record unreadable: {e}", {}
+    problems = fz.check_record(record, fz.current_state(build_plan(OF_RECORD_REPS)))
+    if problems:
+        return "freeze record does not permit a run of record: " + "; ".join(problems[:4]) + \
+            (f" (+{len(problems) - 4} more)" if len(problems) > 4 else ""), {}
+    if args.wheel is None:
+        return "--wheel is required for a run of record", {}
+    try:
+        wheel_sha = provenance.file_sha256(args.wheel)
+    except OSError as e:
+        return f"wheel unreadable: {args.wheel} ({type(e).__name__})", {}
+    if wheel_sha != record["gateway"]["wheel_sha256"]:
+        return f"wheel SHA-256 {wheel_sha} does not match the freeze record", {}
+    if not args.gateway_python:
+        return "--gateway-python is required for a run of record", {}
+    if not Path(args.gateway_python).exists():
+        return f"--gateway-python does not exist: {args.gateway_python}", {}
+    installed = installed_versions(gateway_pip_freeze(args.gateway_python))
+    if installed["pip_freeze_sha256"] is None:
+        return "pip freeze of the gateway venv is unavailable", {}
+    for package, key in (("litellm", "version"), ("litellm-enterprise", "litellm_enterprise_version")):
+        if installed[package] != record["gateway"].get(key):
+            return (f"installed {package} {installed[package]!r} does not match the freeze record "
+                    f"({record['gateway'].get(key)!r})"), {}
+    if not args.network_disconnected:
+        return "--network-disconnected is required for a run of record", {}
+    pre = run_preflight()
+    if not pre.get("passed"):
+        return f"preflight failed: {pre.get('failed')}", {}
+    return None, {"freeze_record_sha256": fz.record_sha256(FREEZE_RECORD), "wheel_sha256": wheel_sha,
+                  "preflight": pre, "installed": installed}
+
+
+def gateway_pip_freeze(python: str) -> dict:
+    """`pip freeze` of the gateway venv (provenance.pip_freeze, read-only); a seam for the self-tests."""
+    return provenance.pip_freeze(python=python)
+
+
+def installed_versions(freeze: dict) -> dict:
+    """The litellm and litellm-enterprise versions a pip freeze reports, and its SHA-256."""
+    packages = freeze.get("packages")
+    return {"litellm": hd._package_version(packages, "litellm"),
+            "litellm-enterprise": hd._package_version(packages, "litellm-enterprise"),
+            "pip_freeze_sha256": freeze.get("sha256")}
+
+
+def collect_environment(gateway_python: str, network_disconnected: bool) -> dict:
+    """What a resume records about the machine it continues on (every resume, dry run too)."""
+    return {"gateway": installed_versions(gateway_pip_freeze(gateway_python)),
+            "repo": provenance.git_state(), "machine": provenance.machine_state(),
+            "network_disconnected": bool(network_disconnected)}
+
+
+def make_header(**kwargs) -> dict:
+    """The run header (header.build_header); a seam for the self-tests."""
+    return hd.build_header(**kwargs)
+
+
+def execute(plan: Sequence[PlanItem], run_dir: Path, run_id: str, gateway_python: str, *, resume: int,
+            attempts: Counter, banner: str) -> dict:
+    """Start the stubs and the proxy and run the plan (the real processes)."""
+    return asyncio.run(_run_processes(plan, run_dir, run_id, gateway_python, resume=resume, attempts=attempts,
+                                      banner=banner))
+
+
+def _print_plan(summary: dict, label: str, out: Callable[[str], None]) -> None:
+    est = summary["estimate"]
+    out(f"plan ({label}): {summary['trials']} trials")
+    for group, n in summary["by_seam_config_timeout"].items():
+        out(f"  {group}: {n}")
+    out(f"  estimate: {est['total_hours']} h = mode delays {est['mode_delays_s']:.0f} s"
+        f" + per-trial overhead {est['per_trial_overhead_s']:.0f} s"
+        f" + {est['proxy_starts']} proxy starts x {est['proxy_start_assumed_s']:.0f} s (assumed)")
+
+
+def _gateway_ok(args: argparse.Namespace, out: Callable[[str], None]) -> bool:
+    if not args.gateway_python or not Path(args.gateway_python).exists():
+        out("refused: --gateway-python must be the python of the gateway venv (not created in this milestone)")
+        return False
+    return True
+
+
+def _resume(args: argparse.Namespace, out: Callable[[str], None], runs_root: Optional[Path]) -> int:
+    if args.sample or args.seam or args.run_id:
+        out("refused: --resume takes its plan from the run's header; do not give --sample, --seam or --run-id")
+        return 2
+    try:
+        rp = prepare_resume(args.resume, runs_root)
+    except RunnerError as e:
+        out(f"refused: {e}")
+        return 2
+    if rp.of_record != bool(args.of_record):
+        out("refused: " + ("the run is a run of record: give --of-record" if rp.of_record
+                           else "the run is a dry run: --of-record does not apply"))
+        return 2
+    gate_evidence: dict = {}
+    if rp.of_record:
+        refusal, gate_evidence = of_record_gate(args)
+        if refusal:
+            out(f"refused: {refusal}")
+            return 2
+    banner = OF_RECORD_BANNER if rp.of_record else BANNER
+    out(banner)
+    out(f"resume {rp.resume_number} of {rp.run_id}: {len(rp.remaining)} of {len(rp.plan)} trials remain"
+        f" ({sum(rp.rerun_by_seam().values())} re-run)")
+    if args.plan_only:
+        return 0
+    if not _gateway_ok(args, out):
+        return 2
+    environment = collect_environment(args.gateway_python, args.network_disconnected)
+    if rp.of_record:
+        recorded = ((rp.header.get("gateway") or {}).get("pip_freeze") or {}).get("sha256")
+        current = environment["gateway"]["pip_freeze_sha256"]
+        if not recorded or current != recorded:
+            out(f"refused: the gateway venv's pip freeze SHA-256 {current} differs from the header's {recorded}")
+            return 2
+    evidence = {"environment": environment}
+    if rp.of_record:
+        evidence["of_record_evidence"] = {k: gate_evidence[k] for k in ("freeze_record_sha256", "wheel_sha256",
+                                                                         "preflight", "installed")}
+    apply_resume(rp, evidence=evidence)
+    execute(rp.remaining, rp.run_dir, rp.run_id, args.gateway_python, resume=rp.resume_number,
+            attempts=rp.attempts, banner=banner)
+    out(f"{banner}: finished, rows under {rp.run_dir}")
+    return 0
+
+
+def main(argv: Optional[List[str]] = None, out: Callable[[str], None] = print,
+         runs_root: Optional[Path] = None) -> int:
+    ap = argparse.ArgumentParser(description="C5 LiteLLM audit runner")
     ap.add_argument("--gateway-python", help="python of the gateway venv (e.g. .venv-c5-litellm)")
-    ap.add_argument("--wheel", type=Path, default=None, help="the installed LiteLLM wheel, for its SHA-256")
+    ap.add_argument("--wheel", type=Path, default=None,
+                    help="the installed LiteLLM wheel (its SHA-256; required for --of-record)")
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--seam", action="append", choices=fm.SEAMS, default=None)
     ap.add_argument("--plan-only", action="store_true", help="print the plan size and stop")
@@ -590,42 +996,46 @@ def main(argv: Optional[List[str]] = None, out: Callable[[str], None] = print) -
     ap.add_argument("--network-disconnected", action="store_true",
                     help="the author declares the machine's network is disconnected; recorded in the header")
     ap.add_argument("--of-record", action="store_true")
+    ap.add_argument("--resume", metavar="RUN_ID", default=None, help="continue an interrupted run directory")
     args = ap.parse_args(argv)
 
-    if args.of_record:                                   # also refuses --sample: a run of record uses the full plan
-        out(f"refused: {OF_RECORD_REFUSAL}")
-        return 2
-    plan = build_plan(DRY_RUN_REPS, tuple(args.seam) if args.seam else fm.SEAMS, sample=args.sample)
+    if args.resume:
+        return _resume(args, out, runs_root)
+    evidence: dict = {}
+    if args.of_record:
+        refusal, evidence = of_record_gate(args)
+        if refusal:
+            out(f"refused: {refusal}")
+            return 2
+    banner = OF_RECORD_BANNER if args.of_record else BANNER
+    reps = OF_RECORD_REPS if args.of_record else DRY_RUN_REPS
+    seams = tuple(args.seam) if args.seam else fm.SEAMS
+    plan = build_plan(reps, seams, sample=args.sample)
     summary = plan_summary(plan)
-    est = summary["estimate"]
-    out(f"{BANNER}")
-    out(f"plan ({'sample' if args.sample else 'full'}): {summary['trials']} trials")
-    for group, n in summary["by_seam_config_timeout"].items():
-        out(f"  {group}: {n}")
-    out(f"  estimate: {est['total_hours']} h = mode delays {est['mode_delays_s']:.0f} s"
-        f" + per-trial overhead {est['per_trial_overhead_s']:.0f} s"
-        f" + {est['proxy_starts']} proxy starts x {est['proxy_start_assumed_s']:.0f} s (assumed)")
+    out(banner)
+    _print_plan(summary, "sample" if args.sample else "full", out)
     if args.plan_only:
         return 0
-    if not args.gateway_python or not Path(args.gateway_python).exists():
-        out("refused: --gateway-python must be the python of the gateway venv (not created in this milestone)")
+    if not _gateway_ok(args, out):
         return 2
 
-    run_id = args.run_id or time.strftime("dry-%Y%m%d-%H%M%S")
-    run_dir = run_directory(run_id)
+    run_id = args.run_id or time.strftime(("rec-" if args.of_record else "dry-") + "%Y%m%d-%H%M%S")
+    run_dir = run_directory(run_id, runs_root)
     if run_dir.exists():
         out(f"refused: {run_dir} already exists")
         return 2
     run_dir.mkdir(parents=True)
     env = ad.build_env(os.environ)
-    header = hd.build_header(run_id=run_id, gateway_python=args.gateway_python, wheel_path=args.wheel,
-                             config_paths=[ad.CONFIG_DIR / k.filename() for k in ad.all_config_keys()],
-                             env_record=ad.env_record(env), runner_timeouts=all_runner_timeouts(),
-                             idle_waits=all_idle_waits(), plan_summary=summary, reps=DRY_RUN_REPS,
-                             sample=args.sample, network_disconnected=args.network_disconnected)
+    header = make_header(run_id=run_id, gateway_python=args.gateway_python, wheel_path=args.wheel,
+                         wheel_sha256=evidence.get("wheel_sha256"), env_record=ad.env_record(env),
+                         runner_timeouts=all_runner_timeouts(), idle_waits=all_idle_waits(), plan_summary=summary,
+                         plan_spec={"reps": reps, "seams": list(seams), "sample": bool(args.sample)},
+                         frozen_state=fz.current_state(plan), of_record=bool(args.of_record),
+                         freeze_record_sha256=evidence.get("freeze_record_sha256"),
+                         preflight=evidence.get("preflight"), network_disconnected=args.network_disconnected)
     append_jsonl(run_dir / "header.jsonl", header, run_dir)
-    asyncio.run(_run_processes(plan, run_dir, run_id, args.gateway_python))
-    out(f"{BANNER}: finished, rows under {run_dir}")
+    execute(plan, run_dir, run_id, args.gateway_python, resume=0, attempts=Counter(), banner=banner)
+    out(f"{banner}: finished, rows under {run_dir}")
     return 0
 
 

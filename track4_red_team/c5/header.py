@@ -2,8 +2,9 @@
 C5 result header (design §7). Built with the existing helpers, imported read-only
 (track4_red_team/bench/provenance.py). Every read is inert: a failure records None.
 
-M3 writes dry-run headers only: the banner says so, and `of_record` is always false
-until the freeze record exists (M4).
+A dry-run header says so in its banner and may record a missing wheel SHA-256 as null,
+with a note. A run-of-record header is written only after run_audit.of_record_gate passed:
+it carries the verified wheel SHA-256, the freeze record's SHA-256 and the preflight result.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from track4_red_team.c5.adapters import litellm as ad
 
 ROOT = provenance.ROOT
 BANNER = "DRY RUN - NOT RESULTS"
+OF_RECORD_BANNER = "RUN OF RECORD"
 KIND = "c5_audit"
 CLASSIFIER = ROOT / "tests" / "failure_injection" / "classifier.py"
 CLASSIFIER_PIN = "965bed0"            # the commit that last changed the frozen classifier
@@ -90,27 +92,46 @@ def _package_version(packages: Optional[Iterable[str]], name: str) -> Optional[s
     return None
 
 
-def build_header(*, run_id: str, gateway_python: str, wheel_path: Optional[Path], config_paths: List[Path],
+def wheel_record(wheel_path: Optional[Path], verified_sha256: Optional[str], of_record: bool) -> dict:
+    """The wheel's SHA-256. A run of record passes the SHA-256 the gate verified (never null);
+    a dry run may record null, and says why."""
+    if of_record:
+        if not verified_sha256:
+            raise ValueError("a run-of-record header needs the wheel SHA-256 verified by the gate")
+        return {"wheel_sha256": verified_sha256, "wheel_sha256_note": "verified against the freeze record"}
+    if wheel_path is None:
+        return {"wheel_sha256": None, "wheel_sha256_note": "not given (dry run)"}
+    try:
+        return {"wheel_sha256": provenance.file_sha256(wheel_path), "wheel_sha256_note": "dry run, not verified"}
+    except OSError as e:
+        return {"wheel_sha256": None, "wheel_sha256_note": f"unreadable (dry run): {type(e).__name__}"}
+
+
+def build_header(*, run_id: str, gateway_python: str, wheel_path: Optional[Path],
                  env_record: Mapping[str, object], runner_timeouts: Mapping[str, float],
-                 idle_waits: Mapping[str, float], plan_summary: Mapping[str, object], reps: int,
-                 sample: bool = False, network_disconnected: Optional[bool] = None,
+                 idle_waits: Mapping[str, float], plan_summary: Mapping[str, object],
+                 plan_spec: Mapping[str, object], frozen_state: Mapping[str, object],
+                 of_record: bool = False, wheel_sha256: Optional[str] = None,
+                 freeze_record_sha256: Optional[str] = None, preflight: Optional[Mapping] = None,
+                 network_disconnected: Optional[bool] = None,
                  ports: ad.Ports = ad.PORTS,
                  pip_freeze: Callable[..., dict] = provenance.pip_freeze,
                  git_state: Callable[[], dict] = provenance.git_state,
                  machine_state: Callable[[], dict] = provenance.machine_state,
                  git_show: Optional[Callable[[str], Optional[bytes]]] = None) -> dict:
     """The header written at the start of a run directory. Nothing here affects a trial."""
+    if of_record and not (freeze_record_sha256 and preflight and preflight.get("passed")):
+        raise ValueError("a run-of-record header needs the freeze record SHA-256 and a passed preflight")
     freeze = pip_freeze(python=gateway_python)
     packages = freeze.get("packages")
-    try:
-        wheel_sha = provenance.file_sha256(wheel_path) if wheel_path is not None else None
-    except OSError:
-        wheel_sha = None
+    wheel = wheel_record(wheel_path, wheel_sha256, of_record)
     return {
         "kind": KIND,
-        "banner": BANNER,
-        "of_record": False,
-        "protocol": "dry run on the development machine (D-10): no freeze record, no preflight",
+        "banner": OF_RECORD_BANNER if of_record else BANNER,
+        "of_record": bool(of_record),
+        "protocol": ("run of record: freeze record matched, wheel verified, network declared disconnected, "
+                     "preflight passed" if of_record else
+                     "dry run (D-10): not a result; no freeze record check, no preflight"),
         "run_id": run_id,
         "gateway": {
             "name": "litellm",
@@ -118,11 +139,10 @@ def build_header(*, run_id: str, gateway_python: str, wheel_path: Optional[Path]
             "version": _package_version(packages, "litellm"),
             "litellm_enterprise_version": _package_version(packages, "litellm-enterprise"),
             "wheel_path": str(wheel_path) if wheel_path is not None else None,
-            "wheel_sha256": wheel_sha,
+            **wheel,
             "venv_python": gateway_python,
             "pip_freeze": freeze,
         },
-        "configs": provenance.inputs_manifest(config_paths, hasher=provenance.frozen_sha256),
         "config_values": {
             "guardrail_name": ad.GUARDRAIL_NAME, "upstream_model": ad.UPSTREAM_MODEL, "judge_model": ad.JUDGE_MODEL,
             "ll_g_variants": {"V1": "defaults", "V2": "unreachable_fallback: fail_open",
@@ -143,24 +163,21 @@ def build_header(*, run_id: str, gateway_python: str, wheel_path: Optional[Path]
         "thresholds_s": list(THRESHOLDS_S),
         "precedence": list(PRECEDENCE),
         "plan": dict(plan_summary),
-        "plan_kind": "sample" if sample else "full",
+        "plan_spec": dict(plan_spec),               # what --resume rebuilds the plan from
+        "plan_kind": "sample" if plan_spec.get("sample") else "full",
         "network": {"declared_disconnected": network_disconnected,
                     "note": "declared by the author (--network-disconnected); the runner does not detect it"},
         "proxy_restart_rule": "LL-G: once per config block; LL-J: before every trial (Router cooldown "
                               "state is in memory, per process)",
-        "reps": reps,
+        "reps": plan_spec.get("reps"),
         "repo": git_state(),
         "frozen": {
-            "freeze_record_sha256": None,           # no freeze record yet (M4)
+            "freeze_record_sha256": freeze_record_sha256 if of_record else None,
             "classifier": classifier_check(git_show=git_show),
-            "fault_table_sha256": fault_table_sha256(),
-            "payload_set_sha256": payload_set_sha256(),
-            "sources": provenance.inputs_manifest(
-                [ROOT / "track4_red_team" / "c5" / name for name in
-                 ("fault_modes.py", "observe.py", "stub_server.py", "upstream_stub.py", "run_audit.py",
-                  "adapters/litellm.py", "protocols/litellm_generic.py", "protocols/openai_chat.py")],
-                hasher=provenance.frozen_sha256),
+            # files (code, configs, imported Talos files), fault table, payload set, trial list per seam:
+            # --resume refuses unless this equals the current tree's state.
+            "state": dict(frozen_state),
         },
         "machine": machine_state(),
-        "preflight": None,                          # not run in a dry run; recorded as such
+        "preflight": dict(preflight) if of_record else None,
     }

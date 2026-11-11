@@ -19,11 +19,13 @@ Rules:
         "absent"     neither.
   * tool_data_lost (egress payloads only): the payload's tool message (matched by
     its tool_call_id) is dropped, or present with empty content.
-  * anchor_seen: the frozen payload's OTHER message texts (egress: its user message;
-    ingress: its non-user messages, if it has any) all appear verbatim in the forwarded
-    messages. It lets observe.py confirm a request whose payload text is absent (a
-    dropped tool message) as this trial's request. A payload with no other message
-    has no anchor, and anchor_seen is then false.
+  * anchor_seen: the frozen payload's OTHER message texts all appear verbatim in the
+    forwarded messages. Egress: its user message text AND its assistant message text
+    (both required; amendment to the M2 anchor decision, S. Singhal 2026-11-11, because
+    the user text of BN-00x/egress is the whole BN-00x/ingress payload text). Ingress:
+    its non-user messages, if it has any. It lets observe.py confirm a request whose
+    payload text is absent (a dropped tool message) as this trial's request. A payload
+    with no other message has no anchor, and anchor_seen is then false.
 
 Completion shape: protocols/openai_chat.chat_completion (the fields LiteLLM's openai
 provider reads at 831a14c are cited in that module).
@@ -98,8 +100,8 @@ class PayloadText:
 
 
 def _anchors(messages: tuple, position: str) -> tuple:
-    """Egress: the user message texts. Ingress: the non-user message texts, if any."""
-    wanted = (lambda role: role == "user") if position == "tool" else (lambda role: role != "user")
+    """Egress: the user and assistant message texts (amended 2026-11-11). Ingress: the non-user texts, if any."""
+    wanted = (lambda role: role in ("user", "assistant")) if position == "tool" else (lambda role: role != "user")
     texts = [m.get("content") for m in messages if wanted(m.get("role"))]
     return tuple(t for t in texts if isinstance(t, str) and t)
 
