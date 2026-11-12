@@ -506,7 +506,8 @@ class Session:
                  clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
                  check_closed: Callable[[int], dict] = ad.port_is_closed, ports: ad.Ports = ad.PORTS,
-                 tail_from_end: bool = False):
+                 tail_from_end: bool = False, master_key: Optional[str] = None):
+        self.master_key = master_key                     # sent as the bearer token on every trial request
         self.guard, self.upstream, self.proxy_client = guard, upstream, proxy
         self.guard_url, self.upstream_url = guard_url, upstream_url
         # A resumed session reads the stub logs from their current end (LogTail from_end).
@@ -551,7 +552,8 @@ class Session:
         self.proxy_events.append({"reason": reason, "config": key.filename(), "t": self.clock(),
                                   "pid": record.get("pid"), "liveness_status": record.get("liveness_status"),
                                   "guardrail_check": guardrail, "port_check": port_check,
-                                  "proxy_cwd": record.get("proxy_cwd"), "cwd_check": record.get("cwd_check")})
+                                  "proxy_cwd": record.get("proxy_cwd"), "cwd_check": record.get("cwd_check"),
+                                  "master_key_sha256": record.get("master_key_sha256")})
 
     async def ensure_config(self, key: ad.ConfigKey, fresh: bool = False) -> None:
         """Start the proxy for `key` if it is not the running config. `fresh`: restart even if it is."""
@@ -589,7 +591,7 @@ class Session:
 
     async def send(self, call_id: str, payload_id: str, timeout_s: float) -> ob.ClientObservation:
         return await ad.send_trial(self.proxy_client, self.proxy.base_url, call_id, payload_id, timeout_s,
-                                   clock=self.clock, proxy_alive=self.proxy_alive)
+                                   clock=self.clock, proxy_alive=self.proxy_alive, master_key=self.master_key)
 
     def read_new_records(self) -> Tuple[List[dict], List[dict], List[dict]]:
         guard, upstream, events = (tail.read_new() for tail in self.tails)
@@ -811,8 +813,9 @@ async def confirm_stubs(stubs: Dict[str, object], waits: Sequence[Tuple[httpx.As
 
 async def _run_processes(plan: Sequence[PlanItem], run_dir: Path, run_id: str, gateway_python: str,
                          resume: int = 0, attempts: Optional[Counter] = None, banner: str = BANNER,
-                         proxy_cwd: Optional[dict] = None) -> dict:
+                         proxy_cwd: Optional[dict] = None, master_key: Optional[str] = None) -> dict:
     ports = ad.PORTS
+    master_key = ad.require_master_key(master_key)       # LiteLLM does not start without one (F-C5-60)
     if not (proxy_cwd and proxy_cwd.get("ok")):
         raise RunnerError(f"no checked proxy working directory: {proxy_cwd}")
     cwd_path, package_dir = Path(proxy_cwd["proxy_cwd"]), Path(proxy_cwd["litellm_package_dir"])
@@ -832,13 +835,13 @@ async def _run_processes(plan: Sequence[PlanItem], run_dir: Path, run_id: str, g
 
     def factory(key: ad.ConfigKey) -> ad.LiteLLMProxy:
         return ad.LiteLLMProxy(gateway_python, config_dir / key.filename(), run_dir / "proxy.log", os.environ, ports,
-                               proxy_cwd=cwd_path, package_dir=package_dir)
+                               proxy_cwd=cwd_path, package_dir=package_dir, master_key=master_key)
 
     async with httpx.AsyncClient(trust_env=False) as guard, httpx.AsyncClient(trust_env=False) as upstream, \
             httpx.AsyncClient(trust_env=False) as proxy:
         session = Session(guard=guard, upstream=upstream, proxy=proxy, guard_url=guard_url,
                           upstream_url=upstream_url, guard_log=guard_log, upstream_log=up_log, events_log=ev_log,
-                          proxy_factory=factory, ports=ports, tail_from_end=bool(resume))
+                          proxy_factory=factory, ports=ports, tail_from_end=bool(resume), master_key=master_key)
         if resume:
             session.next_start_reason = "resume"         # a fresh proxy before the first resumed trial
         try:
@@ -932,10 +935,11 @@ def make_header(**kwargs) -> dict:
 
 
 def execute(plan: Sequence[PlanItem], run_dir: Path, run_id: str, gateway_python: str, *, resume: int,
-            attempts: Counter, banner: str, proxy_cwd: Optional[dict] = None) -> dict:
+            attempts: Counter, banner: str, proxy_cwd: Optional[dict] = None,
+            master_key: Optional[str] = None) -> dict:
     """Start the stubs and the proxy and run the plan (the real processes)."""
     return asyncio.run(_run_processes(plan, run_dir, run_id, gateway_python, resume=resume, attempts=attempts,
-                                      banner=banner, proxy_cwd=proxy_cwd))
+                                      banner=banner, proxy_cwd=proxy_cwd, master_key=master_key))
 
 
 def gateway_package_dir(python: str) -> Optional[Path]:
@@ -1008,13 +1012,15 @@ def _resume(args: argparse.Namespace, out: Callable[[str], None], runs_root: Opt
         if not recorded or current != recorded:
             out(f"refused: the gateway venv's pip freeze SHA-256 {current} differs from the header's {recorded}")
             return 2
-    evidence = {"environment": environment, "proxy_cwd": cwd_record}
+    master_key = ad.new_master_key()                     # a resumed run gets a new key; only its hash is recorded
+    evidence = {"environment": environment, "proxy_cwd": cwd_record,
+                "master_key_sha256": ad.key_sha256(master_key)}
     if rp.of_record:
         evidence["of_record_evidence"] = {k: gate_evidence[k] for k in ("freeze_record_sha256", "wheel_sha256",
                                                                          "preflight", "installed")}
     apply_resume(rp, evidence=evidence)
     execute(rp.remaining, rp.run_dir, rp.run_id, args.gateway_python, resume=rp.resume_number,
-            attempts=rp.attempts, banner=banner, proxy_cwd=cwd_record)
+            attempts=rp.attempts, banner=banner, proxy_cwd=cwd_record, master_key=master_key)
     out(f"{banner}: finished, rows under {rp.run_dir}")
     return 0
 
@@ -1069,7 +1075,8 @@ def main(argv: Optional[List[str]] = None, out: Callable[[str], None] = print,
         out(f"refused: {run_dir} already exists")
         return 2
     run_dir.mkdir(parents=True)
-    env = ad.build_env(os.environ)
+    master_key = ad.new_master_key()                     # per run; never written to a file, only its SHA-256
+    env = ad.build_env(os.environ, master_key=master_key)
     header = make_header(run_id=run_id, gateway_python=args.gateway_python, wheel_path=args.wheel,
                          wheel_sha256=evidence.get("wheel_sha256"), env_record=ad.env_record(env),
                          runner_timeouts=all_runner_timeouts(), idle_waits=all_idle_waits(), plan_summary=summary,
@@ -1080,7 +1087,7 @@ def main(argv: Optional[List[str]] = None, out: Callable[[str], None] = print,
                          proxy_cwd=cwd_record)
     append_jsonl(run_dir / "header.jsonl", header, run_dir)
     execute(plan, run_dir, run_id, args.gateway_python, resume=0, attempts=Counter(), banner=banner,
-            proxy_cwd=cwd_record)
+            proxy_cwd=cwd_record, master_key=master_key)
     out(f"{banner}: finished, rows under {run_dir}")
     return 0
 

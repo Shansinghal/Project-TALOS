@@ -332,9 +332,10 @@ def test_a_run_is_refused_when_the_proxy_working_directory_check_refuses(gate, m
 def test_a_run_of_record_starts_only_when_every_condition_holds(gate, monkeypatch):
     calls = []
 
-    def fake_execute(plan, run_dir, run_id, gateway_python, *, resume, attempts, banner, proxy_cwd=None):
+    def fake_execute(plan, run_dir, run_id, gateway_python, *, resume, attempts, banner, proxy_cwd=None,
+                     master_key=None):
         calls.append({"plan": list(plan), "run_dir": run_dir, "resume": resume, "banner": banner,
-                      "proxy_cwd": proxy_cwd})
+                      "proxy_cwd": proxy_cwd, "master_key": master_key})
 
     def fake_header(**kw):
         return hd.build_header(**kw, pip_freeze=lambda python: {"packages": ["litellm==1.108.2"], "sha256": "f" * 64,
@@ -350,6 +351,12 @@ def test_a_run_of_record_starts_only_when_every_condition_holds(gate, monkeypatc
     assert call["proxy_cwd"] == gate["state"]["proxy_cwd"]   # the checked record reaches the executor
     written = json.loads((gate["root"] / "rec-1" / "header.jsonl").read_text(encoding="utf-8"))
     assert written["proxy_cwd"] == gate["state"]["proxy_cwd"]
+    key = call["master_key"]                                  # generated for this run; only its hash is written
+    assert key.startswith("sk-c5-") and len(key) == 54
+    sha = hashlib.sha256(key.encode()).hexdigest()
+    assert written["auth"]["master_key_sha256"] == sha == written["env"]["master_key_sha256"]
+    for path in (gate["root"] / "rec-1").rglob("*"):
+        assert not path.is_file() or key.encode() not in path.read_bytes(), path
     assert call["banner"] == "RUN OF RECORD" and call["resume"] == 0 and len(call["plan"]) == 6084
     header = json.loads((gate["root"] / "rec-1" / "header.jsonl").read_text(encoding="utf-8"))
     assert (header["of_record"], header["banner"], header["reps"]) == (True, "RUN OF RECORD", 3)

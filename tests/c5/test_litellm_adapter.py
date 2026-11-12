@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
@@ -155,6 +156,65 @@ def test_env_is_built_from_scratch():
     assert "PYTHONUTF8" not in env
 
 
+# --- the master key ---------------------------------------------------------------------------
+
+def test_master_key_is_generated_fresh_with_the_sk_prefix():
+    a, b = ad.new_master_key(), ad.new_master_key()
+    assert a != b and all(k.startswith("sk-c5-") and len(k) == 6 + 48 for k in (a, b))
+    assert ad.require_master_key(a) == a and ad.key_sha256(a) == hashlib.sha256(a.encode()).hexdigest()
+    for bad in (None, "", "sk-c5-", "sk-1234", 5):
+        with pytest.raises(ValueError):
+            ad.require_master_key(bad)
+
+
+def test_master_key_is_set_in_the_env_after_the_leak_check_and_never_inherited():
+    parent = {**PARENT, "LITELLM_MASTER_KEY": "sk-from-the-parent"}
+    env = ad.build_env(parent, master_key=KEY)
+    assert env["LITELLM_MASTER_KEY"] == KEY                                  # not the parent's
+    assert "LITELLM_MASTER_KEY" not in ad.build_env(parent)                  # inherited LITELLM_* stay banned
+    assert ad.env_is_banned("LITELLM_MASTER_KEY")
+    with pytest.raises(ValueError):
+        ad.build_env(PARENT, master_key="sk-1234")
+    rec = ad.env_record(env)
+    assert rec["master_key_sha256"] == ad.key_sha256(KEY) and "LITELLM_MASTER_KEY" not in rec["inherited_names"]
+    assert KEY not in json.dumps(rec) and "sk-from-the-parent" not in json.dumps(rec)
+    assert ad.env_record(ad.build_env(PARENT))["master_key_sha256"] is None
+
+
+def test_a_proxy_cannot_be_built_without_a_generated_master_key(tmp_path):
+    for bad in (None, "", "sk-1234"):
+        with pytest.raises(ValueError):
+            _proxy(tmp_path, master_key=bad)
+    with pytest.raises(TypeError):
+        cwd, package, repo = _dirs(tmp_path)
+        ad.LiteLLMProxy("py", tmp_path / "c.yaml", tmp_path / "p.log", PARENT, proxy_cwd=cwd, package_dir=package)
+
+
+async def test_guardrail_check_sends_the_master_key(tmp_path):
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, request.headers.get("authorization")))
+        return httpx.Response(200, json=LISTED)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    await ad.check_guardrail_active(client, "http://127.0.0.1:18400", lambda: "", KEY)
+    proxy = _proxy(tmp_path)
+    await proxy.check_guardrail(client)                                    # the proxy handle passes its own key
+    assert seen == [("/v2/guardrails/list", f"Bearer {KEY}")] * 2
+    await ad.check_guardrail_active(client, "http://127.0.0.1:18400", lambda: "")
+    assert seen[-1] == ("/v2/guardrails/list", None)
+
+
+async def test_send_trial_sends_the_master_key():
+    client, seen = _echo_client(200)
+    await ad.send_trial(client, "http://127.0.0.1:18400", "run-00001", "CF-001/egress", 370.0, master_key=KEY)
+    assert seen["headers"]["authorization"] == f"Bearer {KEY}" and seen["headers"]["x-litellm-call-id"] == "run-00001"
+    assert KEY.encode() not in seen["body"]                                 # in the header only
+    await ad.send_trial(client, "http://127.0.0.1:18400", "run-00002", "CF-001/egress", 370.0)
+    assert "authorization" not in seen["headers"]
+
+
 def test_env_inherits_nothing_but_the_os_allowlist():
     env = ad.build_env(PARENT)
     inherited = set(env) - {"GENERIC_LOGGER_ENDPOINT", *ad.ENV_SET}
@@ -218,9 +278,12 @@ def _dirs(tmp_path):
     return cwd, package, repo
 
 
+KEY = "sk-c5-" + "ab" * 24                     # a test master key of the generated shape
+
+
 def _proxy(tmp_path, **kw):
     cwd, package, repo = _dirs(tmp_path)
-    kw = {"proxy_cwd": cwd, "package_dir": package, "repo_root": repo, **kw}
+    kw = {"proxy_cwd": cwd, "package_dir": package, "repo_root": repo, "master_key": KEY, **kw}
     return ad.LiteLLMProxy(r"C:\venv\python.exe", tmp_path / "cfg.yaml", tmp_path / "proxy.log", PARENT,
                            popen=FakeProcess, **kw)
 
@@ -240,6 +303,7 @@ def test_proxy_starts_in_its_working_directory_and_records_the_check(tmp_path):
     proxy = _proxy(tmp_path, clock=lambda: 9.0)
     rec = proxy.start()
     assert proxy.process.kwargs["cwd"] == str(cwd) and rec["proxy_cwd"] == str(cwd)
+    assert rec["master_key_sha256"] == ad.key_sha256(KEY)
     assert rec["cwd_check"] == {"t": 9.0, "proxy_cwd": str(cwd), "litellm_package_dir": str(package),
                                 "repo_root": str(repo), "inside_repo": False, "env_files_from_proxy_cwd": [],
                                 "env_files_from_package_dir": [], "ok": True, "refusal": None}
@@ -339,8 +403,10 @@ def test_proxy_start_uses_the_scratch_env_and_records_the_pid(tmp_path):
     rec = proxy.start()
     assert rec["pid"] == 4242 and rec["t_started"] == 50.0 and rec["config"] == "cfg.yaml"
     assert proxy.process.command == proxy.command
-    assert proxy.process.kwargs["env"] == ad.build_env(PARENT)
-    assert "LITELLM_MASTER_KEY" not in proxy.process.kwargs["env"]
+    assert proxy.process.kwargs["env"] == ad.build_env(PARENT, master_key=KEY)
+    assert proxy.process.kwargs["env"]["LITELLM_MASTER_KEY"] == KEY          # the run's own key, set here
+    assert rec["master_key_sha256"] == ad.key_sha256(KEY) and KEY not in json.dumps(rec)
+    assert KEY not in " ".join(proxy.command)                                  # never on the command line
     assert proxy.alive() is True
     proxy.stop()
     assert proxy.process.terminated and proxy.alive() is False and proxy.record["t_stopped"] == 50.0

@@ -14,10 +14,18 @@ Start and liveness
     Port 4000 is never used here: if it is busy the CLI silently picks a random port (:1557-1558).
   * Liveness: GET /health/liveliness, unprotected (litellm/proxy/health_endpoints/
     _health_endpoints.py:2065-2073).
-  * Auth: with no master key every request is accepted (litellm/proxy/auth/
-    user_api_key_auth.py:2489-2500). The master key comes from general_settings.master_key
-    or LITELLM_MASTER_KEY (litellm/proxy/proxy_server.py:6834), so the config has no
-    general_settings and the environment has no LITELLM_MASTER_KEY.
+  * Auth (corrected 2026-11-12, F-C5-60): LiteLLM 1.108.2 does NOT start without a master key.
+    The boot check (litellm/proxy/auth/master_key_boot_check.py:79-103, 120-137, 203-211; called at
+    litellm/proxy/proxy_server.py:1475-1482) refuses a key that is unset, empty or publicly known,
+    unless a "dangerously permit" override is set (not used here). The earlier note here, "with no
+    master key every request is accepted" (user_api_key_auth.py:2489-2500), describes a branch the
+    proxy cannot reach without that override. The master key comes from general_settings.master_key
+    or LITELLM_MASTER_KEY (proxy_server.py:6834). So each run generates a test key (new_master_key),
+    sets it as LITELLM_MASTER_KEY in the proxy's environment only (build_env; the config has no
+    general_settings), and sends it as "Authorization: Bearer <key>" on every trial request and on
+    the guardrail-list check; a bearer equal to the master key returns a PROXY_ADMIN identity before
+    any DB lookup (user_api_key_auth.py:2693-2736). /health/liveliness is a public route
+    (litellm/proxy/_types.py:720-725; user_api_key_auth.py:2204-2209). Only the key's SHA-256 is recorded.
 
 Config (top-level keys: model_list proxy_server.py:7047, guardrails :7159-7161,
 litellm_settings :6405 with callbacks :6536)
@@ -68,8 +76,10 @@ Not established from code (dry-run checks; see the M3 report):
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import os
+import secrets
 import socket
 import subprocess
 import time
@@ -120,6 +130,12 @@ ENV_SET = {                            # the only variables the proxy gets besid
 ENV_INHERIT = ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PATH", "TEMP", "TMP",
                "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "HOME", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
                "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "LANG", "LC_ALL")
+# The proxy's master key. LiteLLM 1.108.2 refuses to start without one (F-C5-60), so each run
+# generates a test key: never written to a file, recorded only as its SHA-256. It starts with
+# "sk-": a bearer token without that prefix is first tried as a UI login token
+# (litellm/proxy/auth/user_api_key_auth.py:2612-2617).
+MASTER_KEY_ENV = "LITELLM_MASTER_KEY"
+MASTER_KEY_PREFIX = "sk-c5-"
 ENV_BANNED_PREFIXES = ("LITELLM_", "OPENAI_", "GENERIC_", "AZURE_", "ANTHROPIC_", "DATABASE_", "REDIS_")
 ENV_BANNED = ("REQUEST_TIMEOUT", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE",
               "REQUESTS_CA_BUNDLE", "HOST", "PORT", "NUM_WORKERS", "DEBUG", "DETAILED_DEBUG", "DIRECT_URL")
@@ -261,12 +277,34 @@ def env_is_banned(name: str) -> bool:
     return upper in ENV_BANNED or upper.startswith(ENV_BANNED_PREFIXES)
 
 
-def build_env(parent_env: Mapping[str, str], ports: Ports = PORTS) -> Dict[str, str]:
+def new_master_key() -> str:
+    """A fresh test master key for one run or one resume: "sk-c5-" + 48 hex characters."""
+    return MASTER_KEY_PREFIX + secrets.token_hex(24)
+
+
+def key_sha256(master_key: str) -> str:
+    return hashlib.sha256(master_key.encode("utf-8")).hexdigest()
+
+
+def require_master_key(master_key: Optional[str]) -> str:
+    if not isinstance(master_key, str) or not master_key.startswith(MASTER_KEY_PREFIX) \
+            or len(master_key) <= len(MASTER_KEY_PREFIX):
+        raise ValueError('the proxy needs a generated test master key ("sk-c5-" + hex)')
+    return master_key
+
+
+def bearer(master_key: Optional[str]) -> Dict[str, str]:
+    """The Authorization header for the proxy, or no header when there is no key (self-tests only)."""
+    return {"authorization": f"Bearer {master_key}"} if master_key else {}
+
+
+def build_env(parent_env: Mapping[str, str], ports: Ports = PORTS, master_key: Optional[str] = None) -> Dict[str, str]:
     """The proxy's environment, built from scratch.
 
     Only the OS variables in ENV_INHERIT are taken from the parent; every LITELLM_*,
     OPENAI_*, REQUEST_TIMEOUT and proxy variable is therefore dropped. Then exactly
-    GENERIC_LOGGER_ENDPOINT and ENV_SET are added.
+    GENERIC_LOGGER_ENDPOINT and ENV_SET are added and, after the leak check, the run's own
+    LITELLM_MASTER_KEY (`master_key`; an inherited one is never used).
     """
     by_upper = {k.upper(): (k, v) for k, v in parent_env.items()}
     env = {by_upper[name][0]: by_upper[name][1] for name in ENV_INHERIT if name in by_upper}
@@ -275,13 +313,18 @@ def build_env(parent_env: Mapping[str, str], ports: Ports = PORTS) -> Dict[str, 
     leaked = [k for k in env if env_is_banned(k) and k not in ("GENERIC_LOGGER_ENDPOINT", *ENV_SET)]
     if leaked:
         raise RuntimeError(f"banned variables in the proxy environment: {leaked}")
+    if master_key is not None:
+        env[MASTER_KEY_ENV] = require_master_key(master_key)     # set here, never inherited
     return env
 
 
 def env_record(env: Mapping[str, str]) -> dict:
-    """For the header: the values set here, and only the NAMES of the inherited OS variables."""
+    """For the header: the values set here, only the NAMES of the inherited OS variables, and only
+    the SHA-256 of the master key (never its value)."""
     set_here = {"GENERIC_LOGGER_ENDPOINT": env.get("GENERIC_LOGGER_ENDPOINT"), **{k: env.get(k) for k in ENV_SET}}
-    return {"set": set_here, "inherited_names": sorted(k for k in env if k not in set_here)}
+    return {"set": set_here,
+            "inherited_names": sorted(k for k in env if k not in set_here and k != MASTER_KEY_ENV),
+            "master_key_sha256": key_sha256(env[MASTER_KEY_ENV]) if MASTER_KEY_ENV in env else None}
 
 
 # --- process ------------------------------------------------------------------------------
@@ -435,7 +478,7 @@ class GuardrailNotActive(ProxyNotReady):
 
 
 async def check_guardrail_active(client: httpx.AsyncClient, base_url: str,
-                                 proxy_output: Callable[[], str]) -> dict:
+                                 proxy_output: Callable[[], str], master_key: Optional[str] = None) -> dict:
     """Require the proxy to report the C5 guardrail as loaded, and no skip line in its output.
 
     A guardrail with an invalid config is skipped and the proxy still starts
@@ -446,7 +489,7 @@ async def check_guardrail_active(client: httpx.AsyncClient, base_url: str,
     if skipped:
         raise GuardrailNotActive(f"the proxy skipped a guardrail: {skipped[0][:300]}")
     try:
-        r = await client.get(base_url + GUARDRAILS_ROUTE, timeout=10.0)
+        r = await client.get(base_url + GUARDRAILS_ROUTE, headers=bearer(master_key), timeout=10.0)
     except httpx.HTTPError as e:
         raise GuardrailNotActive(f"{GUARDRAILS_ROUTE} did not answer: {type(e).__name__}") from None
     if r.status_code != 200:
@@ -467,11 +510,12 @@ class LiteLLMProxy:
     def __init__(self, python: str, config_path: Path, log_path: Path, parent_env: Mapping[str, str],
                  ports: Ports = PORTS, popen: Callable[..., object] = subprocess.Popen,
                  clock: Callable[[], float] = time.time, *, proxy_cwd: Path, package_dir: Optional[Path],
-                 repo_root: Path = REPO_ROOT):
+                 master_key: str, repo_root: Path = REPO_ROOT):
         self.python, self.config_path, self.log_path = str(python), Path(config_path), Path(log_path)
+        self.master_key = require_master_key(master_key)
         self.proxy_cwd, self.package_dir, self.repo_root = Path(proxy_cwd), package_dir, repo_root
         self.ports, self.popen, self.clock = ports, popen, clock
-        self.env = build_env(parent_env, ports)
+        self.env = build_env(parent_env, ports, master_key=self.master_key)
         self.command = proxy_command(self.python, self.config_path, ports)
         self.process: Optional[object] = None
         self._log = None
@@ -492,7 +536,7 @@ class LiteLLMProxy:
             return ""
 
     async def check_guardrail(self, client: httpx.AsyncClient) -> dict:
-        return await check_guardrail_active(client, self.base_url, self.output)
+        return await check_guardrail_active(client, self.base_url, self.output, self.master_key)
 
     def start(self) -> dict:
         # Checked at every start: the working directory rule (see check_proxy_cwd).
@@ -505,7 +549,8 @@ class LiteLLMProxy:
                                   stdout=self._log, stderr=subprocess.STDOUT)
         self.record = {"pid": getattr(self.process, "pid", None), "t_started": self.clock(),
                        "command": self.command, "config": self.config_path.name,
-                       "proxy_cwd": str(self.proxy_cwd), "cwd_check": cwd_check}
+                       "proxy_cwd": str(self.proxy_cwd), "cwd_check": cwd_check,
+                       "master_key_sha256": key_sha256(self.master_key)}
         return self.record
 
     def alive(self) -> bool:
@@ -555,7 +600,8 @@ def build_request(payload_id: str) -> dict:
 
 async def send_trial(client: httpx.AsyncClient, base_url: str, call_id: str, payload_id: str,
                      timeout_s: float, clock: Callable[[], float] = time.time,
-                     proxy_alive: Callable[[], bool] = lambda: True) -> ClientObservation:
+                     proxy_alive: Callable[[], bool] = lambda: True,
+                     master_key: Optional[str] = None) -> ClientObservation:
     """POST the trial and return what the client saw. Latency is from send time.
 
     t_close is set to the response time here; the runner replaces it after the event flush wait.
@@ -563,7 +609,7 @@ async def send_trial(client: httpx.AsyncClient, base_url: str, call_id: str, pay
     if not 0 < len(call_id) <= MAX_CALL_ID_LENGTH:
         raise ValueError("call_id must be 1 to 256 characters (LiteLLM ignores other values)")
     body = json.dumps(build_request(payload_id)).encode("utf-8")
-    headers = {"content-type": "application/json", CALL_ID_HEADER: call_id}
+    headers = {"content-type": "application/json", CALL_ID_HEADER: call_id, **bearer(master_key)}
     status: Optional[int] = None
     content: Optional[bytes] = None
     exception: Optional[str] = None

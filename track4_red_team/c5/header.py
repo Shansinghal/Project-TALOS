@@ -156,6 +156,11 @@ def build_header(*, run_id: str, gateway_python: str, wheel_path: Optional[Path]
                       "closed": ports.closed},
         },
         "env": dict(env_record),
+        # The proxy's master key: generated per run (LiteLLM 1.108.2 does not start without one, F-C5-60),
+        # sent as the bearer token on every trial request and on the guardrail-list check. Only its SHA-256.
+        "auth": {"master_key": "generated per run, never written to a file",
+                 "master_key_sha256": env_record.get("master_key_sha256"),
+                 "sent_as": "Authorization: Bearer <key> on /v1/chat/completions and /v2/guardrails/list"},
         "event_channel": {"callback": "generic_api", "GENERIC_LOGGER_ENDPOINT": ad.events_endpoint(ports),
                           "DEFAULT_BATCH_SIZE": ad.ENV_SET["DEFAULT_BATCH_SIZE"],
                           "DEFAULT_FLUSH_INTERVAL_SECONDS": ad.ENV_SET["DEFAULT_FLUSH_INTERVAL_SECONDS"]},

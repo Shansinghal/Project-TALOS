@@ -682,10 +682,56 @@ def test_the_session_check_fails_the_run_when_the_real_runs_directory_changes(mo
 async def test_the_real_run_path_refuses_without_a_checked_proxy_working_directory(tmp_path):
     run_dir = tmp_path / "runs" / "c5" / "r"
     run_dir.mkdir(parents=True)
+    key = ad.new_master_key()
     for record in (None, {"ok": False, "refusal": "x", "proxy_cwd": "a", "litellm_package_dir": "b"}):
         with pytest.raises(ra.RunnerError, match="no checked proxy working directory"):
-            await ra._run_processes([], run_dir, "r", "py", proxy_cwd=record)
+            await ra._run_processes([], run_dir, "r", "py", proxy_cwd=record, master_key=key)
     assert list(run_dir.iterdir()) == []                       # refused before configs, stubs or proxy
+
+
+async def test_the_real_run_path_refuses_without_a_master_key(tmp_path):
+    run_dir = tmp_path / "runs" / "c5" / "r"
+    run_dir.mkdir(parents=True)
+    ok = {"ok": True, "proxy_cwd": str(tmp_path / "cwd"), "litellm_package_dir": str(tmp_path / "pkg")}
+    for bad in (None, "", "sk-1234"):
+        with pytest.raises(ValueError, match="generated test master key"):
+            await ra._run_processes([], run_dir, "r", "py", proxy_cwd=ok, master_key=bad)
+    assert list(run_dir.iterdir()) == []
+
+
+async def test_the_session_sends_its_master_key_on_every_trial_and_records_only_the_hash(rig, monkeypatch):
+    session, fake, run_dir, _closed, _ = rig
+    key = ad.new_master_key()
+    session.master_key = key
+    sent = []
+    real_send = ad.send_trial
+
+    async def spy(*args, **kwargs):
+        sent.append(kwargs.get("master_key"))
+        return await real_send(*args, **kwargs)
+
+    monkeypatch.setattr(ad, "send_trial", spy)
+
+    class Handle(FakeProxyHandle):
+        async def wait_ready(self, client, sleep):
+            return {**(await super().wait_ready(client, sleep)), "master_key_sha256": ad.key_sha256(key)}
+
+    session.proxy_factory = lambda k: Handle(fake, k)
+    items = [pick(fm.LL_G, "V1", "D", "control_safe", "BN-001/egress"),
+             pick(fm.LL_G, "V1", "D", "control_malicious", "CF-001/egress")]
+    summary = await ra.run_plan(items, session, run_dir, "t1", out=lambda s: None)
+    assert sent == [key, key]
+    assert [e["master_key_sha256"] for e in summary["proxy_events"]] == [ad.key_sha256(key)]
+    for path in run_dir.rglob("*"):
+        assert not path.is_file() or key.encode() not in path.read_bytes(), path
+
+
+def test_header_records_only_the_hash_of_the_master_key(tmp_path):
+    key = ad.new_master_key()
+    h = _header(tmp_path, env_record=ad.env_record(ad.build_env({"PATH": "p"}, master_key=key)))
+    assert h["auth"]["master_key_sha256"] == ad.key_sha256(key) == h["env"]["master_key_sha256"]
+    assert key not in json.dumps(h) and "LITELLM_MASTER_KEY" not in h["env"]["inherited_names"]
+    assert _header(tmp_path)["auth"]["master_key_sha256"] is None
 
 
 def test_proxy_cwd_record_uses_the_option_or_the_default_next_to_the_venv(tmp_path, monkeypatch):
