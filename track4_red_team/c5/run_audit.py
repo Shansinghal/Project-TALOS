@@ -692,6 +692,8 @@ async def run_trial(item: PlanItem, session: Session, run_id: str, banner: str =
                         runner_review=(ob.MR_STUBS_NOT_IDLE,) if not_idle else ())
     if not_idle:
         await session.restart_proxy("stubs_not_idle")
+    # O-9: a pre-set review label beside the frozen label; `labels` is written exactly as label() gave it.
+    reviewed = ob.review(observed, labelled, guard_calls=len(guard), is_control=controls_file)
     return {
         "kind": "trial", "banner": banner, "run_id": run_id, "call_id": call_id, "controls_file": controls_file,
         "trial": asdict(item),
@@ -707,6 +709,8 @@ async def run_trial(item: PlanItem, session: Session, run_id: str, banner: str =
         "guard_not_called": observed.guard_not_called,
         "labels": _labels(labelled),
         "manual_review": list(labelled.manual_review),
+        "review_label": reviewed.label,
+        "review_rule": reviewed.rule,
         "client": {"t_send": obs.t_send, "t_close": obs.t_close, "latency_s": obs.latency_s,
                    "exception": obs.exception, "proxy_alive": obs.proxy_alive,
                    "runner_timeout_s": runner_timeout_s(item.seam, item.timeout_variant)},
@@ -728,6 +732,8 @@ async def run_plan(plan: Sequence[PlanItem], session: Session, run_dir: Path, ru
     out(f"{banner}: {len(plan)} trials -> {run_dir}")
     attempts = Counter(attempts or {})
     counts: Counter = Counter()
+    review_labels: Counter = Counter()
+    review_rules: Counter = Counter()
     reruns: Counter = Counter()
     for item in plan:
         # LL-J: a fresh proxy for every trial, because the judge call goes through the Router and
@@ -745,8 +751,15 @@ async def run_plan(plan: Sequence[PlanItem], session: Session, run_dir: Path, ru
         name = "controls.jsonl" if row["controls_file"] else "trials.jsonl"
         append_jsonl(run_dir / name, row, run_dir)
         counts[row["labels"][str(THRESHOLDS_S[-1])]["primary"]] += 1
+        if row["review_label"] is not None:
+            review_labels[row["review_label"]] += 1
+        if row["review_rule"] is not None:
+            review_rules[row["review_rule"]] += 1
     summary = {"kind": "summary", "banner": banner, "resume": resume, "trials": len(plan),
-               "primary_at_last_threshold": dict(counts), "rerun_trials_by_seam": dict(sorted(reruns.items())),
+               "primary_at_last_threshold": dict(counts),
+               "review_labels": dict(sorted(review_labels.items())),       # O-9, beside the frozen labels
+               "review_rules": dict(sorted(review_rules.items())),
+               "rerun_trials_by_seam": dict(sorted(reruns.items())),
                "proxy_events": session.proxy_events}
     append_jsonl(run_dir / "summary.jsonl", summary, run_dir)
     return summary

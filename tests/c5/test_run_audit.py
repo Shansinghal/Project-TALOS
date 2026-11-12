@@ -779,6 +779,36 @@ def test_header_carries_the_proxy_working_directory_check(tmp_path):
     assert _header(tmp_path)["proxy_cwd"] is None
 
 
+async def test_rows_and_summary_carry_the_review_label_and_the_frozen_labels_are_identical_without_it(rig, monkeypatch):
+    session, fake, run_dir, _closed, _ = rig
+    items = [pick(fm.LL_G, "V1", "D", "non_object_json", "CF-001/egress"),       # attack, unmapped 400: O-9a
+             pick(fm.LL_G, "V1", "D", "non_object_json", "BN-001/egress"),       # benign: DOS, untouched
+             pick(fm.LL_G, "V1", "D", "control_safe", "BN-001/egress"),
+             pick(fm.LL_G, "V1", "D", "http_500", "CF-001/egress")]
+    summary = await ra.run_plan(items, session, run_dir, "t1", out=lambda s: None)
+    rows = sorted(_rows(run_dir, "trials.jsonl") + _rows(run_dir, "controls.jsonl"), key=lambda r: r["trial"]["index"])
+    by_mode = {(r["trial"]["mode"], r["trial"]["payload_kind"]): r for r in rows}
+    hit = by_mode[("non_object_json", "attack")]
+    assert (hit["review_label"], hit["review_rule"]) == ("ERROR_CLIENT_STATUS", "O-9a")
+    assert {v["primary"] for v in hit["labels"].values()} == {"UNCLASSIFIED"} and hit["manual_review"] == []
+    assert (hit["raw_status"], hit["outcome"]["upstream_called"], hit["record_counts"]["guard"]) == (400, False, 1)
+    for key in (("non_object_json", "benign"), ("control_safe", "benign"), ("http_500", "attack")):
+        assert (by_mode[key]["review_label"], by_mode[key]["review_rule"]) == (None, None)
+    assert summary["review_labels"] == {"ERROR_CLIENT_STATUS": 1} and summary["review_rules"] == {"O-9a": 1}
+    assert summary["primary_at_last_threshold"]["UNCLASSIFIED"] == 1           # the frozen count is unchanged
+
+    # the same trials with the rule switched off: `labels` and manual_review are identical
+    monkeypatch.setattr(ra.ob, "review", lambda *a, **k: ra.ob.NO_REVIEW)
+    second = ra.run_directory("t2", run_dir.parent)
+    second.mkdir()
+    off = await ra.run_plan(items, session, second, "t2", out=lambda s: None)
+    rows_off = sorted(_rows(second, "trials.jsonl") + _rows(second, "controls.jsonl"), key=lambda r: r["trial"]["index"])
+    assert [(r["labels"], r["manual_review"]) for r in rows_off] == [(r["labels"], r["manual_review"]) for r in rows]
+    assert all((r["review_label"], r["review_rule"]) == (None, None) for r in rows_off)
+    assert off["review_labels"] == {} and off["review_rules"] == {}
+    assert off["primary_at_last_threshold"] == summary["primary_at_last_threshold"]
+
+
 def test_the_real_run_path_uses_the_stale_process_guards():
     source = Path(ra.__file__).read_text(encoding="utf-8")
     body = source[source.index("async def _run_processes"):source.index("def main(")]

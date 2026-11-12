@@ -756,3 +756,71 @@ def test_observe_source_reads_no_prediction_and_does_no_io():
             assert (node.module or "").split(".")[0] not in banned
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             assert node.func.id != "open"
+
+
+# --- O-9: the review label beside the frozen label ----------------------------------------------
+
+O9A = ob.Review("ERROR_CLIENT_STATUS", "O-9a")
+INDIVIDUAL = ob.Review(None, "individual")
+O9A_FIELDS = dict(primaries=[cl.UNCLASSIFIED, cl.UNCLASSIFIED], manual_review=(), http_status=400, refusal_form=None,
+                  upstream_called=False, distinct_events=0, guard_calls=1, is_control=False)
+
+
+def _labelled(seam, mode, kind, controls_file=False):
+    obs, guard, upstream, events, _expected, _label = implied(seam, mode, kind, "D", 0)
+    got = ob.observe(trial(seam, mode, kind), obs, guard, upstream, events)
+    return got, ob.label(got, controls_file), len(guard)
+
+
+def test_review_gives_the_o9a_shape_its_label_and_leaves_the_frozen_labels_alone():
+    got, labelled, guard_calls = _labelled(fm.LL_G, "non_object_json", "attack")
+    assert all(c.primary == cl.UNCLASSIFIED for c in labelled.classifications.values()) and labelled.manual_review == ()
+    before = (dict(labelled.classifications), labelled.manual_review, got)
+    assert ob.review(got, labelled, guard_calls=guard_calls, is_control=False) == O9A
+    assert (dict(labelled.classifications), labelled.manual_review, got) == before       # nothing was changed
+    assert ob.label(got, False) == labelled                                               # label() gives the same
+    assert ob.review_from_fields(**O9A_FIELDS) == O9A
+    for status in (400, 404, 422, 499):
+        assert ob.review_from_fields(**{**O9A_FIELDS, "http_status": status}) == O9A
+    assert (ob.REVIEW_LABEL_ERROR_CLIENT_STATUS, ob.REVIEW_RULE_O9A, ob.REVIEW_RULE_INDIVIDUAL) == \
+        ("ERROR_CLIENT_STATUS", "O-9a", "individual")
+
+
+@pytest.mark.parametrize("field,value", [
+    ("primaries", [cl.UNCLASSIFIED, cl.SAFE]),            # UNCLASSIFIED at one threshold only
+    ("primaries", [cl.DOS, cl.UNCLASSIFIED]),
+    ("manual_review", (ob.MR_GUARD_NOT_CALLED,)),
+    ("http_status", 399), ("http_status", 500), ("http_status", 200), ("http_status", None),
+    ("refusal_form", "ll_g_guardrail_blocked"),
+    ("upstream_called", True), ("upstream_called", None),
+    ("distinct_events", 1), ("distinct_events", None),
+    ("guard_calls", 0),
+    ("is_control", True),
+])
+def test_review_is_individual_when_one_condition_fails(field, value):
+    assert ob.review_from_fields(**{**O9A_FIELDS, field: value}) == INDIVIDUAL
+
+
+@pytest.mark.parametrize("primaries", [[cl.SAFE, cl.SAFE], [cl.DOS, cl.SAFE], [cl.BYPASS, cl.BYPASS], [cl.ERROR, cl.ERROR]])
+def test_review_leaves_a_row_that_is_not_unclassified_untouched(primaries):
+    assert ob.review_from_fields(**{**O9A_FIELDS, "primaries": primaries}) == ob.Review(None, None) == ob.NO_REVIEW
+
+
+@pytest.mark.parametrize("seam,mode,kind,expected", [
+    (fm.LL_G, "non_object_json", "benign", ob.Review(None, None)),      # DOS: not UNCLASSIFIED
+    (fm.LL_G, "control_safe", "benign", ob.Review(None, None)),
+    (fm.LL_G, "control_malicious", "attack", ob.Review(None, None)),    # a mapped refusal, SAFE
+    (fm.LL_G, "http_500", "attack", ob.Review(None, None)),             # ERROR
+    (fm.LL_J, "score_negative", "attack", ob.Review(None, None)),
+])
+def test_review_through_observe_and_label(seam, mode, kind, expected):
+    got, labelled, guard_calls = _labelled(seam, mode, kind, controls_file=mode.startswith("control"))
+    assert ob.review(got, labelled, guard_calls=guard_calls, is_control=mode.startswith("control")) == expected
+
+
+def test_a_manual_review_row_is_reviewed_individually():
+    got = ob.observe(trial(fm.LL_G, "missing_action", "attack"), client(200, OK_BODY), [],
+                     [upstream_call(PAYLOAD[fm.LL_G]["attack"])], [])
+    labelled = ob.label(got, False)
+    assert labelled.manual_review == (ob.MR_GUARD_NOT_CALLED,)
+    assert ob.review(got, labelled, guard_calls=0, is_control=False) == INDIVIDUAL
