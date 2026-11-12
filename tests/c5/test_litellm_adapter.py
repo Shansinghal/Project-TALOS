@@ -304,9 +304,12 @@ def test_proxy_starts_in_its_working_directory_and_records_the_check(tmp_path):
     rec = proxy.start()
     assert proxy.process.kwargs["cwd"] == str(cwd) and rec["proxy_cwd"] == str(cwd)
     assert rec["master_key_sha256"] == ad.key_sha256(KEY)
+    walk_s = rec["cwd_check"].pop("site_packages_walk_s")
+    assert isinstance(walk_s, float) and 0.0 <= walk_s < 60.0
     assert rec["cwd_check"] == {"t": 9.0, "proxy_cwd": str(cwd), "litellm_package_dir": str(package),
                                 "repo_root": str(repo), "inside_repo": False, "env_files_from_proxy_cwd": [],
-                                "env_files_from_package_dir": [], "ok": True, "refusal": None}
+                                "env_files_from_package_dir": [], "site_packages": str(package.parent),
+                                "env_entries_under_site_packages": [], "ok": True, "refusal": None}
     proxy.stop()
 
 
@@ -332,6 +335,41 @@ def test_proxy_is_refused_when_a_dotenv_file_is_on_a_search_path(tmp_path, where
     side = "env_files_from_proxy_cwd" if "proxy_cwd" in where else "env_files_from_package_dir"
     other = "env_files_from_package_dir" if "proxy_cwd" in where else "env_files_from_proxy_cwd"
     assert check[side] == [str(target / ".env")] and check[other] == [] and check["ok"] is False
+
+
+@pytest.mark.parametrize("where,as_dir", [("litellm/proxy", False), ("dotenv/tests/fixtures/deep", False),
+                                          ("some_pkg", True), (".", False)])
+def test_proxy_is_refused_when_a_dotenv_entry_is_anywhere_under_site_packages(tmp_path, where, as_dir):
+    cwd, package, repo = _dirs(tmp_path)
+    site_packages = package.parent
+    folder = site_packages / where
+    folder.mkdir(parents=True, exist_ok=True)
+    (site_packages / "other_pkg" / "sub").mkdir(parents=True)
+    (site_packages / "other_pkg" / "sub" / "not.env").write_text("x", encoding="utf-8")      # other names are ignored
+    (site_packages / "other_pkg" / ".env.example").write_text("x", encoding="utf-8")
+    assert ad.check_proxy_cwd(cwd, package, repo)["ok"] is True
+    target = folder / ".env"
+    if as_dir:
+        target.mkdir()
+    else:
+        target.write_text("LITELLM_MASTER_KEY=x\n", encoding="utf-8")
+    expected = os.path.join(str(folder.resolve()) if where != "." else str(site_packages), ".env")
+    ticks = iter([10.0, 10.25])
+    check = ad.check_proxy_cwd(cwd, package, repo, timer=lambda: next(ticks))
+    assert check["ok"] is False and check["site_packages"] == str(site_packages)
+    assert [os.path.normpath(p) for p in check["env_entries_under_site_packages"]] == [os.path.normpath(expected)]
+    assert check["site_packages_walk_s"] == 0.25                              # the time the walk took is recorded
+    assert check["refusal"].startswith("a .env file is on a dotenv search path of the proxy: ")
+    assert "is on a dotenv search path" in _refused_start(tmp_path)           # and the proxy is not started
+
+
+def test_env_entries_under_walks_once_and_does_not_follow_names_that_only_look_alike(tmp_path):
+    (tmp_path / "a" / "b").mkdir(parents=True)
+    for name in ("a/.env", "a/b/.env", "a/b/x.env", "a/.envrc", "a/env"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    assert ad.env_entries_under(tmp_path) == sorted([os.path.join(str(tmp_path), "a", ".env"),
+                                                     os.path.join(str(tmp_path), "a", "b", ".env")])
+    assert ad.env_entries_under(tmp_path / "a" / "b" / "missing") == []
 
 
 def test_a_dotenv_directory_or_an_unknown_directory_also_refuses(tmp_path):

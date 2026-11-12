@@ -1,12 +1,15 @@
 """
 C5 freeze record: the frozen state of the tree, the record's format, and the checker (design §9.1).
 
-The record is docs/C5_FREEZE_RECORD.md. Its machine-readable part is one JSON object
-between the markers BEGIN and END below. Nothing here writes the record: at the freeze
-an author pastes the values that `--print-hashes` prints, and fills every TODO.
+There is one record per gateway (FREEZE_RECORDS, record_path): docs/C5_FREEZE_RECORD_LITELLM.md
+for LiteLLM; the TrustGate record is created when its adapter is built. A record's
+machine-readable part is one JSON object between the markers BEGIN and END below. Nothing
+here writes a record: at the freeze an author pastes the values that `--print-hashes`
+prints, and fills every TODO.
 
-A run of record is refused unless the record exists, parses, has status "frozen",
-holds no TODO anywhere, and every recorded hash equals the current tree's.
+A run of record is refused unless the record of the gateway being run exists, parses, names
+that gateway, has status "frozen", holds no TODO anywhere, and every recorded hash equals
+the current tree's.
 
 Print the current tree's hashes (for the author, at the freeze; NOT final values):
   .venv-talos\\Scripts\\python.exe -m track4_red_team.c5.freeze --print-hashes
@@ -25,7 +28,10 @@ from track4_red_team.c5 import header as hd
 
 ROOT = provenance.ROOT
 C5 = ROOT / "track4_red_team" / "c5"
-FREEZE_RECORD = ROOT / "docs" / "C5_FREEZE_RECORD.md"
+# One freeze record per gateway. A gateway with no entry has no record: a run of record is refused.
+FREEZE_RECORDS = {
+    "litellm": ROOT / "docs" / "C5_FREEZE_RECORD_LITELLM.md",
+}
 BEGIN = "<!-- C5-FREEZE-JSON-BEGIN -->"
 END = "<!-- C5-FREEZE-JSON-END -->"
 FROZEN_STATUS = "frozen"
@@ -34,6 +40,13 @@ TODO = "TODO"
 
 class FreezeError(ValueError):
     pass
+
+
+def record_path(gateway: str) -> Path:
+    """The freeze record of one gateway. Refused (FreezeError) for a gateway that has none."""
+    if gateway not in FREEZE_RECORDS:
+        raise FreezeError(f"no freeze record for gateway {gateway!r} (records: {sorted(FREEZE_RECORDS)})")
+    return FREEZE_RECORDS[gateway]
 
 
 # --- the frozen state --------------------------------------------------------------------------
@@ -93,7 +106,7 @@ def wrap_json(record: Mapping) -> str:
     return f"{BEGIN}\n```json\n{json.dumps(record, indent=2, sort_keys=True)}\n```\n{END}\n"
 
 
-def load_record(path: Path = FREEZE_RECORD) -> dict:
+def load_record(path: Path) -> dict:
     try:
         text = Path(path).read_text(encoding="utf-8")
     except OSError as e:
@@ -123,13 +136,20 @@ def find_todos(value: object, where: str = "") -> List[str]:
     return []
 
 
-def record_sha256(path: Path = FREEZE_RECORD) -> str:
+def record_sha256(path: Path) -> str:
     return provenance.frozen_sha256(path)
 
 
-def check_record(record: Mapping, current: Mapping, classifier: Optional[Mapping] = None) -> List[str]:
-    """Why this record does not permit a run of record on this tree (empty: it does)."""
+def check_record(record: Mapping, current: Mapping, classifier: Optional[Mapping] = None,
+                 gateway: Optional[str] = None) -> List[str]:
+    """Why this record does not permit a run of record on this tree (empty: it does).
+
+    `gateway`: the gateway being run; the record must name it (gateway/name).
+    """
     problems: List[str] = []
+    named = (record.get("gateway") or {}).get("name") if isinstance(record.get("gateway"), Mapping) else None
+    if gateway is not None and named != gateway:
+        problems.append(f"the record is for gateway {named!r}, not {gateway!r}")
     if record.get("status") != FROZEN_STATUS:
         problems.append(f"status is {record.get('status')!r}, not {FROZEN_STATUS!r}")
     todos = find_todos(record)
@@ -149,10 +169,11 @@ def check_record(record: Mapping, current: Mapping, classifier: Optional[Mapping
     return problems
 
 
-def print_hashes(plan: Sequence[object], out=print) -> dict:
+def print_hashes(plan: Sequence[object], out=print, gateway: str = "litellm") -> dict:
     """Print the current tree's state in the record's format. NOT final values."""
     state = current_state(plan)
-    out("CURRENT TREE - NOT FROZEN. Paste into docs/C5_FREEZE_RECORD.md only at the freeze, on the machine of record.")
+    out(f"CURRENT TREE - NOT FROZEN. Paste into docs/{record_path(gateway).name} only at the freeze, "
+        f"on the machine of record.")
     out(json.dumps({"state": state}, indent=2, sort_keys=True))
     return state
 

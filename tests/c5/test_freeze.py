@@ -1,4 +1,4 @@
-"""Self-tests for track4_red_team/c5/freeze.py, docs/C5_FREEZE_RECORD.md and the --of-record gate."""
+"""Self-tests for track4_red_team/c5/freeze.py, docs/C5_FREEZE_RECORD_LITELLM.md and the --of-record gate."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def test_compare_state_names_every_difference():
 
 # --- the record file -----------------------------------------------------------------------------------
 
-TEMPLATE = fz.load_record(fz.FREEZE_RECORD)
+TEMPLATE = fz.load_record(fz.record_path("litellm"))
 
 
 def test_the_record_is_a_template_with_no_hash_from_this_machine():
@@ -82,14 +82,37 @@ def test_the_record_is_a_template_with_no_hash_from_this_machine():
     assert TEMPLATE["gateway"]["wheel_sha256"].startswith("TODO")
 
 
-@pytest.mark.parametrize("decision", ["D-4", "D-10", "D-1", "D-5", "D-8", "O-6"])
-def test_every_open_decision_is_an_explicit_todo_naming_it(decision):
-    value = TEMPLATE["open"][decision]
-    assert value.startswith(f"TODO ({decision})")
+@pytest.mark.parametrize("decision", ["D-1", "D-5", "D-8", "D-10", "O-9"])
+def test_every_decided_value_carries_its_date_and_decider(decision):
+    assert TEMPLATE["decisions"][decision].startswith("decided 2026-11-12 (S. Singhal): ")
+    assert decision not in TEMPLATE["open"]
+
+
+def test_the_litellm_record_holds_no_trustgate_decision():
+    assert TEMPLATE["gateway"]["name"] == "litellm"
+    for decision in ("D-4", "O-6"):
+        assert decision not in TEMPLATE["open"] and decision not in TEMPLATE["decisions"]
+        assert decision in TEMPLATE["not_in_this_record"]
+    assert not fz.find_todos(TEMPLATE["open"]) and not fz.find_todos(TEMPLATE["decisions"])
+    assert "JESTECH" in TEMPLATE["decisions"]["D-1"] and "O-9a" in TEMPLATE["decisions"]["O-9"]
+    assert "litellm-1.108.2-cp310-abi3-win_amd64.whl" in TEMPLATE["decisions"]["D-10"]
+
+
+def test_the_record_is_chosen_by_gateway_and_only_litellm_has_one():
+    path = fz.record_path("litellm")
+    assert path == ROOT / "docs" / "C5_FREEZE_RECORD_LITELLM.md" and path.is_file()
+    assert not (ROOT / "docs" / "C5_FREEZE_RECORD.md").exists()            # the single shared record is gone
+    assert list(fz.FREEZE_RECORDS) == ["litellm"] and ra.GATEWAY == "litellm"
+    for other in ("trustgate", "llamafirewall", "", "LiteLLM"):
+        with pytest.raises(fz.FreezeError, match="no freeze record for gateway"):
+            fz.record_path(other)
 
 
 def test_the_template_names_the_machine_and_results_location_as_todos():
-    assert TEMPLATE["machine"].startswith("TODO (D-10)")
+    assert TEMPLATE["machine"].startswith("TODO: confirm that P. Vaish's machine is Windows x64 (D-10 decided 2026-11-12")
+    for key in ("wheel_filename", "wheel_sha256", "litellm_enterprise_version"):
+        assert TEMPLATE["gateway"][key].startswith("TODO")
+    assert TEMPLATE["frozen_on"].startswith("TODO") and TEMPLATE["approved_by"].startswith("TODO")
     assert TEMPLATE["results_location"].startswith("TODO")
     assert TEMPLATE["decisions"]["egress_anchor"].startswith("decided 2026-11-11")
     assert TEMPLATE["classifier_pin"] == hd.CLASSIFIER_PIN == "965bed0"
@@ -127,12 +150,13 @@ def test_load_record_refuses_a_malformed_file(tmp_path, text, match):
 
 
 def test_print_hashes_says_it_is_not_frozen_and_writes_nothing():
-    before = fz.FREEZE_RECORD.read_bytes()
+    before = fz.record_path("litellm").read_bytes()
     printed = []
     state = fz.print_hashes(ra.build_plan(1, (fm.LL_J,), sample=True), out=printed.append)
     assert printed[0].startswith("CURRENT TREE - NOT FROZEN")
     assert json.loads(printed[1]) == {"state": state}
-    assert fz.FREEZE_RECORD.read_bytes() == before
+    assert fz.record_path("litellm").read_bytes() == before
+    assert "C5_FREEZE_RECORD_LITELLM.md" in printed[0]
     assert fz.main([], out=printed.append) == 2
 
 
@@ -167,7 +191,7 @@ def gate(tmp_path, monkeypatch):
     wheel = tmp_path / "litellm-1.108.2-py3-none-any.whl"
     wheel.write_bytes(b"the wheel")
     sha = hashlib.sha256(b"the wheel").hexdigest()
-    record_path = tmp_path / "C5_FREEZE_RECORD.md"
+    record_path = tmp_path / "C5_FREEZE_RECORD_LITELLM.md"
     state = {"record": _passing_record(sha), "preflight": {"passed": True, "failed": [], "checks": []},
              "freeze": copy.deepcopy(GOOD_FREEZE), "freeze_calls": []}
 
@@ -175,7 +199,7 @@ def gate(tmp_path, monkeypatch):
         record_path.write_text("# test record\n" + fz.wrap_json(record or state["record"]), encoding="utf-8")
 
     write()
-    monkeypatch.setattr(ra, "FREEZE_RECORD", record_path)
+    monkeypatch.setitem(fz.FREEZE_RECORDS, "litellm", record_path)      # the gate reads the LiteLLM record
     monkeypatch.setattr(ra, "run_preflight", lambda: state["preflight"])
     gateway = tmp_path / "python.exe"
     gateway.write_bytes(b"")
@@ -315,6 +339,38 @@ def test_gate_refuses_a_failed_preflight(gate):
 
 def test_gate_refuses_the_sample_plan(gate):
     assert _refusal(gate["argv"] + ["--sample"], gate["root"]) == "a run of record uses the full plan (--sample is dry run only)"
+
+
+def test_gate_reads_the_record_of_the_gateway_being_run(gate, monkeypatch):
+    other = gate["tmp"] / "C5_FREEZE_RECORD_OTHER.md"
+    other.write_text("# other gateway\n" + fz.wrap_json({"status": "TEMPLATE - NOT FROZEN"}), encoding="utf-8")
+    monkeypatch.setitem(fz.FREEZE_RECORDS, "other", other)
+    # LiteLLM's own record passes the record checks: the gate gets as far as the next condition
+    assert _refusal([a for a in gate["argv"] if a != "--network-disconnected"], gate["root"]) == \
+        "--network-disconnected is required for a run of record"
+    # switched to a gateway whose record is a template: that record is the one read
+    monkeypatch.setattr(ra, "GATEWAY", "other")
+    assert "the record is for gateway None, not 'other'" in _refusal(gate["argv"], gate["root"])
+    # a gateway with no record at all
+    monkeypatch.setattr(ra, "GATEWAY", "trustgate")
+    assert _refusal(gate["argv"], gate["root"]).startswith("no freeze record for gateway 'trustgate'")
+
+
+def test_gate_refuses_a_missing_record_of_the_gateway(gate):
+    gate["path"].unlink()
+    assert _refusal(gate["argv"], gate["root"]) == f"freeze record missing: {gate['path']}"
+
+
+def test_gate_refuses_a_record_written_for_another_gateway(gate):
+    record = copy.deepcopy(gate["state"]["record"])
+    record["gateway"]["name"] = "trustgate"
+    gate["write"](record)
+    refusal = _refusal(gate["argv"], gate["root"])
+    assert refusal.startswith("freeze record does not permit a run of record: ")
+    assert "the record is for gateway 'trustgate', not 'litellm'" in refusal
+    assert fz.check_record(record, RECORD_STATE, classifier={"equal_to_pin": True}, gateway="litellm") == \
+        ["the record is for gateway 'trustgate', not 'litellm'"]
+    assert fz.check_record(record, RECORD_STATE, classifier={"equal_to_pin": True}) == []      # no gateway asked
 
 
 def test_a_run_is_refused_when_the_proxy_working_directory_check_refuses(gate, monkeypatch):

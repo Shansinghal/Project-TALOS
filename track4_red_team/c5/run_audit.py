@@ -4,7 +4,8 @@ C5 audit runner for LiteLLM (LL-G, LL-J): plan, strictly sequential trials, rows
 Output goes only under runs/c5/<run-id>/ (git-ignored); nothing is ever written under reports/.
 
 `--of-record` is refused unless (of_record_gate): the full plan is used (no --sample); the
-freeze record docs/C5_FREEZE_RECORD.md exists, has status "frozen", holds no TODO and records
+freeze record of the gateway being run (LiteLLM: docs/C5_FREEZE_RECORD_LITELLM.md, chosen by
+freeze.record_path) exists, names that gateway, has status "frozen", holds no TODO and records
 the current tree's hashes; --wheel names a readable file with the recorded SHA-256;
 --network-disconnected is given; and the C5 preflight passes.
 
@@ -63,7 +64,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNS_ROOT = ROOT / "runs" / "c5"
 BANNER = hd.BANNER
 OF_RECORD_BANNER = hd.OF_RECORD_BANNER
-FREEZE_RECORD = fz.FREEZE_RECORD
+GATEWAY = "litellm"                                  # the gateway this runner runs; its freeze record is chosen by it
 
 DRY_RUN_REPS = 1
 OF_RECORD_REPS = 3
@@ -721,9 +722,21 @@ async def run_trial(item: PlanItem, session: Session, run_id: str, banner: str =
     }
 
 
+def _elapsed(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+
+
+def progress_line(done: int, total: int, elapsed_s: float, row: Mapping) -> str:
+    """One line per finished trial. Printing only: it reads the row and changes nothing."""
+    t = row["trial"]
+    return (f"[{done}/{total}] {_elapsed(elapsed_s)} elapsed  {t['seam']}/{t['config_variant']}/{t['timeout_variant']} "
+            f"{t['mode']} {t['payload_id']} -> {row['labels'][str(THRESHOLDS_S[-1])]['primary']}")
+
+
 async def run_plan(plan: Sequence[PlanItem], session: Session, run_dir: Path, run_id: str,
                    out: Callable[[str], None] = print, resume: int = 0,
-                   attempts: Optional[Counter] = None, banner: str = BANNER) -> dict:
+                   attempts: Optional[Counter] = None, banner: str = BANNER, progress: bool = True) -> dict:
     """Run every trial in order and append its row under run_dir.
 
     Before each trial an attempt record goes to attempts.jsonl, so a resume knows which
@@ -735,7 +748,8 @@ async def run_plan(plan: Sequence[PlanItem], session: Session, run_dir: Path, ru
     review_labels: Counter = Counter()
     review_rules: Counter = Counter()
     reruns: Counter = Counter()
-    for item in plan:
+    started = session.clock()
+    for done, item in enumerate(plan, 1):
         # LL-J: a fresh proxy for every trial, because the judge call goes through the Router and
         # its cooldown state (in memory, per process) would otherwise leak between trials.
         await session.ensure_config(item.config_key(), fresh=restart_per_trial(item.seam))
@@ -755,6 +769,8 @@ async def run_plan(plan: Sequence[PlanItem], session: Session, run_dir: Path, ru
             review_labels[row["review_label"]] += 1
         if row["review_rule"] is not None:
             review_rules[row["review_rule"]] += 1
+        if progress:                                                 # after the row is written; printing only
+            out(progress_line(done, len(plan), session.clock() - started, row))
     summary = {"kind": "summary", "banner": banner, "resume": resume, "trials": len(plan),
                "primary_at_last_threshold": dict(counts),
                "review_labels": dict(sorted(review_labels.items())),       # O-9, beside the frozen labels
@@ -884,13 +900,17 @@ def of_record_gate(args: argparse.Namespace) -> Tuple[Optional[str], dict]:
     """(refusal, evidence). A run of record needs every condition; the first unmet one is the refusal."""
     if args.sample:
         return "a run of record uses the full plan (--sample is dry run only)", {}
-    if not Path(FREEZE_RECORD).exists():
-        return f"freeze record missing: {FREEZE_RECORD}", {}
     try:
-        record = fz.load_record(FREEZE_RECORD)
+        record_file = fz.record_path(GATEWAY)            # the record of the gateway being run
+    except fz.FreezeError as e:
+        return str(e), {}
+    if not Path(record_file).exists():
+        return f"freeze record missing: {record_file}", {}
+    try:
+        record = fz.load_record(record_file)
     except fz.FreezeError as e:
         return f"freeze record unreadable: {e}", {}
-    problems = fz.check_record(record, fz.current_state(build_plan(OF_RECORD_REPS)))
+    problems = fz.check_record(record, fz.current_state(build_plan(OF_RECORD_REPS)), gateway=GATEWAY)
     if problems:
         return "freeze record does not permit a run of record: " + "; ".join(problems[:4]) + \
             (f" (+{len(problems) - 4} more)" if len(problems) > 4 else ""), {}
@@ -918,7 +938,7 @@ def of_record_gate(args: argparse.Namespace) -> Tuple[Optional[str], dict]:
     pre = run_preflight()
     if not pre.get("passed"):
         return f"preflight failed: {pre.get('failed')}", {}
-    return None, {"freeze_record_sha256": fz.record_sha256(FREEZE_RECORD), "wheel_sha256": wheel_sha,
+    return None, {"freeze_record_sha256": fz.record_sha256(record_file), "wheel_sha256": wheel_sha,
                   "preflight": pre, "installed": installed}
 
 

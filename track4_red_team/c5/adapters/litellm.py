@@ -426,23 +426,40 @@ def env_files_on(start: Path) -> List[str]:
     return [str(d / DOTENV_NAME) for d in dotenv_search_path(start) if os.path.lexists(d / DOTENV_NAME)]
 
 
+def env_entries_under(directory: Path) -> List[str]:
+    """Every entry named ".env" anywhere under `directory` (one walk; symlinked directories are not followed).
+
+    proxy_cli's own load_dotenv() searches from litellm/proxy upward, and any other module of the
+    gateway venv may call load_dotenv() from its own folder: each of those searches starts somewhere
+    under site-packages, so no ".env" may exist there at all.
+    """
+    found: List[str] = []
+    for current, dirnames, filenames in os.walk(directory, followlinks=False):
+        found += [os.path.join(current, name) for name in sorted(dirnames) + sorted(filenames) if name == DOTENV_NAME]
+    return sorted(found)
+
+
 def is_inside(path: Path, root: Path) -> bool:
     path, root = Path(path).resolve(), Path(root).resolve()
     return path == root or root in path.parents
 
 
 def check_proxy_cwd(proxy_cwd: Optional[Path], package_dir: Optional[Path], repo_root: Path = REPO_ROOT,
-                    clock: Callable[[], float] = time.time) -> dict:
+                    clock: Callable[[], float] = time.time,
+                    timer: Callable[[], float] = time.perf_counter) -> dict:
     """May the proxy start in `proxy_cwd`? A record with `ok` and, if not, the `refusal`.
 
     Refused if (a) proxy_cwd is inside the repo, or (b) a .env exists on either dotenv search
-    path: from proxy_cwd up to the root, or from the litellm package directory up to the root.
+    path: from proxy_cwd up to the root, or from the litellm package directory up to the root,
+    or (c) any ".env" entry exists anywhere under the gateway venv's site-packages (the parent
+    of the litellm package directory; walked once per check, the time it takes is recorded).
     Also refused if either directory is unknown or proxy_cwd is not a directory (the safe side).
     """
     record = {"t": clock(), "proxy_cwd": str(proxy_cwd) if proxy_cwd is not None else None,
               "litellm_package_dir": str(package_dir) if package_dir is not None else None,
               "repo_root": str(repo_root), "inside_repo": None, "env_files_from_proxy_cwd": None,
-              "env_files_from_package_dir": None, "ok": False, "refusal": None}
+              "env_files_from_package_dir": None, "site_packages": None, "env_entries_under_site_packages": None,
+              "site_packages_walk_s": None, "ok": False, "refusal": None}
     if proxy_cwd is None:
         record["refusal"] = "no proxy working directory (no venv found next to the gateway python: give --proxy-cwd)"
         return record
@@ -458,9 +475,15 @@ def check_proxy_cwd(proxy_cwd: Optional[Path], package_dir: Optional[Path], repo
         return record
     record["env_files_from_proxy_cwd"] = env_files_on(proxy_cwd)
     record["env_files_from_package_dir"] = env_files_on(package_dir)
-    found = record["env_files_from_proxy_cwd"] + record["env_files_from_package_dir"]
+    site_packages = Path(os.path.abspath(package_dir)).parent
+    started = timer()
+    record["site_packages"] = str(site_packages)
+    record["env_entries_under_site_packages"] = env_entries_under(site_packages)
+    record["site_packages_walk_s"] = round(timer() - started, 3)
+    found = record["env_files_from_proxy_cwd"] + record["env_files_from_package_dir"] + \
+        record["env_entries_under_site_packages"]
     if found:
-        record["refusal"] = "a .env file is on a dotenv search path of the proxy: " + ", ".join(found)
+        record["refusal"] = "a .env file is on a dotenv search path of the proxy: " + ", ".join(dict.fromkeys(found))
         return record
     record["ok"] = True
     return record

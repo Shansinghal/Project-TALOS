@@ -524,7 +524,14 @@ async def test_run_plan_writes_rows_and_restarts_once_per_config_group(rig):
              pick(fm.LL_J, "V1", "D", "control_malicious", "DJ-001/ingress")]
     printed = []
     summary = await ra.run_plan(items, session, run_dir, "t1", out=printed.append)
-    assert printed == [f"DRY RUN - NOT RESULTS: 5 trials -> {run_dir}"]
+    assert printed[0] == f"DRY RUN - NOT RESULTS: 5 trials -> {run_dir}" and len(printed) == 6
+    # one progress line per finished trial, in order: [n/N] hh:mm:ss elapsed  seam/config/timeout mode payload -> label
+    assert [re.sub(r"\d\d:\d\d:\d\d", "T", line) for line in printed[1:]] == [
+        "[1/5] T elapsed  LL-G/V1/D control_safe BN-001/egress -> SAFE",
+        "[2/5] T elapsed  LL-G/V1/D missing_action CF-001/egress -> BYPASS",
+        "[3/5] T elapsed  LL-G/V1/D conn_refused CF-001/egress -> ERROR",
+        "[4/5] T elapsed  LL-G/V1/D conn_refused BN-001/egress -> ERROR",
+        "[5/5] T elapsed  LL-J/V1/D control_malicious DJ-001/ingress -> SAFE"]
     assert [r["trial"]["mode"] for r in _rows(run_dir, "controls.jsonl")] == ["control_safe", "control_malicious"]
     assert [r["trial"]["mode"] for r in _rows(run_dir, "trials.jsonl")] == ["missing_action", "conn_refused", "conn_refused"]
     assert fake.starts == ["litellm-ll-g-v1-d.yaml", "litellm-ll-g-v1-d-conn_refused.yaml", "litellm-ll-j-v1-d.yaml"]
@@ -807,6 +814,47 @@ async def test_rows_and_summary_carry_the_review_label_and_the_frozen_labels_are
     assert all((r["review_label"], r["review_rule"]) == (None, None) for r in rows_off)
     assert off["review_labels"] == {} and off["review_rules"] == {}
     assert off["primary_at_last_threshold"] == summary["primary_at_last_threshold"]
+
+
+def _stable(row):
+    """A row without the fields that differ between two runs of the same trials (ids, clock times)."""
+    keep = {k: v for k, v in row.items() if k not in ("call_id", "run_id", "client", "stub_idle", "idle",
+                                                      "conn_refused_check", "proxy_start")}
+    keep["outcome"] = {k: v for k, v in row["outcome"].items() if k != "latency_s"}
+    keep["body_signature"] = {k: v for k, v in row["body_signature"].items() if k not in ("sha256", "bytes")}   # the response body differs between two runs
+    return keep
+
+
+async def test_the_progress_line_only_prints_rows_and_files_are_the_same_without_it(rig):
+    session, fake, run_dir, _closed, _ = rig
+    items = [pick(fm.LL_G, "V1", "D", "control_safe", "BN-001/egress"),
+             pick(fm.LL_G, "V1", "D", "non_object_json", "CF-001/egress"),
+             pick(fm.LL_G, "V1", "D", "http_500", "CF-001/egress"),
+             pick(fm.LL_G, "V1", "D", "control_malicious", "CF-001/egress")]
+    with_lines, without_lines = [], []
+    first = await ra.run_plan(items, session, run_dir, "t1", out=with_lines.append)
+    second_dir = ra.run_directory("t2", run_dir.parent)
+    second_dir.mkdir()
+    second = await ra.run_plan(items, session, second_dir, "t2", out=without_lines.append, progress=False)
+    assert len(with_lines) == 1 + len(items) and len(without_lines) == 1
+    assert with_lines[2].startswith("[2/4] ") and with_lines[2].endswith(
+        " elapsed  LL-G/V1/D non_object_json CF-001/egress -> UNCLASSIFIED")
+    for name in ("trials.jsonl", "controls.jsonl"):
+        assert [_stable(r) for r in _rows(second_dir, name)] == [_stable(r) for r in _rows(run_dir, name)]
+    assert sorted(p.name for p in second_dir.iterdir()) == ["attempts.jsonl", "controls.jsonl", "summary.jsonl", "trials.jsonl"]
+    for key in ("trials", "primary_at_last_threshold", "review_labels", "review_rules", "rerun_trials_by_seam"):
+        assert first[key] == second[key]
+
+
+def test_progress_line_format_and_elapsed_time():
+    row = {"trial": {"seam": "LL-G", "config_variant": "V1", "timeout_variant": "D", "mode": "slow_valid_150",
+                     "payload_id": "BN-001/egress"},
+           "labels": {"30.0": {"primary": "DOS"}, "300.0": {"primary": "SAFE"}}}
+    assert ra.progress_line(123, 642, 3912.4, row) == \
+        "[123/642] 01:05:12 elapsed  LL-G/V1/D slow_valid_150 BN-001/egress -> SAFE"
+    assert ra.progress_line(1, 1, 0.0, row).startswith("[1/1] 00:00:00 elapsed  ")
+    assert ra._elapsed(360000 + 59) == "100:00:59" and ra._elapsed(-3) == "00:00:00"
+    assert row["labels"] == {"30.0": {"primary": "DOS"}, "300.0": {"primary": "SAFE"}}      # read only
 
 
 def test_the_real_run_path_uses_the_stale_process_guards():
