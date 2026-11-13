@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.c5.test_freeze import gate  # noqa: F401  (a fixture)
+from tests.c5.test_freeze import TEMPLATE_PATH, gate  # noqa: F401  (gate is a fixture)
 from tests.c5.test_run_audit import pick, rig, _rows  # noqa: F401  (rig is a fixture)
 from track4_red_team.c5 import fault_modes as fm
 from track4_red_team.c5 import freeze as fz
@@ -379,7 +379,9 @@ def test_resume_takes_its_plan_from_the_header(run, tmp_path):
                            "or --run-id"]
 
 
-def test_resume_of_an_unknown_or_mismatched_run_is_refused(run, tmp_path):
+def test_resume_of_an_unknown_or_mismatched_run_is_refused(run, tmp_path, monkeypatch):
+    # the real record is frozen since 2026-11-13: the gate is given the template as it was before the freeze
+    monkeypatch.setitem(fz.FREEZE_RECORDS, "litellm", TEMPLATE_PATH)
     root, run_dir = run
     printed = []
     assert ra.main(["--resume", "nope"], out=printed.append, runs_root=root) == 2

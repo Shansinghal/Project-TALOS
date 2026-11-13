@@ -70,7 +70,10 @@ def test_compare_state_names_every_difference():
 
 # --- the record file -----------------------------------------------------------------------------------
 
-TEMPLATE = fz.load_record(fz.record_path("litellm"))
+# The record as it was before the freeze (a byte copy taken on 2026-11-13, when it was still a template).
+# The template tests below read this fixture, not the real record.
+TEMPLATE_PATH = ROOT / "tests" / "c5" / "fixtures" / "C5_FREEZE_RECORD_LITELLM_TEMPLATE.md"
+TEMPLATE = fz.load_record(TEMPLATE_PATH)
 
 
 def test_the_record_is_a_template_with_no_hash_from_this_machine():
@@ -124,6 +127,54 @@ def test_check_record_refuses_the_template():
     assert any("TODO value(s)" in p for p in problems)
     assert "state is not recorded" not in problems and any("files (not recorded)" in p for p in problems)
     assert "gateway/wheel_sha256 is not a SHA-256" in problems
+
+
+# --- the frozen LiteLLM record (frozen 2026-11-13; these tests read the real record) ------------------
+
+def _frozen_record():
+    return fz.load_record(fz.record_path("litellm"))
+
+
+def _is_sha256(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def test_the_litellm_record_is_frozen_and_holds_no_todo():
+    record = _frozen_record()
+    assert record["status"] == "frozen" == fz.FROZEN_STATUS
+    assert record["frozen_on"] == "2026-11-13"
+    assert fz.find_todos(record) == []
+
+
+def test_the_frozen_record_names_the_gateway_wheel_and_versions():
+    gateway = _frozen_record()["gateway"]
+    assert gateway["name"] == "litellm"
+    assert gateway["version"] == "1.108.2"
+    assert gateway["wheel_filename"] == "litellm-1.108.2-cp310-abi3-win_amd64.whl"
+    assert gateway["wheel_sha256"] == "8b29865e28558e396de2365cf7791d253532b448d9a9e1aaf4efcbb0c0223feb"
+    assert gateway["litellm_enterprise_version"] == "0.1.79.post1"
+
+
+def test_every_frozen_state_value_is_a_lower_case_sha256():
+    state = _frozen_record()["state"]
+    assert set(state) == {"files", "fault_table_sha256", "payload_set_sha256", "trial_list_sha256"}
+    assert _is_sha256(state["fault_table_sha256"]) and _is_sha256(state["payload_set_sha256"])
+    assert state["files"] and all(_is_sha256(v) for v in state["files"].values())
+    assert set(state["trial_list_sha256"]) == {"LL-G", "LL-J"}
+    assert all(_is_sha256(v) for v in state["trial_list_sha256"].values())
+    assert not _is_sha256("A" * 64) and not _is_sha256("a" * 63) and not _is_sha256("TODO")
+
+
+@pytest.mark.parametrize("decision", ["sessions", "power", "sleep_or_power_loss_flag", "D-21"])
+def test_the_frozen_record_holds_the_run_of_record_decisions(decision):
+    value = _frozen_record()["decisions"][decision]
+    assert isinstance(value, str) and value.strip()
+
+
+def test_the_frozen_record_permits_a_run_of_record_on_this_tree():
+    """A later change to any frozen file fails this test until the record gets a dated amendment."""
+    record = _frozen_record()
+    assert fz.check_record(record, fz.current_state(ra.build_plan(ra.OF_RECORD_REPS)), gateway="litellm") == []
 
 
 def test_find_todos_and_wrap_round_trip(tmp_path):

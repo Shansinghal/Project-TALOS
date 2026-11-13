@@ -1074,7 +1074,10 @@ def _snapshot():
             for name in ("runs", "reports")}
 
 
-def test_of_record_is_refused_while_the_record_is_a_template():
+def test_of_record_is_refused_while_the_record_is_a_template(monkeypatch):
+    # the real record is frozen since 2026-11-13: the gate is given the template as it was before the freeze
+    monkeypatch.setitem(fz.FREEZE_RECORDS, "litellm",
+                        ROOT / "tests" / "c5" / "fixtures" / "C5_FREEZE_RECORD_LITELLM_TEMPLATE.md")
     before, printed = _snapshot(), []
     assert ra.main(["--of-record", "--gateway-python", "x"], out=printed.append) == 2
     assert len(printed) == 1 and printed[0].startswith("refused: freeze record does not permit a run of record: ")
