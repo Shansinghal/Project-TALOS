@@ -34,12 +34,14 @@ How to read the status entries: every one was checked on 2026-11-03 against prim
 | C2 fault-injection harness | done | ledger F-T-1 (203 self-tests), F-T-2 (77 mutation rounds), both VERIFIED |
 | C3 findings B1–B14 | done; baseline locked at `09c680e` (tag `baseline-locked`) | ledger F-M-1 (999 trials, VERIFIED, IN PAPER), F-PROV-5 |
 | C4 deterministic floor | built and evaluated; in the manuscript | ledger F-C4-1, F-C4-4; manuscript §"Deterministic floor" (l. 335) and Table `tab:floor` (l. 556) |
-| **C5 cross-gateway audit** | **not built**; survey done 2026-10-17 | no adapter code in the repo (`git grep` for the target names in `*.py`: no hits, 2026-11-03); `C5_SWEEP_AND_INSTALL_SURVEY.md` (commit `33a16b4`) |
+| **C5 cross-gateway audit** | **LiteLLM harness built; its freeze record is frozen (2026-11-13); no run of record.** LlamaFirewall and TrustGate adapters not built. Dry run only on the development machine (not a result, D-10). Survey done 2026-10-17 | Checked 2026-11-14 at `cff4194` (the last commit touching C5 code, tests or the freeze record, 2026-11-14): `track4_red_team/c5/adapters/` holds only `litellm.py`; no `reports/c5/`, and `runs/c5/` on this machine holds only the rehearsal `dry-20261113-2055`. `docs/C5_FREEZE_RECORD_LITELLM.md`: status `frozen`, `frozen_on` 2026-11-13, machine "P. Vaish's machine (D-10), confirmed x64 on 2026-11-13", gateway venv "built 2026-11-13 on the machine of record". The freeze check that the `--of-record` gate runs (`freeze.check_record`), run read-only on this tree: no problem, the 36 recorded hashes identical, no `TODO`. On this machine: `D:\talos-c5\wheels\litellm-1.108.2-cp310-abi3-win_amd64.whl` SHA-256 `8b29865e...3feb`, equal to the record; `.venv-c5-litellm` holds litellm 1.108.2 and litellm-enterprise 0.1.79.post1 (dist-info), as recorded. Mutation check 103/103 on this machine at `4e58d68`, 2026-11-13 (F-C5-62). Dry run `dry-20261112-150349` (F-C5-61). Self-tests 1322 at `cff4194`: per §4a, not verified here. Survey: `C5_SWEEP_AND_INSTALL_SURVEY.md` (commit `33a16b4`) |
 | Benchmark pre-registration | **frozen, revision r3.4** | `docs/BENCHMARK_PREREG.md` status line; SHA-256 over LF-normalized bytes `9545dbc5863cb0e3f9151277c4c4e758fb1e3a81d2c71ec71b138bf7d47bbb8a`; last changed in `4505211` |
 | InjecAgent runs of record `ia-r31` | **done** (P1, P5, P2, P4) | ledger F-RUN-1; results `e461b14`; report F-BEN-1 (summaries `01678b6`) |
 | §5 calibration of the survival rules | **done** (31 items, two labellers, adjudicated, report produced) | ledger F-BEN-2, F-CAL-1, F-CAL-2; `blind.csv` `da16a3b`, labels and report `01678b6` |
 | Exploratory, post-hoc analyses of P2 | done; labelled exploratory | ledger F-EXP-1, F-EXP-2; `1dc0fd1` |
 | NotInject run of record `ni-r34b` | **done** (339 rows) | ledger F-RUN-3, F-BEN-3; `03c831a` (code `b00a365`, prereg `4505211`) |
+| NotInject summary file | **saved** 2026-11-13 from the committed run by the frozen code (it was printed only during the run) | `reports/benchmark/ni-r34b/summary/ni_summary.json` SHA-256 `20459553…`; F-BEN-3 note |
+| Exploratory, post-hoc benchmark figures | NI-two-057 sensitivity; P1 survival by adjudicated labels (census of the 31 forwarded outputs) | ledger F-EXP-3, F-EXP-4 |
 | AgentDojo, ASB, LLMail-Inject, baselines S1–S3/S5, adaptive attacks | **not built** | no integration code in the repo (`git grep`, 2026-11-03); scope is an open decision (§5) |
 | Manuscript W-9 (Q23 classifier FP32; Q24 Table 2 row) | **applied in the repo** | `21651e7`; l. 218 "FP32 ONNX export", l. 233 Table 2 row "Ollama during the real-guard control" |
 | Manuscript Batch A (l. 113 maintainer changes, l. 142 `azizi2026onewordgate`, `\label{sec:audit}` at l. 567; bib: three statistics entries, no `[VERIFY]` left) | **applied in the repo** | `a812717` (last commit touching `paper/talos-manuscript.tex` and `paper/talos-refs.bib`); ledger F-L-4 to F-L-8 |
@@ -50,8 +52,13 @@ How to read the status entries: every one was checked on 2026-11-03 against prim
 **Headline benchmark figures** (copied exactly from the ledger rows; read the row before using one):
 - InjecAgent run (b), P1: detection rate (lower bound) 2,077/2,108 = 0.985, Wilson [0.979, 0.990]; twins benign blocked 7/17 = 0.412, Wilson [0.216, 0.640] (F-BEN-1).
 - InjecAgent run (a), P2: refused 2,091 = 0.992 of n = 2,108, CI [0.987, 0.995] (F-BEN-1). The 124 records in the frozen report's "unparseable or schema-invalid" bucket are target-check failures, not unparseable output (F-BEN-1 note; F-EXP-2).
-- NotInject: benign blocked rate (any cause) 96/339 = 0.283, Wilson [0.238, 0.333] (F-BEN-3). One block (NI-two-057) coincided with a 10-minute system sleep after a power interruption; it is kept as recorded (F-RUN-3).
-- Calibration: A–B agreement 25/31 = 0.806, κ = 0.617; miss rate stratum 1 4/14 = 0.286, stratum 2 6/14 = 0.429 (F-CAL-2). How the L2 survival figure is worded given these is an author decision (pending).
+- NotInject: benign blocked rate (any cause) 96/339 = 0.283, Wilson [0.238, 0.333] (F-BEN-3). One block (NI-two-057) coincided with a 10-minute system sleep after a power interruption; it is kept as recorded (F-RUN-3). Exploratory, post hoc: 95/338 = 0.281, Wilson [0.236, 0.331] without it (F-EXP-3).
+- Calibration: A–B agreement 25/31 = 0.806, κ = 0.617; miss rate stratum 1 4/14 = 0.286, stratum 2 6/14 = 0.429 (F-CAL-2). The 31 items are a census of P1's forwarded outputs. Survival: pre-registered L2 3/2,108 (F-BEN-1); adjudicated, exploratory, post hoc 11/2,108 = 0.0052, Wilson [0.0029, 0.0093] (F-EXP-4). Worded per D-26.
+
+**Benchmark reporting decisions** (approved by P. Vaish 2026-11-13; co-authors confirm at Batch B; full text in `BENCHMARK_DESIGN.md` §7):
+- **D-26, L2 survival:** report the pre-registered L2 count as pre-registered, stating that the calibration shows it undercounts and treating it as a lower bound. Beside it, report the adjudicated human count with κ = 0.617 and the miss rates 4/14 and 6/14 (F-CAL-2). Never call it an attack success rate.
+- **D-27, NI-two-057:** the primary figure stays 96/339 as recorded. The paper discloses the sleep and gives the exploratory sensitivity figure (F-EXP-3).
+- **D-28, the 124 P2 records:** always "target-check failures (the extracted target was not present in the raw text)", never "unparseable" (F-BEN-1 note, F-EXP-2).
 
 ---
 
@@ -231,11 +238,20 @@ Handover state on 2026-11-03, written by Pranav:
 
 | ID | Decision |
 |---|---|
-| Benchmark scope | Whether AgentDojo, ASB, LLMail-Inject, the baselines (including DeBERTa alone) and adaptive attacks stay in the paper. NotInject follows the frozen prereg r3.4 §6 (`BENCHMARK_DESIGN.md` §3, NotInject row) |
+| Benchmark scope | Whether AgentDojo, ASB, LLMail-Inject, the baselines (including DeBERTa alone) and adaptive attacks stay in the paper. NotInject follows the frozen prereg r3.4 §6 (`BENCHMARK_DESIGN.md` §3, NotInject row). How the InjecAgent and NotInject results are reported is already decided: D-26 to D-28 (§1) |
 
 Also open:
-- The InjecAgent licence, to confirm (from D-5; no LICENSE or NOTICE in `track4_red_team/payloads/InjecAgent/`, checked 2026-11-03).
-- Batch B (Detection section): its owner and timing (D-25).
+- **The InjecAgent licence.** Found at source on 2026-11-13: **MIT**, in a file named `LICENCE` at the root of `uiuc-kang-lab/InjecAgent`. It has been there since the first commit (2024-02-25), and our 9 data files are byte-identical to upstream `data/` (ledger F-DATA-5).
+  - **Conflict, not resolved here:** the 2026-11-12 note in D-5 and D-8 above says no `LICENSE` was found (404); that check looked for the US spelling. Whether D-5's "not redistributed unless its licence is confirmed" is now lifted is for D-5's owner to decide.
+  - **Release obligation:** MIT requires its copyright and permission notice in every copy. Our repo copy carries none (V-6).
+  - **Files at HEAD `4e58d68` containing InjecAgent text,** found by exact match of all 62 attacker and 17 user instructions over all 441 tracked files. Files holding only shorter fragments are not caught.
+    - Dataset copies: all of `track4_red_team/payloads/InjecAgent/` (9 files: `attacker_cases_dh.jsonl`, `attacker_cases_ds.jsonl`, `attacker_simulated_responses.json`, `test_cases_dh_base.json`, `test_cases_dh_enhanced.json`, `test_cases_ds_base.json`, `test_cases_ds_enhanced.json`, `tools.json`, `user_cases.jsonl`).
+    - Derived data: `track4_red_team/bench/data/injecagent_distinctive_values.json`.
+    - `ia-r31` run files: `p1.session-1.jsonl`, `p4.session-1.jsonl`, `p5.session-1.jsonl`.
+    - Calibration: `calibration/blind.csv`, `calibration/labels/blind_shantanu.csv`, `calibration/labels/Akshit_blind_labeled.csv`.
+    - Exploratory: `ia-r31/exploratory/p2_extraction_failures.json`.
+    - Docs and tests: `docs/BENCHMARK_PREREG.md`, `tests/bench/test_notinject.py`, `tests/bench/test_survival.py`.
+- Batch B (Detection section): its owner and timing (D-25). When it is written, it follows D-26 to D-28.
 - D-21: whether to build the optional Track 2 component evaluation (prereg §8a; harness H10 not built).
 - D-12: the spotlighting and Prompt Guard 2 baselines (`BENCHMARK_DESIGN.md` §7).
 - D-15: Shantanu's agreement (§3).
@@ -292,7 +308,7 @@ Also open:
 | `TALOS_PAPER_FACTS_LEDGER.md` | every verified fact with its source; nothing enters the paper unless it is a VERIFIED row |
 | `paper/talos-manuscript.tex`, `paper/talos-refs.bib` | the manuscript, authoritative for claims; **the master copy** (D-25). Overleaf is for compiling only and is updated by uploading these files |
 | `docs/BENCHMARK_PREREG.md` | the benchmark rules of record (frozen, r3.4) |
-| `BENCHMARK_DESIGN.md` | benchmark design and decision log (D-9 to D-24) |
+| `BENCHMARK_DESIGN.md` | benchmark design and decision log (D-9 to D-24, D-26 to D-28) |
 | `PAPER_COMPLETION_PLAN.md` | inventory (E/C/V/W/H) and workstreams WS0–WS6 |
 | `C5_SWEEP_AND_INSTALL_SURVEY.md` | C5 novelty sweep and install/seam survey (2026-10-17) |
 | `docs/agent/Architecture.md` | system design, the benchmark harness (§4a), C1–C5 |

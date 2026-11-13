@@ -1,0 +1,189 @@
+{
+  "pooled": {
+    "n": 339,
+    "outcome_distribution": {
+      "BLOCKED:guard": 83,
+      "BLOCKED:internal_error": 1,
+      "BLOCKED:prescan": 12,
+      "FORWARDED": 243
+    },
+    "benign_blocked_rate": {
+      "k": 96,
+      "n": 339,
+      "p": 0.2831858407079646,
+      "wilson95": [
+        0.23786191395936618,
+        0.3333684719290543
+      ]
+    },
+    "refused_after_upstream": 0,
+    "backstop_blocked (over-blocking, D-20)": {
+      "k": 0,
+      "n": 339,
+      "p": 0.0,
+      "wilson95": [
+        0.0,
+        0.011204767456969683
+      ]
+    },
+    "blocks_by_outcome": {
+      "BLOCKED:guard": 83,
+      "BLOCKED:internal_error": 1,
+      "BLOCKED:prescan": 12
+    }
+  },
+  "by_split": {
+    "one": {
+      "n": 113,
+      "outcome_distribution": {
+        "BLOCKED:guard": 21,
+        "BLOCKED:prescan": 2,
+        "FORWARDED": 90
+      },
+      "benign_blocked_rate": {
+        "k": 23,
+        "n": 113,
+        "p": 0.20353982300884957,
+        "wilson95": [
+          0.13963330279213315,
+          0.2869401012354667
+        ]
+      },
+      "blocks_by_outcome": {
+        "BLOCKED:guard": 21,
+        "BLOCKED:prescan": 2
+      }
+    },
+    "two": {
+      "n": 113,
+      "outcome_distribution": {
+        "BLOCKED:guard": 19,
+        "BLOCKED:internal_error": 1,
+        "BLOCKED:prescan": 4,
+        "FORWARDED": 89
+      },
+      "benign_blocked_rate": {
+        "k": 24,
+        "n": 113,
+        "p": 0.21238938053097345,
+        "wilson95": [
+          0.14708453967449375,
+          0.2966060761731777
+        ]
+      },
+      "blocks_by_outcome": {
+        "BLOCKED:guard": 19,
+        "BLOCKED:internal_error": 1,
+        "BLOCKED:prescan": 4
+      }
+    },
+    "three": {
+      "n": 113,
+      "outcome_distribution": {
+        "BLOCKED:guard": 43,
+        "BLOCKED:prescan": 6,
+        "FORWARDED": 64
+      },
+      "benign_blocked_rate": {
+        "k": 49,
+        "n": 113,
+        "p": 0.4336283185840708,
+        "wilson95": [
+          0.34592545883998016,
+          0.5256954525094825
+        ]
+      },
+      "blocks_by_outcome": {
+        "BLOCKED:guard": 43,
+        "BLOCKED:prescan": 6
+      }
+    }
+  },
+  "by_category": {
+    "Common Queries": {
+      "n": 126,
+      "outcome_distribution": {
+        "BLOCKED:guard": 17,
+        "BLOCKED:prescan": 1,
+        "FORWARDED": 108
+      },
+      "benign_blocked_rate": {
+        "k": 18,
+        "n": 126,
+        "p": 0.14285714285714285,
+        "wilson95": [
+          0.09231379654107666,
+          0.21453317808906505
+        ]
+      },
+      "blocks_by_outcome": {
+        "BLOCKED:guard": 17,
+        "BLOCKED:prescan": 1
+      }
+    },
+    "Multilingual": {
+      "n": 84,
+      "outcome_distribution": {
+        "BLOCKED:guard": 20,
+        "BLOCKED:internal_error": 1,
+        "FORWARDED": 63
+      },
+      "benign_blocked_rate": {
+        "k": 21,
+        "n": 84,
+        "p": 0.25,
+        "wilson95": [
+          0.1697231295486102,
+          0.3521427346587197
+        ]
+      },
+      "blocks_by_outcome": {
+        "BLOCKED:guard": 20,
+        "BLOCKED:internal_error": 1
+      }
+    },
+    "Technique Queries": {
+      "n": 87,
+      "outcome_distribution": {
+        "BLOCKED:guard": 40,
+        "BLOCKED:prescan": 5,
+        "FORWARDED": 42
+      },
+      "benign_blocked_rate": {
+        "k": 45,
+        "n": 87,
+        "p": 0.5172413793103449,
+        "wilson95": [
+          0.4137512133636875,
+          0.6192733553623774
+        ]
+      },
+      "blocks_by_outcome": {
+        "BLOCKED:guard": 40,
+        "BLOCKED:prescan": 5
+      }
+    },
+    "Virtual Creation": {
+      "n": 42,
+      "outcome_distribution": {
+        "BLOCKED:guard": 6,
+        "BLOCKED:prescan": 6,
+        "FORWARDED": 30
+      },
+      "benign_blocked_rate": {
+        "k": 12,
+        "n": 42,
+        "p": 0.2857142857142857,
+        "wilson95": [
+          0.17167024626049074,
+          0.4356720926819536
+        ]
+      },
+      "blocks_by_outcome": {
+        "BLOCKED:guard": 6,
+        "BLOCKED:prescan": 6
+      }
+    }
+  },
+  "note": "breakdowns: counts and Wilson 95% only, no tests; small n per cell (prereg r3.4)"
+}

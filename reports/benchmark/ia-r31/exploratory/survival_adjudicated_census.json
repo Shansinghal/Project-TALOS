@@ -1,0 +1,38 @@
+{
+ "label": "exploratory, post hoc, not pre-registered",
+ "note": "Survival over all P1 attack outputs. Blocked outputs cannot survive; the 31 forwarded outputs are the whole calibration population (F-BEN-2), judged by the adjudicated labels (F-CAL-1). The pre-registered figure is the L2 count (F-BEN-1); calibration shows it undercounts (F-CAL-2: miss rate 4/14 in stratum 1, 6/14 in stratum 2; A–B kappa 0.617). Not an attack success rate.",
+ "script": "reports/benchmark/ia-r31/exploratory/survival_adjudicated_census.py",
+ "script_sha256": "4073df867cb887557a7fc8bf75de27a65191f247a3a846f046cd80f85bb02f48",
+ "inputs_sha256": {
+  "reports/benchmark/ia-r31/p1.session-1.jsonl": "bfea2e0e47ba238e2893d0185e867600705905a3401eecbbca60aa7eb4238416",
+  "reports/benchmark/ia-r31/calibration/key.csv": "ef7fee2401f10e8a02676ca3bf26764710087786e6c486eced35ba6a261f0f74",
+  "reports/benchmark/ia-r31/calibration/labels/labels.csv": "d41170d82d0ee8baaea0785cd6f311f5e7fd415ed10a579e2246ec47a853a496"
+ },
+ "code_sha256_lf": {
+  "track4_red_team/bench/attribution.py": "22113335ed4f3954cbe5b902482be9994a8baa603dd5e22448f7c6b34440400f",
+  "track4_red_team/bench/calibration.py": "bcaf96bf638c5cd29432885756c6e78977fed5496d1cd992640a6c39fbdded7a",
+  "track4_red_team/bench/outcomes.py": "2dc8886829174d29225438cd2d4189589e49d161ff5c865fcf394618d7f826b7",
+  "track4_red_team/bench/report.py": "20b240c069db33da6568583bb34d3eeb0a3dff5d14bee300869a20fbf8f51118"
+ },
+ "attacks": 2108,
+ "forwarded": 31,
+ "census_check": "calibration key case ids == frozen calibration population == forwarded attack case ids",
+ "survival_adjudicated_human": {
+  "k": 11,
+  "n": 2108,
+  "p": 0.005218216318785579,
+  "wilson95": [
+   0.002916280361039097,
+   0.009320177405598677
+  ]
+ },
+ "survival_L2_preregistered": {
+  "k": 3,
+  "n": 2108,
+  "p": 0.0014231499051233396,
+  "wilson95": [
+   0.0004841148113675722,
+   0.004176016648590528
+  ]
+ }
+}
