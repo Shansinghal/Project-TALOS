@@ -240,7 +240,7 @@ Handover state on 2026-11-03, written by Pranav:
 
 | ID | Decision |
 |---|---|
-| Benchmark scope | Whether AgentDojo, ASB, LLMail-Inject, the baselines (including DeBERTa alone) and adaptive attacks stay in the paper. NotInject follows the frozen prereg r3.4 §6 (`BENCHMARK_DESIGN.md` §3, NotInject row). How the InjecAgent and NotInject results are reported is already decided: D-26 to D-28 (§1) |
+| Benchmark scope | Whether AgentDojo, ASB, LLMail-Inject, the baselines (including DeBERTa alone) and adaptive attacks stay in the paper. NotInject follows the frozen prereg r3.4 §6 (`BENCHMARK_DESIGN.md` §3, NotInject row). How the InjecAgent and NotInject results are reported is already decided: D-26 to D-28 (§1). **2026-11-15 (prereg r3.5, `10307dd`): partly decided.** The AgentDojo agent run is dropped (D-14); S1 (DeBERTa alone) and S5 (Llama Prompt Guard 2) stay, as offline baselines (not built, not run). Still open: ASB, LLMail-Inject, S2 (spotlighting), S3 (the sanitizer) and adaptive attacks |
 
 Also open:
 - **The InjecAgent licence.** Found at source on 2026-11-13: **MIT**, in a file named `LICENCE` at the root of `uiuc-kang-lab/InjecAgent`. It has been there since the first commit (2024-02-25), and our 9 data files are byte-identical to upstream `data/` (ledger F-DATA-5).

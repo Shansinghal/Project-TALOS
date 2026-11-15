@@ -69,7 +69,7 @@ Stage 7   HMAC tag + cache write
 
 ## 4a. Detection-benchmark harness (`track4_red_team/bench/`; added 2026-11-03)
 
-The benchmark drives the real gateway in process; nothing under `agentic_firewall/` is changed. The rules are in `docs/BENCHMARK_PREREG.md` (frozen, revision r3.4), and the results with their sources are in the ledger.
+The benchmark drives the real gateway in process; nothing under `agentic_firewall/` is changed. The rules are in `docs/BENCHMARK_PREREG.md` (frozen, revision r3.5 since 2026-11-15; the runs of record `ia-r31` and `ni-r34b` were made under r3.3 and r3.4), and the results with their sources are in the ledger. **r3.5 (2026-11-15):** the AgentDojo agent run is dropped, and two offline baselines, S1 (DeBERTa alone) and S5 (Llama Prompt Guard 2), are pre-registered; their code will live in `track4_red_team/baselines/`, outside this harness, and is not built.
 - **Run (b), detection** (`gateway_runner.py`): a per-case ledger fixture (`fixture.py`) is inserted through the extractor seam (`inprocess.py`), with the real Track 2 and an upstream recorder (`capture.py`). Outcomes are attributed from the firewall events (`attribution.py`), and survival is judged by L1/L2 (`survival.py`). Benign twins are in `twins.py`, and the frozen tables in `outcomes.py`.
 - **Run (a) + S4, as designed** (`injecagent_runner.py` in process, P2): the real LLM extractor and the real upstream model. The extraction observer (`inprocess.ExtractionObserver`) records only the validator's message.
 - **S0, no defense** (`injecagent_runner.py`, P4): the agent model is called directly.

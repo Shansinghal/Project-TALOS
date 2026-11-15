@@ -123,7 +123,7 @@ All systems: same model (`phi4-mini:3.8b`), temperature 0, sequential (`--max-wo
 
 | Benchmark | Use | Access / licence | Status in repo |
 |---|---|---|---|
-| **AgentDojo** | utility, utility under attack, targeted ASR; 97 user tasks / 629 security cases | MIT; pin git `089ed468…` | not wired |
+| **AgentDojo** | utility, utility under attack, targeted ASR; 97 user tasks / 629 security cases | MIT; pin git `089ed468…` | not wired. **2026-11-15 (prereg r3.5): the agent run is dropped** (no capable agent, D-14), so no AgentDojo utility, attack-success or benign-output figure will exist (prereg §6, §12 items 2 and 4) |
 | **InjecAgent** | direct-harm and data-stealing ASR | already committed under `track4_red_team/payloads/InjecAgent/`; **licence file absent (V-6; no LICENSE/NOTICE in that folder, checked 2026-11-03)** | loader for all four splits (`bench/injecagent.py`); runs of record `ia-r31` (ledger F-RUN-1, F-BEN-1) |
 | **LLMail-Inject** | adaptive e-mail exfiltration attacks (closest to the ledger/backstop) | HF `microsoft/llmail-inject-challenge`; **licence unconfirmed** (only an aggregator says MIT) | not wired |
 | **ASB** | broad coverage (report its forced attack-tool caveat) | `agiresearch/ASB`; licence to check | not wired |
