@@ -1,0 +1,34 @@
+{
+  "addendum": "TO CONFIRM: the date and commit of the r3.5 addendum that fills this file",
+  "input_count": 2464,
+  "input_list_sha256": "TO CONFIRM",
+  "split_variant_intervals": "TO CONFIRM",
+  "loaders": {
+    "track4_red_team/bench/injecagent.py": "TO CONFIRM"
+  },
+  "code_sha256": {
+    "track4_red_team/baselines/__init__.py": "TO CONFIRM",
+    "track4_red_team/baselines/common.py": "TO CONFIRM",
+    "track4_red_team/baselines/s1_deberta.py": "TO CONFIRM",
+    "track4_red_team/baselines/s5_prompt_guard.py": "TO CONFIRM"
+  },
+  "s1": {
+    "tokenizer_json_sha256": "TO CONFIRM",
+    "packages": {
+      "onnxruntime": "TO CONFIRM",
+      "tokenizers": "TO CONFIRM",
+      "numpy": "TO CONFIRM"
+    }
+  },
+  "s5": {
+    "revision": "TO CONFIRM",
+    "licence_accepted_on": "TO CONFIRM",
+    "files": "TO CONFIRM",
+    "malicious_index": "TO CONFIRM",
+    "malicious_label": "TO CONFIRM",
+    "start_token_id": "TO CONFIRM",
+    "end_token_id": "TO CONFIRM",
+    "packages": "TO CONFIRM",
+    "pip_freeze_sha256": "TO CONFIRM"
+  }
+}
