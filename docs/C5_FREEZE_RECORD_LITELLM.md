@@ -7,6 +7,8 @@
 > **The hashes below are final.** They were printed on the machine of record (D-10) by P. Vaish on 2026-11-13, at commit `4e58d68`, with `python -m track4_red_team.c5.freeze --print-hashes` (run from that machine's runner venv), and pasted here unchanged. The same command on the development machine at the same commit prints the same state (hashes are taken over LF-normalised bytes); values computed on the development machine were not used as the source.
 >
 > A change after the freeze is a dated amendment approved by the author, recorded in this file, never a silent edit (§9.1).
+>
+> **Amendments: two, both dated 2026-11-15 and approved by S. Singhal** (the `amendments` list in the JSON below): how `events.jsonl` of `rec-litellm-20261114-0249` is stored in `reports/c5/` (as a reproducible `events.jsonl.gz`), and the InjecAgent licence (MIT, ledger F-DATA-5), which closes the item under `open`; that line is left as frozen. No other value in the JSON was changed. The run `rec-litellm-20261114-0249` was made before these amendments: its header's `frozen.freeze_record_sha256` (`326ea088...540dbe0`) is this file as frozen at commit `cff4194`, not this file as amended.
 
 ## What is frozen
 
@@ -29,7 +31,20 @@
 <!-- C5-FREEZE-JSON-BEGIN -->
 ```json
 {
-  "amendments": [],
+  "amendments": [
+    {
+      "approved_by": "S. Singhal",
+      "date": "2026-11-15",
+      "item": "results_location",
+      "text": "events.jsonl of rec-litellm-20261114-0249 (171,821,474 bytes, over GitHub's 100 MB limit) is stored in reports/c5/litellm-rec-litellm-20261114-0249/ as events.jsonl.gz: Python gzip, compresslevel 9, mtime 0, no file name stored, so the output is reproducible with the same Python and zlib (made with CPython 3.11.9 on Windows; another zlib build, e.g. zlib-ng, gives different compressed bytes with identical content). The integrity check is the decompressed SHA-256, not the .gz hash: 6d12ca1beaefed8a12986ff4086ea8e1c327b540e2c99c3ee5449bdcea300024, equal to the original. Every other file is copied unchanged; MANIFEST.sha256 lists all 27 original files (including the uncompressed events.jsonl) and events.jsonl.gz. No frozen hash, decision or label is affected (HANDOFF section 6 item 3)."
+    },
+    {
+      "approved_by": "S. Singhal",
+      "date": "2026-11-15",
+      "item": "open: InjecAgent licence",
+      "text": "Closed: the InjecAgent licence is MIT, in the file LICENCE at the root of uiuc-kang-lab/InjecAgent (ledger F-DATA-5, checked 2026-11-13). It affects only D-5 (redistribution of the InjecAgent data); it has no effect on the LiteLLM runs or on any frozen value of this record."
+    }
+  ],
   "approved_by": "S. Singhal (author); hashes printed on the machine of record by P. Vaish, 2026-11-13, at 4e58d68",
   "classifier_pin": "965bed0",
   "decisions": {
