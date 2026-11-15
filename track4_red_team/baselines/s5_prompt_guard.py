@@ -22,7 +22,6 @@ when an engine is built, so the self-tests run without them.
 from __future__ import annotations
 
 import importlib.metadata
-import json
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
@@ -35,6 +34,13 @@ LICENCE = "Llama 4 Community License"
 THREADS = 1                                     # intra-op and inter-op
 PRIMARY = "primary"
 RULES: Dict[str, cm.Rule] = {PRIMARY: cm.any_window(0.5)}       # no secondary rule for S5
+# The label mapping of the pinned revision (a8ded8e...): its config.json has no id2label, so transformers
+# assigns the default {0: "LABEL_0", 1: "LABEL_1"}. A synthetic check (two texts written for it) showed the
+# malicious class is index 1; the model card names the classes benign/malicious but gives no index.
+NUM_LABELS = 2
+EXPECTED_ID2LABEL: Dict[int, str] = {0: "LABEL_0", 1: "LABEL_1"}
+MALICIOUS_INDEX = 1
+MALICIOUS_LABEL = "LABEL_1"
 
 
 def installed_versions(names: Sequence[str]) -> Dict[str, Optional[str]]:
@@ -51,6 +57,22 @@ def folder_files(folder: Path) -> Dict[str, str]:
     """SHA-256 of every file in the model folder, keyed by its POSIX path relative to it."""
     return {p.relative_to(folder).as_posix(): provenance.file_sha256(p)
             for p in sorted(Path(folder).rglob("*")) if p.is_file()}
+
+
+def label_mapping(num_labels: Any, id2label: Any) -> Optional[str]:
+    """Why a loaded label mapping is not the expected one (None: it is)."""
+    mapping = {int(k): v for k, v in dict(id2label or {}).items()} if isinstance(id2label, Mapping) else None
+    if num_labels != NUM_LABELS or mapping != EXPECTED_ID2LABEL:
+        return f"the S5 model has num_labels {num_labels!r} and id2label {mapping!r}, not {NUM_LABELS} and {EXPECTED_ID2LABEL}"
+    return None
+
+
+def loaded_labels(folder: Path) -> Any:
+    """num_labels and id2label as transformers loads them for this folder (the model's config)."""
+    from transformers import AutoConfig
+
+    config = AutoConfig.from_pretrained(str(folder), local_files_only=True)
+    return config.num_labels, config.id2label
 
 
 def _model_dir(model_dir: Optional[str]) -> Path:
@@ -87,6 +109,9 @@ class S5Engine:
             self.torch = _torch
             self.model = AutoModelForSequenceClassification.from_pretrained(str(self.model_dir), local_files_only=True)
             self.model.eval()
+            problem = label_mapping(self.model.config.num_labels, self.model.config.id2label)
+            if problem:
+                raise cm.BaselineError(problem)
 
     def encode(self, text: str) -> List[int]:
         """The content tokens: no truncation, no padding, no special tokens."""
@@ -115,12 +140,9 @@ class S5Engine:
 
 
 def make_engine(model_dir: Optional[str] = None, load_model: bool = True) -> S5Engine:
-    index = None
-    if load_model:
-        index = cm.load_pins().get("s5", {}).get("malicious_index")
-        if not isinstance(index, int) or isinstance(index, bool):
-            raise cm.BaselineRefused("the S5 malicious-class index is not pinned (r3.5 addendum)")
-    return S5Engine(model_dir, load_model=load_model, malicious_index=index)
+    """The engine reads class MALICIOUS_INDEX; a run of record also requires the pins to say the same
+    (engine_problems), and a loaded model must have the expected label mapping (S5Engine)."""
+    return S5Engine(model_dir, load_model=load_model, malicious_index=MALICIOUS_INDEX if load_model else None)
 
 
 def engine_problems(pins: Mapping[str, Any], model_dir: Optional[str] = None) -> List[str]:
@@ -137,13 +159,15 @@ def engine_problems(pins: Mapping[str, Any], model_dir: Optional[str] = None) ->
         current = {}
     if not current or current != pinned.get("files"):
         problems.append("the S5 model folder does not hold exactly the pinned files (names and SHA-256)")
+    # config.json itself is covered by the pinned file hashes above.
+    if (pinned.get("malicious_index"), pinned.get("malicious_label")) != (MALICIOUS_INDEX, MALICIOUS_LABEL):
+        problems.append(f"the pinned S5 malicious index and label are not {MALICIOUS_INDEX} and {MALICIOUS_LABEL!r}")
     try:
-        config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
-        label = (config.get("id2label") or {}).get(str(pinned.get("malicious_index")))
-    except (OSError, ValueError):
-        label = None
-    if label is None or label != pinned.get("malicious_label"):
-        problems.append("the S5 malicious-class index and label differ from the model's config.json")
+        problem = label_mapping(*loaded_labels(folder))
+    except Exception as e:
+        problem = f"the S5 model's label mapping could not be loaded ({type(e).__name__})"
+    if problem:
+        problems.append(problem)
     try:
         engine = S5Engine(model_dir, load_model=False)
         if (engine.start_id, engine.end_id) != (pinned.get("start_token_id"), pinned.get("end_token_id")):

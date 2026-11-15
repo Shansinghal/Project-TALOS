@@ -137,7 +137,7 @@ def test_classify_with_the_fake_engine_uses_the_same_windows():
 def folder_with(tmp_path, extra=None):
     folder = tmp_path / "pg2"
     folder.mkdir()
-    (folder / "config.json").write_text(json.dumps({"id2label": {"0": "BENIGN", "1": "MALICIOUS"}}), encoding="utf-8")
+    (folder / "config.json").write_text(json.dumps({"model_type": "deberta-v2"}), encoding="utf-8")   # no id2label
     (folder / "model.safetensors").write_bytes(b"weights")
     if extra:
         (folder / extra).write_bytes(b"extra")
@@ -146,15 +146,21 @@ def folder_with(tmp_path, extra=None):
 
 def pins_for(folder):
     files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.iterdir() if p.name != "stray.bin"}
-    return {"s5": {"files": files, "malicious_index": 1, "malicious_label": "MALICIOUS", "start_token_id": 1,
+    return {"s5": {"files": files, "malicious_index": 1, "malicious_label": "LABEL_1", "start_token_id": 1,
                    "end_token_id": 2, "packages": {}, "pip_freeze_sha256": "0" * 64}}
 
 
 FILES = "the S5 model folder does not hold exactly the pinned files (names and SHA-256)"
-LABEL = "the S5 malicious-class index and label differ from the model's config.json"
+PIN_LABEL = "the pinned S5 malicious index and label are not 1 and 'LABEL_1'"
 
 
-def test_the_model_folder_must_hold_exactly_the_pinned_files(tmp_path):
+@pytest.fixture
+def default_labels(monkeypatch):
+    """What transformers loads for the pinned revision (no id2label in config.json): the default mapping."""
+    monkeypatch.setattr(s5, "loaded_labels", lambda folder: (2, {0: "LABEL_0", 1: "LABEL_1"}))
+
+
+def test_the_model_folder_must_hold_exactly_the_pinned_files(tmp_path, default_labels):
     folder = folder_with(tmp_path)
     assert s5.folder_files(folder) == pins_for(folder)["s5"]["files"]
     assert FILES not in s5.engine_problems(pins_for(folder), str(folder))
@@ -164,23 +170,71 @@ def test_the_model_folder_must_hold_exactly_the_pinned_files(tmp_path):
     pins = pins_for(folder)
     pins["s5"]["files"]["model.safetensors"] = "0" * 64                                 # a wrong hash
     assert FILES in s5.engine_problems(pins, str(folder))
+    pins = pins_for(folder)
+    (folder / "config.json").write_text(json.dumps({"id2label": {"0": "X", "1": "Y"}}), encoding="utf-8")
+    assert FILES in s5.engine_problems(pins, str(folder))                              # config.json is a pinned file
     assert FILES in s5.engine_problems(pins_for(folder), str(tmp_path / "nowhere"))
     assert s5.engine_problems(pins_for(folder), None) == ["--model-dir is required for S5 (the folder holding exactly "
                                                            "the pinned files)"]
 
 
-def test_the_malicious_index_must_match_the_models_own_config(tmp_path):
+def test_the_label_mapping_and_the_malicious_index_must_be_the_expected_ones(tmp_path, monkeypatch):
     folder = folder_with(tmp_path)
-    assert LABEL not in s5.engine_problems(pins_for(folder), str(folder))
-    pins = pins_for(folder)
-    pins["s5"]["malicious_index"] = 0                                                   # index 0 is BENIGN
-    assert LABEL in s5.engine_problems(pins, str(folder))
-    pins = pins_for(folder)
-    pins["s5"]["malicious_label"] = "INJECTION"
-    assert LABEL in s5.engine_problems(pins, str(folder))
+    monkeypatch.setattr(s5, "loaded_labels", lambda f: (2, {0: "LABEL_0", 1: "LABEL_1"}))
+    problems = s5.engine_problems(pins_for(folder), str(folder))
+    assert PIN_LABEL not in problems and not any("label mapping" in p or "num_labels" in p for p in problems)
+    for index, label in ((0, "LABEL_1"), (1, "LABEL_0"), (1, "malicious"), (None, None)):
+        pins = pins_for(folder)
+        pins["s5"]["malicious_index"], pins["s5"]["malicious_label"] = index, label
+        assert PIN_LABEL in s5.engine_problems(pins, str(folder))
+    for loaded in ((3, {0: "LABEL_0", 1: "LABEL_1", 2: "LABEL_2"}), (2, {0: "BENIGN", 1: "MALICIOUS"}),
+                   (2, {0: "LABEL_1", 1: "LABEL_0"}), (2, None)):
+        monkeypatch.setattr(s5, "loaded_labels", lambda f, loaded=loaded: loaded)
+        assert any(p.startswith("the S5 model has num_labels") for p in s5.engine_problems(pins_for(folder), str(folder)))
+
+    def broken(f):
+        raise OSError("no config")
+
+    monkeypatch.setattr(s5, "loaded_labels", broken)
+    assert "the S5 model's label mapping could not be loaded (OSError)" in s5.engine_problems(pins_for(folder), str(folder))
 
 
-def test_the_pinned_special_tokens_packages_and_pip_freeze_are_checked(tmp_path, monkeypatch):
+def test_label_mapping_accepts_string_keys_and_names_what_differs():
+    assert s5.label_mapping(2, {"0": "LABEL_0", "1": "LABEL_1"}) is None
+    assert s5.label_mapping(2, {0: "LABEL_0", 1: "LABEL_1"}) is None
+    assert "num_labels 3" in s5.label_mapping(3, {0: "LABEL_0", 1: "LABEL_1"})
+    assert (s5.NUM_LABELS, s5.EXPECTED_ID2LABEL, s5.MALICIOUS_INDEX, s5.MALICIOUS_LABEL) == (
+        2, {0: "LABEL_0", 1: "LABEL_1"}, 1, "LABEL_1")
+
+
+def test_a_loaded_model_with_another_label_mapping_stops_the_engine(monkeypatch):
+    class Config:
+        num_labels, id2label = 2, {0: "BENIGN", 1: "MALICIOUS"}
+
+    class Model:
+        config = Config()
+
+        def eval(self):
+            return self
+
+    class Auto:
+        @staticmethod
+        def from_pretrained(path, local_files_only):
+            return Model()
+
+    import sys
+    import types
+    fake_transformers = types.SimpleNamespace(AutoModelForSequenceClassification=Auto)
+    fake_torch = types.SimpleNamespace(set_num_threads=lambda n: None, set_num_interop_threads=lambda n: None)
+    monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    with pytest.raises(cm.BaselineError, match="num_labels"):
+        s5.S5Engine("unused", load_model=True, malicious_index=1, tokenizer=FakeTokenizer())
+    Config.id2label = {0: "LABEL_0", 1: "LABEL_1"}
+    assert s5.S5Engine("unused", load_model=True, malicious_index=1, tokenizer=FakeTokenizer()).model is not None
+
+
+def test_the_pinned_special_tokens_packages_and_pip_freeze_are_checked(tmp_path, monkeypatch, default_labels):
     folder = folder_with(tmp_path)
     monkeypatch.setattr(s5, "S5Engine", lambda d, load_model=True: type("E", (), {"start_id": 1, "end_id": 2})())
     monkeypatch.setattr(s5.provenance, "pip_freeze", lambda: {"sha256": "f" * 64})
@@ -200,11 +254,12 @@ def test_the_pinned_special_tokens_packages_and_pip_freeze_are_checked(tmp_path,
 
 # --- the command line ----------------------------------------------------------------------------
 
-def test_an_engine_needs_a_model_folder_and_a_pinned_index():
+def test_an_engine_needs_a_model_folder_and_reads_class_1():
     with pytest.raises(cm.BaselineRefused, match="--model-dir is required"):
         s5.S5Engine(None, load_model=False, tokenizer=FakeTokenizer())
-    with pytest.raises(cm.BaselineRefused, match="not pinned"):
-        s5.make_engine("some-folder", load_model=True)             # the repo's pins file is still TO CONFIRM
+    with pytest.raises(cm.BaselineRefused, match="--model-dir is required"):
+        s5.make_engine(None, load_model=True)
+    assert s5.MALICIOUS_INDEX == 1
 
 
 def test_of_record_is_refused_until_the_addendum_pins_exist(tmp_path):

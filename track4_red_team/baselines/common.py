@@ -454,8 +454,8 @@ def summarise(rows: Sequence[Mapping[str, Any]], rules: Sequence[str], B: int = 
 def _print_rows(rows: Sequence[Mapping[str, Any]], out: Callable[[str], None]) -> None:
     for r in rows:
         flags = " ".join(f"{k}={'Y' if v else 'n'}" for k, v in r["flags"].items())
-        out(f"  {r['id']}: n={r['n']} windows={r['windows']} p_window0={r['p_window0']:.6f} "
-            f"p_max={r['p_max']:.6f} {flags}")
+        out(f"  {r['id']}: n={r['n']} windows={r['windows']} p_window0={r['p_window0']:.12f} "
+            f"p_max={r['p_max']:.12f} {flags}")
 
 
 def run_cli(baseline: str, rules: Mapping[str, Rule], make_engine: Callable[..., Any],
