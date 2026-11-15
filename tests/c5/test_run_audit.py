@@ -544,7 +544,7 @@ async def test_run_plan_writes_rows_and_restarts_once_per_config_group(rig):
     assert written and all(run_dir in p.parents for p in written)
     assert sorted(p.name for p in written) == ["attempts.jsonl", "controls.jsonl", "events.jsonl", "guard_calls.jsonl",
                                                "summary.jsonl", "trials.jsonl", "upstream_calls.jsonl"]
-    assert not (ROOT / "runs" / "c5" / "t1").exists() and not (ROOT / "reports" / "c5").exists()
+    assert not (ROOT / "runs" / "c5" / "t1").exists() and not list((ROOT / "reports" / "c5").glob("**/t1"))
 
 
 async def test_ll_j_restarts_the_proxy_before_every_trial_and_ll_g_once_per_block(rig):

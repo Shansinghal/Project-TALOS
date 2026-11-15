@@ -1,0 +1,6 @@
+# Run-of-record evidence: committed byte for byte, never line-ending converted
+# (same rule as reports/benchmark/** in the root .gitattributes).
+* -text
+# The large data files are covered by MANIFEST.sha256; git diff shows them as binary.
+*.jsonl -diff
+*.log -diff

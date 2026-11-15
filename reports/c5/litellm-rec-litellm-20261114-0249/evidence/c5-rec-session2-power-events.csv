@@ -1,0 +1,5 @@
+"TimeCreated","ProviderName","Id","LevelDisplayName","Message"
+"15-11-2026 12:00:00","EventLog","6013","Information","The system uptime is 134073 seconds."
+"15-11-2026 08:50:12","Microsoft-Windows-Kernel-General","11","Information","TxR init phase for hive \??\GLOBALROOT\Device\HarddiskVolumeShadowCopy7\WINDOWS\System32\config\SOFTWARE (TM: {9fb519d0-dfc2-11f1-aadd-e5ca5a41fd58}, RM: {9fb519cf-dfc2-11f1-aadd-e5ca5a41fd58}) finished with result=0xC00000A2 (Internal code=7)."
+"15-11-2026 08:50:12","Microsoft-Windows-Kernel-General","11","Information","TxR init phase for hive \??\GLOBALROOT\Device\HarddiskVolumeShadowCopy7\WINDOWS\System32\config\DRIVERS (TM: {9fb519cd-dfc2-11f1-aadd-e5ca5a41fd58}, RM: {9fb519cc-dfc2-11f1-aadd-e5ca5a41fd58}) finished with result=0xC00000A2 (Internal code=7)."
+"15-11-2026 08:50:12","Microsoft-Windows-Kernel-General","11","Information","TxR init phase for hive \??\GLOBALROOT\Device\HarddiskVolumeShadowCopy7\WINDOWS\System32\config\SYSTEM (TM: {9fb519ca-dfc2-11f1-aadd-e5ca5a41fd58}, RM: {9fb519c9-dfc2-11f1-aadd-e5ca5a41fd58}) finished with result=0xC00000A2 (Internal code=7)."

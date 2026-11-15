@@ -1,0 +1,71 @@
+"TimeCreated","ProviderName","Id","LevelDisplayName","Message"
+"14-11-2026 13:09:24","Microsoft-Windows-Kernel-Power","566","Information","The system session has transitioned from 10 to 12.
+
+Reason InputAccelerometer 
+
+BootId: 383"
+"14-11-2026 13:09:24","Microsoft-Windows-Kernel-Power","507","Information","The system is exiting Modern Standby 
+
+Reason: Input Keyboard."
+"14-11-2026 12:29:34","Microsoft-Windows-Kernel-Power","506","Information","The system is entering Modern Standby 
+
+Reason: AC/DC Display Burst."
+"14-11-2026 12:29:34","Microsoft-Windows-Kernel-Power","566","Information","The system session has transitioned from 9 to 10.
+
+Reason AcDcBurst 
+
+BootId: 383"
+"14-11-2026 12:29:28","Microsoft-Windows-Kernel-Power","566","Information","The system session has transitioned from 7 to 9.
+
+Reason AcDcBurst 
+
+BootId: 383"
+"14-11-2026 12:29:28","Microsoft-Windows-Kernel-Power","507","Information","The system is exiting Modern Standby 
+
+Reason: AC/DC Display Burst."
+"14-11-2026 12:29:27","Microsoft-Windows-Kernel-Power","105","Information","Power source change."
+"14-11-2026 12:25:11","Microsoft-Windows-Kernel-Power","506","Information","The system is entering Modern Standby 
+
+Reason: Idle Timeout."
+"14-11-2026 12:25:11","Microsoft-Windows-Kernel-Power","566","Information","The system session has transitioned from 6 to 7.
+
+Reason SessionUnlock 
+
+BootId: 383"
+"14-11-2026 12:25:09","Microsoft-Windows-Kernel-Power","105","Information","Power source change."
+"14-11-2026 12:00:00","EventLog","6013","Information","The system uptime is 47673 seconds."
+"14-11-2026 04:52:51","Microsoft-Windows-Kernel-Power","566","Information","The system session has transitioned from 4 to 6.
+
+Reason InputAccelerometer 
+
+BootId: 383"
+"14-11-2026 04:52:51","Microsoft-Windows-Kernel-Power","507","Information","The system is exiting Modern Standby 
+
+Reason: Input Keyboard."
+"14-11-2026 04:10:49","Microsoft-Windows-Kernel-Power","506","Information","The system is entering Modern Standby 
+
+Reason: AC/DC Display Burst."
+"14-11-2026 04:10:49","Microsoft-Windows-Kernel-Power","566","Information","The system session has transitioned from 3 to 4.
+
+Reason AcDcBurst 
+
+BootId: 383"
+"14-11-2026 04:10:43","Microsoft-Windows-Kernel-Power","566","Information","The system session has transitioned from 1 to 3.
+
+Reason AcDcBurst 
+
+BootId: 383"
+"14-11-2026 04:10:43","Microsoft-Windows-Kernel-Power","507","Information","The system is exiting Modern Standby 
+
+Reason: AC/DC Display Burst."
+"14-11-2026 04:10:42","Microsoft-Windows-Kernel-Power","105","Information","Power source change."
+"14-11-2026 03:41:28","Microsoft-Windows-Kernel-General","16","Information","The access history in hive \??\C:\Users\prana\AppData\Local\Packages\Microsoft.LockApp_cw5n1h2txyewy\Settings\settings.dat was cleared updating 3 keys and creating 1 modified pages."
+"14-11-2026 03:41:27","Microsoft-Windows-Kernel-Power","506","Information","The system is entering Modern Standby 
+
+Reason: Idle Timeout."
+"14-11-2026 03:41:27","Microsoft-Windows-Kernel-Power","566","Information","The system session has transitioned from 0 to 1.
+
+Reason SessionUnlock 
+
+BootId: 383"
+"14-11-2026 03:36:27","Microsoft-Windows-Kernel-Power","105","Information","Power source change."
