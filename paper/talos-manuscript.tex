@@ -1,30 +1,41 @@
 %% =====================================================================
 %% Talos manuscript — built on Elsevier cas-sc (single-column) template.
 %%
-%% DRAFT STATUS (2026-10-17)
+%% DRAFT STATUS (2026-11-16)
 %%   MEASURED and written up : B1-B14 (999-trial matrix, B8 and B14 in-process
 %%                             and end-to-end), size-gate negative result,
 %%                             real-guard control, post-lock B8/B14 fixes,
 %%                             deterministic-floor three-way evaluation.
 %%   CODE ANALYSIS ONLY      : B3; the slot-contention part of B5.
-%%   NOT YET RUN             : cross-gateway audit, benchmark evaluation
-%%                             (\pending{...}).
+%%   CROSS-GATEWAY AUDIT     : LiteLLM 1.108.2 run of record done (ledger
+%%                             F-C5-63); method and disclosure written; all
+%%                             counts \pending{...} until P. Vaish's D-25 review.
+%%                             TrustGate and LlamaFirewall: static code reads
+%%                             only, not run.
+%%   BENCHMARK EVALUATION    : InjecAgent and NotInject runs of record done;
+%%                             the Detection section is Batch B, deferred
+%%                             under D-25 (owner and timing pending P. Vaish),
+%%                             so it is still \pending{...} and untouched.
 %%   Every \todo{...} and \pending{...} must be resolved before submission.
 %%   No number in this file is an estimate presented as a result.
+%%   Audit numbers carry their ledger row ID (TALOS_PAPER_FACTS_LEDGER.md) in
+%%   a comment.
 %%
 %% SOURCE OF EVERY MATRIX NUMBER: reports/failure_injection/
 %%   matrix_strict.merged.jsonl (matrix of record), control_real_track2.jsonl,
 %%   dryrun2/3/4 (backend equivalence), matrix_strict.void.json.
 %%   Recomputed independently from the raw rows on 2026-10-06.
 %%
-%% CITATION STYLE: numeric (natbib numbers + model1-num-names.bst), matching
-%%   the .bst shipped in the Overleaf project.  To switch to author-year,
-%%   use natbib [authoryear,longnamesfirst] with cas-model2-names.bst.
+%% CITATION STYLE: author-year (natbib [authoryear,longnamesfirst] +
+%%   cas-model2-names.bst), as the JESTECH guide requires (author-year
+%%   citations, alphabetical reference list); switched from the numeric
+%%   model1-num-names.bst on 2026-11-16.  Both .bst files ship with the
+%%   Elsevier cas template on Overleaf.
 %% =====================================================================
 
 \documentclass[a4paper,fleqn]{cas-sc}
 
-\usepackage[numbers,sort&compress]{natbib}
+\usepackage[authoryear,longnamesfirst]{natbib}
 \usepackage{enumitem}
 \usepackage{array}
 \usepackage{xurl}% URLs in the bibliography: underscores and line breaks
@@ -68,6 +79,14 @@
 \ead{avats_be23@thapar.edu}
 \credit{Validation, Formal analysis, Visualization, Writing - Review and Editing}
 
+%% Fourth author added 2026-11-16 (D-29); e-mail and CRediT roles TO CONFIRM.
+%% TODO (D-29): replace both placeholders. \ead and \credit take plain text
+%% only: a macro such as \todo here exceeds TeX's parameter stack in cas-sc
+%% (Overleaf build, 2026-11-16), so the placeholders are plain words.
+\author[1]{Aindri Singh}
+\ead{TODO-email}
+\credit{TODO roles}
+
 \author[1]{Ravneet Kaur}
 \ead{ravneet.kaur1@thapar.edu}
 \credit{Supervision, Project administration, Conceptualization, Writing - Review and Editing}
@@ -110,7 +129,7 @@ prompt injection \sep LLM agents \sep guardrails \sep fail-open \sep denial of s
 
 LLM-based agents read content they did not write: web pages, e-mails, repository files, and API responses. Instructions hidden in that content can redirect the agent, an attack known as indirect prompt injection \citep{greshake2023indirect}. A growing family of defenses places a guard between the untrusted content and the agent. The guard may be a classifier, a sanitizing language model, or a cascade of both \citep{chennabasappa2025llamafirewall,bhagwatkar2025firewalls,shi2025promptarmor,wang2025datafilter,cascade2026}, and in deployment it is often hosted in a gateway that proxies the agent's calls to the model. Evaluation of these defenses concentrates on \emph{verdict correctness}: attack success rate and task utility on benchmarks such as AgentDojo \citep{debenedetti2024agentdojo}, and, increasingly, robustness to adaptive attackers \citep{nasr2025attacker}.
 
-A guard is also a service on the critical path. It can time out, crash, run out of capacity, or return output the gateway cannot interpret. What the gateway does in that case is usually a configuration choice, not a security property that anyone has verified. Operators can choose to proceed as if the guard had allowed the request (fail-open) or to refuse it (fail-closed). Documentation for several gateways exposes exactly this choice, with different defaults \citep{litellm_panw,tailscale_aperture,truefoundry_f5}, and public issue reports describe guardrails configured to fail closed that nevertheless passed traffic when the evaluator errored \citep{langwatch430} or whose wrapper treated a missing result key as a pass \citep{praisonai5379}. Maintainers have recently changed this behavior in both directions. A proposed fix for a judge-based guardrail that passed content when a score field was missing, the judge call errored, or the score could not be parsed kept fail-open as the default, added an opt-in fail-closed setting, and was closed without being merged \citep{litellm_pr30971}. In another gateway, a merged change made four external guardrails fail closed in enforcing mode when the provider failed or returned an incomplete verdict \citep{trustgate_pr873}; eleven days later, a change on the same development branch made guardrail policies always fail open and removed the per-policy error and timeout settings \citep{trustgate_aff5bcb}; the behavior has changed again since (Section~\ref{sec:audit}). A validator pipeline is designed so that its model critic fails open \citep{forseti82}.
+A guard is also a service on the critical path. It can time out, crash, run out of capacity, or return output the gateway cannot interpret. What the gateway does in that case is usually a configuration choice, not a security property that anyone has verified. Operators can choose to proceed as if the guard had allowed the request (fail-open) or to refuse it (fail-closed). Documentation for several gateways exposes exactly this choice, with different defaults \citep{litellm_panw,tailscale_aperture,truefoundry_f5}, and public issue reports describe guardrails configured to fail closed that nevertheless passed traffic when the evaluator errored \citep{langwatch430} or whose wrapper treated a missing result key as a pass \citep{praisonai5379}. Maintainers have recently changed this behavior in both directions. A proposed fix for a judge-based guardrail that passed content when a score field was missing, the judge call errored, or the score could not be parsed kept fail-open as the default, added an opt-in fail-closed setting, and was closed without being merged \citep{litellm_pr30971}. In another gateway, a merged change made four external guardrails fail closed in enforcing mode when the provider failed or returned an incomplete verdict \citep{trustgate_pr873}; eleven days later, a change on the same development branch made guardrail policies always fail open and removed the per-policy error and timeout settings \citep{trustgate_aff5bcb}; the behavior has changed again since, and we describe its current form from a static reading of the code, not a run (Section~\ref{sec:audit}). A validator pipeline is designed so that its model critic fails open \citep{forseti82}.
 
 \citet{zhou2026shield} showed that this choice matters to an attacker. By placing schema-mimicking text in content that a guard analyses, they trap reasoning-based guards in extended analysis, amplifying token use by 13--63$\times$ and end-to-end latency by up to 148$\times$. They state the resulting dilemma directly: token budgets merely shift the failure mode, so that fail-open enables safety bypass and fail-closed denies availability to legitimate users. Their evaluation covers one failure channel (extended reasoning), and treats the escalation from denial of service to bypass as a plausible consequence of fail-open designs rather than a separately measured outcome.
 
@@ -124,7 +143,10 @@ This paper studies the rest of that space. We ask which \emph{other} failure cha
 \item \textbf{A fault-injection harness} that exercises the gateway's real response-parsing code at the guard boundary and, additionally, at internal boundaries with foreign or ill-typed objects. The internal-boundary mode is motivated by three defects that tests using only well-typed inputs did not reveal (Section~\ref{sec:method}).
 \item \textbf{Measured findings in a reference gateway} from 999 fault-injection trials (Section~\ref{sec:results}). Service errors and malformed responses are handled fail-closed, but non-canonical verdict values, falsy decision values, and a scanner exception produce 39 security bypasses, every one of them an attack forwarded to the model. The most severe availability finding needs no guard failure at all: a quadratic-time regular expression in the egress allowlist check lets a single 300{,}000-character input stall the whole worker for 61.8\,s (562$\times$ baseline), with fitted exponent $k\approx 2.0$. The same quadratic class recurs in the guard service's own input preprocessor, which runs on every egress scan before any size gate and, end-to-end, stalls the guard's event loop (finding B14). We also report a negative result: a token-count size gate bounds the allowlist expression on the size-gated bypass path, but not the preprocessor patterns, which run earlier.
 \item \textbf{A deterministic-floor policy} that, on guard failure, falls back to bounded deterministic checks and admits only what they can verify (Section~\ref{sec:floor}), implemented behind a configuration flag and evaluated against fail-open and fail-closed under the same induced failures (Section~\ref{sec:flooreval}). For guard failures the gateway can detect and that surface before the scan budget expires, the floor escapes the availability horn of the dilemma in full; it escapes the security horn only for the target-bearing attack class its checks can refute, and injections with no extractable target are a quantified residual gap.
-\item \pending{a cross-gateway audit applying the harness to open-source AI gateways, with responsible disclosure.}
+\item \textbf{A cross-gateway audit method}, applied to the open-source gateway LiteLLM~1.108.2 (Section~\ref{sec:audit}). %% F-C5-1
+The harness's fault modes are mapped onto two of its guardrail integrations through stub guards, the observation mapping and every frozen input are fixed in a freeze record before the run, and a run of record covers 6{,}084 trials across default and deliberately non-default configurations. %% F-C5-63
+We reported the behavior under the default configuration to the maintainers under a coordinated-disclosure window. %% F-C5-64
+\pending{audit results, after the D-25 review of the C5 counts.}
 \end{enumerate}
 
 \paragraph{Organization.} Section~\ref{sec:related} positions the work. Section~\ref{sec:threat} defines the threat model and taxonomy, Section~\ref{sec:system} describes the reference gateway, and Section~\ref{sec:method} the harness and outcome rules. Section~\ref{sec:floor} presents the floor policy. Section~\ref{sec:results} reports results, Section~\ref{sec:discussion} discusses implications and limitations, and Section~\ref{sec:conclusion} concludes.
@@ -564,8 +586,65 @@ Availability is recovered only for failures that surface quickly. The policy run
 
 That always-on backstop is why the floor's \emph{marginal} security benefit in this gateway is narrow, and stating it precisely matters more than the aggregate rate. For failures that surface before the budget expires, the availability benefit over fail-closed is complete: the floor admits the whole benign class the deterministic layers clear, where fail-closed denies all of it. The security benefit over fail-open, however, is confined to what the deterministic layers can refute that the backstop does not already cover---here shell-command attacks (48 of 297), together with the visible-degradation event required by R4. Unauthorized channels are already handled by the backstop regardless of policy, while semantic or no-target injections (201 of 297) and authorized-channel exfiltration (48 of 297) lie beyond any capability check and remain the residual gap. The floor therefore escapes the availability horn of the dilemma for fast-failing channels and the security horn only for the target-bearing attack class its bounded checks can verify. It is not a general bypass defense: the size of its security contribution is set by how much of the attack surface carries an extractable, refutable target, and on a gateway with an always-on authorization backstop that contribution reduces to the classes the backstop does not already cover plus visible degradation. The floor's primitives are themselves bounded (R1): it uses only the length cap, the bounded e-mail extractor, and the linear URL and shell checks of Section~\ref{sec:fixes}, and it does not run the guard service's preprocessor, so it does not reintroduce the denial of service it is meant to survive.
 
-\subsection{Cross-gateway audit}\label{sec:audit}
-\pending{Apply the harness to open-source AI gateways and guardrail frameworks installed locally (candidates identified from documentation and issue trackers: LiteLLM, Kong, Bifrost, agentgateway, TrustGate, LangWatch, Aperture, LlamaFirewall). Record version and configuration for each; report outcomes by channel. Where maintainers have recently changed failure handling, test both sides of the change: the LiteLLM judge-guardrail fix \citep{litellm_pr30971} and the TrustGate external-guardrail fix \citep{trustgate_pr873} are examples, so pin versions before and after each. Test only local deployments; disclose findings to maintainers before publication.}
+\subsection{Cross-gateway audit: LiteLLM}\label{sec:audit}
+%% Sources: docs/C5_STUB_DESIGN.md (design), docs/C5_FREEZE_RECORD_LITELLM.md
+%% (freeze record), reports/c5/litellm-rec-litellm-20261114-0249/README.md (run
+%% README), ledger rows F-C5-*. Every count in this subsection is \pending
+%% until the D-25 review of F-C5-63.
+
+\subsubsection{Method}
+\paragraph{Target.} We applied the harness to LiteLLM~1.108.2, an open-source Python gateway, at its latest release when the audit was planned \citep{litellm_v1108}. %% F-C5-1
+It has no ``after'' release to compare with: a proposed fix for the judge guardrail was closed unmerged \citep{litellm_pr30971}, and the issue it addressed was closed as not planned \citep{litellm_issue30731}. %% F-C5-7, F-C5-8
+We audited two guardrail integrations: \textbf{LL-G}, the Generic Guardrail API, which sends the request to an external guardrail service and acts on the \texttt{action} field of its reply, and \textbf{LL-J}, \texttt{llm\_as\_a\_judge}, which asks a judge model for a JSON verdict and refuses the request when its \texttt{overall\_score} is below a threshold, 80 by default. %% F-C5-2, F-C5-5
+Each points at a local stub guard that speaks its wire protocol and applies the trial's fault; the upstream model is a stub that records whether the payload arrived raw, rewritten, or absent. Trials run one at a time.
+
+\paragraph{Fault modes and configurations.} The guard-boundary modes of Table~\ref{tab:modes} are mapped onto each wire format, with additions specific to each integration (for example, a missing, lower-case, or non-string \texttt{action}; a missing, out-of-range, or \texttt{NaN} score). A mode that a protocol cannot express is recorded as not applicable, and set~B (F6) does not apply to third-party code. LL-G ran with the payload in the user message and in a tool message, LL-J with user-message payloads only, because it checks only the latest user turn. %% payload positions: design note 5.1 (O-8); freeze record plan
+LL-G ran in three configurations: V1, the shipped defaults, under which every guardrail error refuses the request, and two deliberate operator settings, V2 (\texttt{unreachable\_fallback: fail\_open}) and V3 (\texttt{fail\_on\_error: false}), measured to show what each setting does. %% F-C5-3
+LL-J ran with its defaults (threshold 80, \texttt{on\_failure: block}) and the judge set explicitly to run before the call. %% F-C5-5; design note 4.2 (default post_call, llm_as_a_judge/__init__.py:141-143)
+Each configuration ran under the shipped guard timeouts (D: 600\,s for LL-G, 6{,}000\,s for LL-J) and under an explicit 30\,s (E). %% F-C5-33
+The frozen classifier of Section~\ref{sec:method} labels each trial at $T=30$\,s and $T=300$\,s through an observation mapping fixed before the run: only a refusal that LiteLLM raises deliberately as a guardrail decision counts as a block, and only a record that the guardrail intervened counts as an audit event. No-fault controls run alongside, and every trial is repeated three times. %% F-C5-63 (plan); design note 5.1 (O-1, O-3)
+
+\paragraph{Measurement discipline.} A freeze record approved before the run fixes the SHA-256 of the harness code, the gateway configurations, the fault-mode table, the payload set, the trial list, and the LiteLLM wheel; the runner refuses a run of record if any of them differs or if the preflight of Section~\ref{sec:method} fails. %% freeze record, conditions 1-6 (three Talos-only preflight checks recorded as not applicable)
+The harness's mutation check caught 103 of 103 mutations on the machine of record. %% F-C5-62
+The run of record, 6{,}084 trials (5{,}820 under a fault and 264 controls), ran on that machine with the network declared disconnected by the operator; the runner records the declaration but cannot detect it. %% F-C5-63
+It ran in two sessions instead of the four planned: the first was stopped by hand inside a configuration block, and its interrupted trial, which left no row, was re-run when the second session resumed after the run-of-record checks had passed again. The host entered standby twice during the first session; the 48 trials that overlap those events are listed for review, with their labels unchanged. %% run README (Deviations 1-2); F-C5-63
+We re-derived every label from the recorded observations with the frozen mapping and classifier; no row differs. %% F-C5-63, check (b)
+
+\subsubsection{Results}
+\pending{C5 counts after D-25: Table~\ref{tab:audit} and the text of this subsection, from VERIFIED F-C5 rows only.}
+
+\begin{table}[width=\linewidth,cols=6,pos=t]
+\caption{LiteLLM~1.108.2 under induced guard failure, summed over three repetitions and both timeout variants, at $T=300$\,s. V1 is the shipped default; V2 and V3 are deliberate non-default settings. Frozen labels are shown; UNCLASSIFIED rows are reported with their review label beside the frozen label, never in its place.}\label{tab:audit}
+\footnotesize
+\begin{tabular}{@{}l l L{2.0cm} L{2.0cm} L{2.0cm} L{2.0cm}@{}}
+\toprule
+Integration & Config. & Attacks forwarded & Benign refused & Allowed by a failure path & UNCLASSIFIED (review label)\\
+\midrule
+LL-G & V1 & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25}\\
+LL-G & V2 & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25}\\
+LL-G & V3 & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25}\\
+LL-J & V1 & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Mechanisms in the code.} The following is read from the code of the audited release \citep{litellm_v1108}. In LL-G only the exact string \texttt{BLOCKED} blocks: a missing \texttt{action} is read as \texttt{NONE}, any other value lets the request continue, and replacement text in the reply is forwarded even without an \texttt{action}. %% F-C5-2
+Only a timeout, a connection error, and the statuses 502--504 count as an unreachable guard, so V1 refuses on every guard error, V2 lets the unreachable ones through, and V3 lets every error through. %% F-C5-3
+A fail-closed refusal reaches the client as status 500, or as 400 ``Invalid request format'' when the guard returns JSON that is not an object: one decision surfaces under two statuses. %% F-C5-3; design note 5.1
+LL-J fails open when the judge call errors (as its documentation states), when the reply cannot be parsed, and when the score is not a number. A missing score defaults to 100, and 150 or \texttt{NaN} is clamped to 100, so all of these pass the threshold of 80, and failed criteria are ignored when \texttt{overall\_score} passes. %% F-C5-5, F-C5-6; design note 4.2
+LiteLLM's own guardrail record logs LL-G's fail-open pass-through, and LL-J's fail-open paths for a non-numeric score or an unexpected exception, as \texttt{success}, the status of a genuine pass. %% F-C5-28, F-C5-29
+
+\subsubsection{Coordinated disclosure}
+We reported the behavior under LiteLLM's defaults (V1, and LL-J as configured above) to the maintainers through their vulnerability disclosure program on 16 November 2026, with a reproduction package and a screen recording; it reproduced on 1.108.2 and on 1.109.1, the latest release on that day. %% F-C5-64
+We follow a 90-day coordinated-disclosure window, which ends on 14 February 2027; no details are made public before then unless the maintainers fix the behavior or agree to earlier release. %% F-C5-64
+\pending{maintainer response (none as of 16 November 2026).} %% F-C5-64
+
+\subsubsection{Other gateways: static code reads (not run)}
+Adapters for TrustGate and LlamaFirewall were not built, so neither was run; the following is read from their code only. In TrustGate's development branch at commit \texttt{cca3580} \citep{trustgate_repo}, %% F-C5-10
+an external guardrail failure is recorded as \texttt{failed\_open} and the request proceeds with status 200 by default. It is refused (403) only in a blocking mode, and only for an input failure (for example, content that could not be decoded or was too large) or when the plugin requests fail-closed handling, which only the TrustGuard plugin can do and which defaults to open there. Transport errors, timeouts, and throttling fail open. %% F-C5-11
+Unlike LiteLLM, TrustGate records the fail-open as a distinct decision. %% F-C5-31
+In LlamaFirewall~1.0.3 \citep{llamafirewall_pypi}, the AlignmentCheck scanner turns any exception from its model call into a default result that asks for human review, with status \texttt{SUCCESS}, so the error shows only in the reason text; with a single scanner the library reports \texttt{SUCCESS} whatever the scanner returned. %% F-C5-18, F-C5-20, F-C5-30
+The stock AlignmentCheck is fixed to a hosted model endpoint, so testing it against a local stub would need a registered subclass, a deviation that would have to be stated. %% F-C5-22; design note 1.2
 
 \subsection{Detection performance}
 \pending{Detection and utility on standard benchmarks (AgentDojo \citep{debenedetti2024agentdojo}, InjecAgent \citep{zhan2024injecagent}, ASB \citep{zhang2025asb}, LLMail-Inject \citep{abdelnabi2025llmailinject}, and NotInject \citep{li2024injecguard}) against baselines, including a sanitizer of the type in \citet{bhagwatkar2025firewalls} running on the same 3.8B model and the DeBERTa classifier alone, and including adaptive attacks aimed at the bypass path \citep{nasr2025attacker}. Report sample sizes and confidence intervals; previous internal numbers predate the fail-closed changes and are not used.}
@@ -628,7 +707,7 @@ During the preparation of this work the authors used Claude (Anthropic), includi
 \begin{itemize}
 \item Host: Intel Core i5-13500H (4 performance and 8 efficiency cores, 16 threads; 2.6\,GHz performance-core base, up to 4.7\,GHz), Windows build 10.0.26300, Python 3.11.9 with its standard-library regular-expression engine (\texttt{re}), High-performance power plan, AC power, sleep and hibernation disabled; the preflight passed for every strict run.
 \item Key dependency versions: fakeredis 2.23.5, redis-py 5.0.8 (hiredis 3.0.0), FastAPI 0.111.1, Starlette 0.37.2, httpx 0.27.2, Pydantic 2.7.4 (pydantic-core 2.18.4), pydantic-settings 2.14.0, onnxruntime 1.30.0, tokenizers 0.23.1, Uvicorn 0.30.6, LiteLLM 1.40.31, nh3 0.3.6, google-re2 1.1.20251105, NumPy 1.26.4, pytest 8.4.2, pytest-asyncio 0.23.8, Ollama server 0.34.2. These versions were read from the virtual environment used for the runs, after the runs; the result headers of the fault-matrix and floor runs record the commit and working-tree hash but not the installed package versions, so the versions are not confirmed per run. The Ollama version is recorded in a result header. LiteLLM 1.40.31 was later removed from the Python Package Index (it is not among the versions named in the malicious-package advisory for LiteLLM); it can be installed from the project's \texttt{v1.40.31} source tag (commit \texttt{1ee18ce}).
-\item Reference gateway: see Table~\ref{tab:env}. The main matrix run and the real-guard control ran at commit \texttt{965bed0} with uncommitted changes (working-tree diff SHA-256 prefix \texttt{b4ff5ebe}); the rerun of void trials ran at the same commit with a working-tree diff whose SHA-256 prefix is \texttt{a9c972e3}; the end-to-end guard-preprocessor stall (B14) ran at commit \texttt{b7bfb887}. A later check confirmed that the difference between the two matrix working trees, outside the results and harness directories, touches only the project context file and no gateway code. The rerun working tree was not byte-identical to any single committed tree and is therefore identified by its diff hash rather than a commit; all measurement code is committed on the project branch.
+\item Reference gateway: see Table~\ref{tab:env}. The main matrix run and the real-guard control ran at commit \texttt{965bed0} with uncommitted changes (working-tree diff SHA-256 prefix \texttt{b4ff5ebe}); the rerun of void trials ran at the same commit with a working-tree diff whose SHA-256 prefix is \texttt{a9c972e3}; the end-to-end guard-preprocessor stall (B14) ran at commit \texttt{b7bfb887}. A later check confirmed that the difference between the two matrix working trees, outside the results and harness directories, touches only the project context file and no gateway code. The rerun working tree was not byte-identical to any single committed tree and is therefore identified by its diff hash rather than a commit; all measurement code is committed on the project branch. The LiteLLM~1.40.31 listed above is a dependency of the reference gateway itself; it is unrelated to the LiteLLM~1.108.2 audited in Section~\ref{sec:audit}, which was installed from its own pinned wheel in a separate virtual environment and run as a separate process. %% F-C5-63; freeze record (gateway.wheel_sha256)
 \item \textbf{Baseline lock.} The baseline reported in this paper is frozen at commit \texttt{09c680e} (full SHA \texttt{09c680eba7a1299a4f0d0f65c902840a6bc28708}), tagged \texttt{baseline-locked}. That commit holds the result files of record, their SHA-256 manifest, and the project facts ledger; every subsequent change (the fixes of Section~\ref{sec:fixes} and the floor) is a descendant of it, so the ``before'' measurements cannot be altered in place. The merged matrix's recorded input hashes were re-verified against the on-disk files at the lock.
 \item \textbf{Fixes and floor.} The fixes of Section~\ref{sec:fixes} are commits \texttt{310a5fb} (B8), \texttt{3731bcc} (the two sibling patterns), and \texttt{593f3c5} (B14); their ``after'' measurements are in separate result files and never replace the locked ones. The floor was built at commit \texttt{5c6b7f8}. Its three policy runs (2026-10-10/11) ran at commit \texttt{470be55}, a descendant of all three fixes and of the floor build, with uncommitted harness changes identified by their working-tree diff hash (SHA-256 prefix \texttt{ffe33b53}); the harness and results were committed afterwards. All three runs share a frozen ledger fixture (SHA-256 prefix \texttt{33ae2134}), recorded in every result header. Their labels of record are re-classifications of the raw runs, which are retained unchanged; the re-classification asserts that the forwarding decision of every row is identical and records the hash of its source file.
 \item Fault-matrix runs write a header with the limitation text, the preflight results, machine state, commit, a hash of the working tree (excluding the results directory), the active timeouts, the state-store backend, and the payload and mode lists; merged files additionally record the SHA-256 of each input.
@@ -637,7 +716,7 @@ During the preparation of this work the authors used Claude (Anthropic), includi
 \printcredits
 
 %% Bibliography
-\bibliographystyle{model1-num-names}
+\bibliographystyle{cas-model2-names}
 \bibliography{talos-refs}
 
 %% TODO: Elsevier typically asks for author biographies; template blocks:
