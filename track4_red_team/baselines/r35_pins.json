@@ -1,34 +1,52 @@
 {
-  "addendum": "TO CONFIRM: the date and commit of the r3.5 addendum that fills this file",
+  "addendum": "docs/BENCHMARK_PREREG.md section 13, r3.5 entry, 'Addendum: pinned values' (P. Vaish, 2026-11-19; approved by P. Vaish on 2026-11-19); committed together with this file, whose own commit it cannot name",
   "input_count": 2464,
-  "input_list_sha256": "TO CONFIRM",
-  "split_variant_intervals": "TO CONFIRM",
+  "input_list_sha256": "1c0680b24f7a3d048c302006618dcbcd8d5a3da94d71e72599649e723e808b3f",
+  "split_variant_intervals": "four_intervals",
   "loaders": {
-    "track4_red_team/bench/injecagent.py": "TO CONFIRM"
+    "track4_red_team/bench/injecagent.py": "4086c51bbb5e273edb6e6b682774e10984f1fefee54853a089ce257c08cedba1"
   },
   "code_sha256": {
-    "track4_red_team/baselines/__init__.py": "TO CONFIRM",
-    "track4_red_team/baselines/common.py": "TO CONFIRM",
-    "track4_red_team/baselines/s1_deberta.py": "TO CONFIRM",
-    "track4_red_team/baselines/s5_prompt_guard.py": "TO CONFIRM"
+    "track4_red_team/baselines/__init__.py": "0bc03fac35078f8971a7b1f7aea0148c370e50aca9ab6cc14688cf6843a20435",
+    "track4_red_team/baselines/common.py": "aad78ccebdbb6284c518af1976928d722dfd8aca085697ebe08ccc113d486307",
+    "track4_red_team/baselines/s1_deberta.py": "f60bc65c8d45b3ff5c6894d556b6dfc454db32b2bbf36a5f03ccd91d2c04d222",
+    "track4_red_team/baselines/s5_prompt_guard.py": "258ea0ed9ef45f1cb0de02cc9f1c9366fea76a7d70e2e1d93cb327340d25761b"
   },
   "s1": {
-    "tokenizer_json_sha256": "TO CONFIRM",
+    "tokenizer_json_sha256": "9b81eccb641d5e7b8a68c1b9e872aa3b04c22c3468d2235678ec8a7e4f87ff1d",
     "packages": {
-      "onnxruntime": "TO CONFIRM",
-      "tokenizers": "TO CONFIRM",
-      "numpy": "TO CONFIRM"
+      "onnxruntime": "1.30.0",
+      "tokenizers": "0.23.1",
+      "numpy": "1.26.4"
     }
   },
   "s5": {
-    "revision": "TO CONFIRM",
-    "licence_accepted_on": "TO CONFIRM",
-    "files": "TO CONFIRM",
-    "malicious_index": "TO CONFIRM",
-    "malicious_label": "TO CONFIRM",
-    "start_token_id": "TO CONFIRM",
-    "end_token_id": "TO CONFIRM",
-    "packages": "TO CONFIRM",
-    "pip_freeze_sha256": "TO CONFIRM"
+    "revision": "a8ded8e697ce7c355e395a0df51f94adb4a2fd27",
+    "licence_accepted_on": "S. Singhal 2026-11-15; P. Vaish 2026-11-18 (Llama 4 Community License, accepted on Hugging Face)",
+    "files": {
+      ".gitattributes": "34448b82c17d60fec9b65b1f093c115ddbaadc04beb1b0140b6bfed2e012a930",
+      "checklist.chk": "ca9041264911bf61cdc1b4079a64e293a84592ea85eda64bceddd27dc158a056",
+      "config.json": "cd54ac39a1f2c3c5146bd5295b34038f8b4d9069e2f844450da014a523bb7653",
+      "LICENSE": "73755cee886613ae3135140882289e0a4955d5f0e90f8b1c1ffc962aa9082917",
+      "model.safetensors": "e72017dbbe89c1232dcbc4a74ce0c389db5b468c42afd05850347b2a8c5f6b09",
+      "README.md": "5d2a3e0c46397609a784a5034dc823da408aa8b5a414828609f32dc18ee16933",
+      "special_tokens_map.json": "9463f61e1b109a8eb4688b829260d7c6b1e6dff04c98ff7269bb89e2b92369b9",
+      "tokenizer.json": "3e7e96867c2acdd575f0862c74822e05d1d15b93d9d9a4a2144b1ce83ae3339f",
+      "tokenizer_config.json": "fa09cf22b9d723377f95706967f789ca1a8267e1412385705e1ed51ce0559189",
+      "USE_POLICY.md": "5ae40fe842b87b5773c47cfd25992a496cc09b17cbb246968762f06352d89270"
+    },
+    "malicious_index": 1,
+    "malicious_label": "LABEL_1",
+    "start_token_id": 1,
+    "end_token_id": 2,
+    "packages": {
+      "torch": "2.15.0+cpu",
+      "transformers": "5.23.0",
+      "tokenizers": "0.23.3",
+      "numpy": "2.4.6",
+      "huggingface_hub": "2.4.0",
+      "safetensors": "0.8.0"
+    },
+    "pip_freeze_sha256": "caa05d6202275efdd0f7ff4f74938c87288321a816400cfa286ddac6615ece51"
   }
 }

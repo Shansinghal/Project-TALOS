@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.baselines import sandbox as sb
 from tests.baselines.synthetic_texts import long_text, texts
 from track4_red_team.baselines import common as cm
 from track4_red_team.baselines import s1_deberta as s1
@@ -162,9 +163,24 @@ def test_plan_only_prints_the_count_the_hash_and_the_window_counts(monkeypatch):
     assert "inputs=2108" in printed[3] and "inputs=17" in printed[4] and "inputs=339" in printed[5]
 
 
-def test_of_record_is_refused_until_the_addendum_pins_exist(tmp_path):
+def test_of_record_is_refused_when_a_pin_is_to_confirm(tmp_path, monkeypatch, run_sandbox):
+    """s1.main on a temporary pins file with one value TO CONFIRM and synthetic inputs (run_sandbox):
+    refused before any engine is built; the repo's pins file and the real input list are not read."""
+    pins = sb.pins_for()
+    pins["s1"]["tokenizer_json_sha256"] = "TO CONFIRM"
+    run_sandbox.use(pins)
+    monkeypatch.setattr(s1, "make_engine", lambda *a, **k: pytest.fail("an S1 engine was built for a refused run"))
+    monkeypatch.setattr(s1, "engine_problems", lambda *a, **k: pytest.fail("the S1 model was checked for a refused run"))
     out = tmp_path / "s1-r35"
     printed = []
     assert s1.main(["--of-record", "--out", str(out)], out=printed.append) == 2
-    assert len(printed) == 1 and printed[0].startswith("refused: ") and "s1/tokenizer_json_sha256" in printed[0]
+    assert printed == ["refused: 1 pinned value(s) missing or TO CONFIRM: s1/tokenizer_json_sha256"]
     assert not out.exists()
+
+
+@needs_tokenizer
+def test_a_real_onnx_session_cannot_be_built_in_a_test():
+    """The conftest guard: building the real S1 model raises; only the tokenizer may load."""
+    with pytest.raises(RuntimeError, match="real model load in a test"):
+        s1.S1Engine(load_model=True)
+    assert s1.S1Engine(load_model=False).session is None

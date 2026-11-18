@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from tests.baselines import sandbox as sb
 from track4_red_team.baselines import common as cm
 from track4_red_team.baselines import s5_prompt_guard as s5
 
@@ -262,12 +263,29 @@ def test_an_engine_needs_a_model_folder_and_reads_class_1():
     assert s5.MALICIOUS_INDEX == 1
 
 
-def test_of_record_is_refused_until_the_addendum_pins_exist(tmp_path):
+def test_of_record_is_refused_when_a_pin_is_to_confirm(tmp_path, monkeypatch, run_sandbox):
+    """s5.main on a temporary pins file with one value TO CONFIRM and synthetic inputs (run_sandbox):
+    refused before any engine is built; the repo's pins file and the real input list are not read."""
+    pins = sb.pins_for()
+    pins["s5"]["revision"] = "TO CONFIRM"
+    run_sandbox.use(pins)
+    monkeypatch.setattr(s5, "make_engine", lambda *a, **k: pytest.fail("an S5 engine was built for a refused run"))
+    monkeypatch.setattr(s5, "engine_problems", lambda *a, **k: pytest.fail("the S5 model was checked for a refused run"))
     out = tmp_path / "s5-r35"
     printed = []
     assert s5.main(["--of-record", "--model-dir", str(tmp_path), "--out", str(out)], out=printed.append) == 2
-    assert len(printed) == 1 and printed[0].startswith("refused: ") and "s5/revision" in printed[0]
+    assert printed == ["refused: 1 pinned value(s) missing or TO CONFIRM: s5/revision"]
     assert not out.exists()
+
+
+def test_a_real_transformers_model_or_tokenizer_cannot_be_loaded_in_a_test(tmp_path):
+    """The conftest guard (only where transformers is installed, i.e. the S5 venv)."""
+    transformers = pytest.importorskip("transformers")
+    for auto in (transformers.AutoModelForSequenceClassification, transformers.AutoTokenizer):
+        with pytest.raises(RuntimeError, match="real model load in a test"):
+            auto.from_pretrained(str(tmp_path), local_files_only=True)
+    with pytest.raises(RuntimeError, match="real model load in a test"):
+        s5.S5Engine(str(tmp_path), load_model=False)                  # the real tokenizer load is refused too
 
 
 def test_plan_only_without_the_tokenizer_still_prints_the_count_and_the_hash():

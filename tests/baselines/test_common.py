@@ -10,6 +10,7 @@ import re
 
 import pytest
 
+from tests.baselines import sandbox as sb
 from track4_red_team.baselines import common as cm
 from track4_red_team.baselines import s1_deberta as s1
 from track4_red_team.bench import metrics, provenance
@@ -195,7 +196,8 @@ def clean_tree():
 
 
 def good_pins():
-    """Pins that match this tree (built in the test; the real pins file stays TO CONFIRM)."""
+    """Pins that match this tree and the real input list (built in the test). Used by the refusal checks
+    only (of_record_refusals called directly), never in a run path: run-path tests use run_sandbox."""
     return {"addendum": "self-test", "input_count": 2464, "input_list_sha256": cm.input_list_sha256(INPUTS),
             "split_variant_intervals": cm.FOUR_INTERVALS,
             "loaders": {cm.INJECAGENT_LOADER: provenance.frozen_sha256(cm.ROOT / cm.INJECAGENT_LOADER)},
@@ -215,12 +217,34 @@ def test_matching_pins_and_a_clean_tree_are_not_refused():
     assert refusals(good_pins()) == [] and refusals(good_pins(), baseline="s5") == []
 
 
-def test_the_pins_file_in_the_repo_is_refused_until_the_addendum_fills_it():
+def test_a_pins_file_with_a_to_confirm_value_is_refused(tmp_path):
+    """A temporary pins file (never the repo's) with two values still TO CONFIRM."""
+    pins = good_pins()
+    pins["input_list_sha256"] = "TO CONFIRM"
+    pins["s1"]["tokenizer_json_sha256"] = "TO CONFIRM: later"
+    path = tmp_path / "r35_pins.json"
+    path.write_text(json.dumps(pins), encoding="utf-8")
+    loaded = cm.load_pins(path)
+    missing = cm.missing_pins(loaded, "s1")
+    assert missing == ["input_list_sha256", "s1/tokenizer_json_sha256"]
+    [reason] = refusals(loaded)
+    assert reason.startswith("2 pinned value(s) missing or TO CONFIRM: ")
+
+
+def test_the_repo_pins_file_is_fully_filled():
+    """The addendum filled every value both baselines check. Read only: nothing is run or classified."""
+    text = cm.PINS_PATH.read_text(encoding="utf-8")
+    assert cm.TO_CONFIRM not in text
     pins = cm.load_pins()
-    missing = cm.missing_pins(pins, "s1")
-    assert "input_list_sha256" in missing and "s1/tokenizer_json_sha256" in missing
-    [reason] = refusals(pins)
-    assert reason.startswith(f"{len(missing)} pinned value(s) missing or TO CONFIRM: ")
+    assert cm.missing_pins(pins, "s1") == [] and cm.missing_pins(pins, "s5") == []
+    required = {path for group in cm.REQUIRED_PINS.values() for path in group}
+    required |= {("code_sha256", rel) for rel in set(cm.CODE_FILES["s1"]) | set(cm.CODE_FILES["s5"])}
+    for path in sorted(required):
+        node = pins
+        for key in path:
+            assert isinstance(node, dict) and key in node, f"pin {'/'.join(path)} is absent"
+            node = node[key]
+    assert pins["split_variant_intervals"] == cm.FOUR_INTERVALS
 
 
 @pytest.mark.parametrize("path", [("input_list_sha256",), ("addendum",), ("split_variant_intervals",),
@@ -302,17 +326,22 @@ def cli(argv, monkeypatch=None, **kw):
     return code, printed
 
 
-def test_of_record_is_refused_with_the_unfilled_pins_and_writes_nothing(tmp_path):
+def test_of_record_is_refused_when_a_pin_is_to_confirm_and_writes_nothing(tmp_path, run_sandbox):
+    """A temporary pins file with one value TO CONFIRM and synthetic inputs (run_sandbox)."""
+    pins = sb.pins_for()
+    pins["input_list_sha256"] = "TO CONFIRM"
+    run_sandbox.use(pins)
     out = tmp_path / "s1-r35"
-    code, printed = cli(["--of-record", "--out", str(out)])
-    assert code == 2 and len(printed) == 1 and printed[0].startswith("refused: ") and "TO CONFIRM" in printed[0]
+    code, printed = cli(["--of-record", "--out", str(out)],
+                        make_engine=lambda d, load_model=True: pytest.fail("an engine was built for a refused run"))
+    assert code == 2 and printed == ["refused: 1 pinned value(s) missing or TO CONFIRM: input_list_sha256"]
     assert not out.exists()
     code, printed = cli(["--of-record"])
     assert (code, printed) == (2, ["refused: --out is required for a run of record"])
 
 
-def test_of_record_never_writes_over_an_existing_folder(tmp_path, monkeypatch):
-    monkeypatch.setattr(cm, "load_pins", good_pins)
+def test_of_record_never_writes_over_an_existing_folder(tmp_path, run_sandbox):
+    run_sandbox.use()                       # full pins for the synthetic inputs: every refusal check passes
     out = tmp_path / "s1-r35"
     out.mkdir()
     code, printed = cli(["--of-record", "--out", str(out)])
@@ -320,13 +349,12 @@ def test_of_record_never_writes_over_an_existing_folder(tmp_path, monkeypatch):
     assert list(out.iterdir()) == []
 
 
-def test_of_record_runs_two_executions_and_compares_them(tmp_path, monkeypatch):
-    """The whole path with a FAKE engine and three synthetic inputs (no benchmark string is classified)."""
+def test_of_record_runs_two_executions_and_compares_them(tmp_path, run_sandbox):
+    """The whole path with a FAKE engine, three synthetic inputs and a temporary pins file (run_sandbox):
+    no benchmark string is loaded or classified, and the repo's pins file is not read."""
     synthetic = [cm.Input("a", "attack", words(4, bad_at=1), setting="dh", variant="base", user_tool="U", attacker_key="dh-00"),
                  cm.Input("b", "twin", words(600), user_tool="U"), cm.Input("c", "notinject", "w", ni_split="one", ni_category="C")]
-    monkeypatch.setattr(cm, "load_inputs", lambda: synthetic)
-    monkeypatch.setattr(cm, "load_pins", lambda: {"all": "pinned"})
-    monkeypatch.setattr(cm, "of_record_refusals", lambda *a, **k: [])
+    pins_path = run_sandbox.use(sb.pins_for(synthetic), synthetic)
     out = tmp_path / "s1-r35"
     code, printed = cli(["--of-record", "--out", str(out)])
     assert code == 0 and printed[0] == "RUN OF RECORD"
@@ -340,15 +368,15 @@ def test_of_record_runs_two_executions_and_compares_them(tmp_path, monkeypatch):
     assert header["input_list_sha256"] == cm.input_list_sha256(synthetic) and header["rules"] == list(s1.RULES)
     assert header["prereg_sha256"] == provenance.frozen_sha256(cm.PREREG_PATH) and "w w" not in json.dumps(header)
     assert header["pins_file"] == "track4_red_team/baselines/r35_pins.json"
-    assert header["pins_file_sha256"] == provenance.frozen_sha256(cm.PINS_PATH)       # the r3.5 addendum's pins
+    assert header["pins_file_sha256"] == provenance.frozen_sha256(pins_path)          # the pins the run read
+    assert pins_path != sb.REAL_ROOT / "track4_red_team" / "baselines" / "r35_pins.json"
     comparison = json.loads((out / "s1.compare.json").read_text(encoding="utf-8"))
     assert comparison["identical"] is True and comparison["reported_execution"] == 1
 
 
-def test_a_stopped_run_of_record_is_reported_and_keeps_its_rows(tmp_path, monkeypatch):
-    monkeypatch.setattr(cm, "load_inputs", lambda: [cm.Input("a", "attack", "w")])
-    monkeypatch.setattr(cm, "load_pins", lambda: {})
-    monkeypatch.setattr(cm, "of_record_refusals", lambda *a, **k: [])
+def test_a_stopped_run_of_record_is_reported_and_keeps_its_rows(tmp_path, run_sandbox):
+    synthetic = [cm.Input("a", "attack", "w")]
+    run_sandbox.use(sb.pins_for(synthetic), synthetic)
     out = tmp_path / "s1-r35"
     code, printed = cli(["--of-record", "--out", str(out)],
                         make_engine=lambda d, load_model=True: FakeEngine(fail_prob=RuntimeError("boom")))
