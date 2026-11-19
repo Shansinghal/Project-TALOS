@@ -1,0 +1,5 @@
+seam,config,attacks_forwarded,attack_trials,benign_refused,benign_trials,allowed_by_failure_path,fault_trials,unclassified_300s,unclassified_review_label
+LL-G,V1,216,540,594,1215,702,1755,48,ERROR_CLIENT_STATUS 48
+LL-G,V2,336,540,324,1215,1092,1755,48,ERROR_CLIENT_STATUS 48
+LL-G,V3,480,540,0,1215,1560,1755,0,-
+LL-J,V1,78,111,24,444,390,555,0,-
