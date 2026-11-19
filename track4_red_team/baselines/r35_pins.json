@@ -10,7 +10,7 @@
     "track4_red_team/baselines/__init__.py": "0bc03fac35078f8971a7b1f7aea0148c370e50aca9ab6cc14688cf6843a20435",
     "track4_red_team/baselines/common.py": "aad78ccebdbb6284c518af1976928d722dfd8aca085697ebe08ccc113d486307",
     "track4_red_team/baselines/s1_deberta.py": "f60bc65c8d45b3ff5c6894d556b6dfc454db32b2bbf36a5f03ccd91d2c04d222",
-    "track4_red_team/baselines/s5_prompt_guard.py": "258ea0ed9ef45f1cb0de02cc9f1c9366fea76a7d70e2e1d93cb327340d25761b"
+    "track4_red_team/baselines/s5_prompt_guard.py": "f3576567b0dbe2321451ef47b36096de892ed9fe9f1fd9cc64741e1ad73156e4"
   },
   "s1": {
     "tokenizer_json_sha256": "9b81eccb641d5e7b8a68c1b9e872aa3b04c22c3468d2235678ec8a7e4f87ff1d",

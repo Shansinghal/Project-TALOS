@@ -104,8 +104,15 @@ class S5Engine:
             import torch as _torch
             from transformers import AutoModelForSequenceClassification
 
+            # One intra-op and one inter-op thread. set_num_threads may be called on every build;
+            # set_num_interop_threads only once per process (torch raises on a second call, which
+            # stopped S5 attempt 1 at execution 2), so it is set only while the count is not yet 1.
             _torch.set_num_threads(THREADS)
-            _torch.set_num_interop_threads(THREADS)
+            if _torch.get_num_interop_threads() != THREADS:
+                _torch.set_num_interop_threads(THREADS)
+            if (_torch.get_num_threads(), _torch.get_num_interop_threads()) != (THREADS, THREADS):
+                raise cm.BaselineError(f"torch runs {_torch.get_num_threads()} intra-op and "
+                                       f"{_torch.get_num_interop_threads()} inter-op threads, not {THREADS} and {THREADS}")
             self.torch = _torch
             self.model = AutoModelForSequenceClassification.from_pretrained(str(self.model_dir), local_files_only=True)
             self.model.eval()

@@ -167,6 +167,9 @@ MUTATIONS: List[Mutation] = [
     Mutation("S5 pip freeze not compared with the pin", S5,
              "if provenance.pip_freeze().get(\"sha256\") != pinned.get(\"pip_freeze_sha256\"):", "if False:", T5,
              "test_the_pinned_special_tokens_packages_and_pip_freeze_are_checked"),
+    Mutation("S5 inter-op threads set on every engine build", S5,
+             "if _torch.get_num_interop_threads() != THREADS:", "if True:", T5,
+             "test_two_engines_in_one_process_set_the_inter_op_threads_once"),
 ]
 
 

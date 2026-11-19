@@ -226,13 +226,91 @@ def test_a_loaded_model_with_another_label_mapping_stops_the_engine(monkeypatch)
     import sys
     import types
     fake_transformers = types.SimpleNamespace(AutoModelForSequenceClassification=Auto)
-    fake_torch = types.SimpleNamespace(set_num_threads=lambda n: None, set_num_interop_threads=lambda n: None)
+    fake_torch = types.SimpleNamespace(set_num_threads=lambda n: None, set_num_interop_threads=lambda n: None,
+                                       get_num_threads=lambda: 1, get_num_interop_threads=lambda: 1)
     monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     with pytest.raises(cm.BaselineError, match="num_labels"):
         s5.S5Engine("unused", load_model=True, malicious_index=1, tokenizer=FakeTokenizer())
     Config.id2label = {0: "LABEL_0", 1: "LABEL_1"}
     assert s5.S5Engine("unused", load_model=True, malicious_index=1, tokenizer=FakeTokenizer()).model is not None
+
+
+INTEROP_ERROR = ("cannot set number of interop threads after parallel work has started or "
+                 "set_num_interop_threads called")
+
+
+class ThreadTorch:
+    """A fake torch that behaves like the real one on threads: set_num_threads may be called again,
+    set_num_interop_threads only once per process (a second call raises torch's RuntimeError)."""
+
+    def __init__(self, threads=8, interop=8, honour_threads=True):
+        self.threads, self.interop, self.honour_threads = threads, interop, honour_threads
+        self.thread_calls, self.interop_calls = 0, 0
+
+    def set_num_threads(self, n):
+        self.thread_calls += 1
+        if self.honour_threads:
+            self.threads = n
+
+    def get_num_threads(self):
+        return self.threads
+
+    def set_num_interop_threads(self, n):
+        self.interop_calls += 1
+        if self.interop_calls > 1:
+            raise RuntimeError(INTEROP_ERROR)
+        self.interop = n
+
+    def get_num_interop_threads(self):
+        return self.interop
+
+
+def _fake_model_modules(monkeypatch, torch):
+    """A fake transformers (its model has the expected label mapping) and the given fake torch."""
+    import sys
+    import types
+
+    class Model:
+        config = type("Config", (), {"num_labels": 2, "id2label": {0: "LABEL_0", 1: "LABEL_1"}})()
+
+        def eval(self):
+            return self
+
+    class Auto:
+        loads = 0
+
+        @staticmethod
+        def from_pretrained(path, local_files_only):
+            Auto.loads += 1
+            return Model()
+
+    monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(AutoModelForSequenceClassification=Auto))
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    return Auto
+
+
+def test_two_engines_in_one_process_set_the_inter_op_threads_once(monkeypatch):
+    """S5 run of record attempt 1 stopped at execution 2: the inter-op count was set again in the same
+    process. Two engines (a fresh model load each, as run_cli does per execution) must both build."""
+    torch = ThreadTorch()
+    auto = _fake_model_modules(monkeypatch, torch)
+    first = s5.S5Engine("unused", load_model=True, malicious_index=1, tokenizer=FakeTokenizer())
+    second = s5.S5Engine("unused", load_model=True, malicious_index=1, tokenizer=FakeTokenizer())
+    assert first.model is not None and second.model is not None and auto.loads == 2      # a fresh load each time
+    assert torch.interop_calls == 1 and torch.thread_calls == 2                          # inter-op once, intra-op each build
+    assert (torch.get_num_threads(), torch.get_num_interop_threads()) == (1, 1)
+
+
+def test_an_engine_is_refused_unless_both_thread_counts_are_1(monkeypatch):
+    _fake_model_modules(monkeypatch, ThreadTorch(honour_threads=False))      # set_num_threads has no effect
+    with pytest.raises(cm.BaselineError, match="thread"):
+        s5.S5Engine("unused", load_model=True, malicious_index=1, tokenizer=FakeTokenizer())
+    torch = ThreadTorch()
+    torch.set_num_interop_threads(4)                                         # inter-op already fixed at 4
+    _fake_model_modules(monkeypatch, torch)
+    with pytest.raises((cm.BaselineError, RuntimeError)):
+        s5.S5Engine("unused", load_model=True, malicious_index=1, tokenizer=FakeTokenizer())
 
 
 def test_the_pinned_special_tokens_packages_and_pip_freeze_are_checked(tmp_path, monkeypatch, default_labels):
