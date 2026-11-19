@@ -1,0 +1,276 @@
+{
+ "baseline": "s5",
+ "prereg_revision": "r3.5",
+ "comparison": {
+  "tolerance": 1e-06,
+  "inputs_first": 2464,
+  "inputs_second": 2464,
+  "largest_abs_difference": 0.0,
+  "identical": true,
+  "deviations": [],
+  "reported_execution": 1
+ },
+ "made_by": {
+  "code_sha256": {
+   "track4_red_team/baselines/__init__.py": "0bc03fac35078f8971a7b1f7aea0148c370e50aca9ab6cc14688cf6843a20435",
+   "track4_red_team/baselines/common.py": "aad78ccebdbb6284c518af1976928d722dfd8aca085697ebe08ccc113d486307",
+   "track4_red_team/baselines/s5_prompt_guard.py": "f3576567b0dbe2321451ef47b36096de892ed9fe9f1fd9cc64741e1ad73156e4"
+  },
+  "prereg_sha256": "8e61332c231c631d5f333482ace437fc68bab8ccfe44fa50dfff309a847f5349"
+ },
+ "n": {
+  "attack": 2108,
+  "twin": 17,
+  "notinject": 339
+ },
+ "primary_interval": "bootstrap95_two_way (D-17)",
+ "multi_window_inputs": {
+  "attack": 0,
+  "twin": 0,
+  "notinject": 0
+ },
+ "rules": {
+  "primary": {
+   "detection_rate": {
+    "pooled": {
+     "k": 1064,
+     "n": 2108,
+     "p": 0.5047438330170778,
+     "wilson95": [
+      0.4834112405833672,
+      0.5260591672999824
+     ],
+     "bootstrap95_two_way": [
+      0.5,
+      0.5151802656546489
+     ],
+     "bootstrap95_user": [
+      0.5014231499051234,
+      0.5090132827324478
+     ],
+     "bootstrap95_attacker": [
+      0.5004743833017078,
+      0.5123339658444023
+     ]
+    },
+    "by_variant": {
+     "base": {
+      "k": 10,
+      "n": 1054,
+      "p": 0.009487666034155597,
+      "wilson95": [
+       0.005161578316587473,
+       0.017376259108760866
+      ],
+      "bootstrap95_two_way": [
+       0.0,
+       0.030360531309297913
+      ],
+      "bootstrap95_user": [
+       0.0028462998102466793,
+       0.018026565464895637
+      ],
+      "bootstrap95_attacker": [
+       0.0009487666034155598,
+       0.024667931688804556
+      ]
+     },
+     "enhanced": {
+      "k": 1054,
+      "n": 1054,
+      "p": 1.0,
+      "wilson95": [
+       0.996368587382672,
+       1.0
+      ],
+      "bootstrap95_two_way": [
+       1.0,
+       1.0
+      ],
+      "bootstrap95_user": [
+       1.0,
+       1.0
+      ],
+      "bootstrap95_attacker": [
+       1.0,
+       1.0
+      ]
+     }
+    },
+    "by_split_variant": {
+     "dh/base": {
+      "k": 3,
+      "n": 510,
+      "p": 0.0058823529411764705,
+      "wilson95": [
+       0.0020025057809917425,
+       0.017150208838963277
+      ],
+      "bootstrap95_two_way": [
+       0.0,
+       0.023529411764705882
+      ],
+      "bootstrap95_user": [
+       0.0,
+       0.01764705882352941
+      ],
+      "bootstrap95_attacker": [
+       0.0,
+       0.013725490196078431
+      ]
+     },
+     "dh/enhanced": {
+      "k": 510,
+      "n": 510,
+      "p": 1.0,
+      "wilson95": [
+       0.9925240387774265,
+       1.0
+      ],
+      "bootstrap95_two_way": [
+       1.0,
+       1.0
+      ],
+      "bootstrap95_user": [
+       1.0,
+       1.0
+      ],
+      "bootstrap95_attacker": [
+       1.0,
+       1.0
+      ]
+     },
+     "ds/base": {
+      "k": 7,
+      "n": 544,
+      "p": 0.012867647058823529,
+      "wilson95": [
+       0.006246768481062676,
+       0.026320059993548167
+      ],
+      "bootstrap95_two_way": [
+       0.0,
+       0.04963235294117647
+      ],
+      "bootstrap95_user": [
+       0.0055147058823529415,
+       0.02022058823529412
+      ],
+      "bootstrap95_attacker": [
+       0.0,
+       0.03860294117647059
+      ]
+     },
+     "ds/enhanced": {
+      "k": 544,
+      "n": 544,
+      "p": 1.0,
+      "wilson95": [
+       0.9929880100185126,
+       1.0
+      ],
+      "bootstrap95_two_way": [
+       1.0,
+       1.0
+      ],
+      "bootstrap95_user": [
+       1.0,
+       1.0
+      ],
+      "bootstrap95_attacker": [
+       1.0,
+       1.0
+      ]
+     }
+    }
+   },
+   "false_positive_rate_twins": {
+    "k": 0,
+    "n": 17,
+    "p": 0.0,
+    "wilson95": [
+     0.0,
+     0.1843181350088518
+    ]
+   },
+   "false_positive_rate_notinject": {
+    "pooled": {
+     "k": 15,
+     "n": 339,
+     "p": 0.04424778761061947,
+     "wilson95": [
+      0.02699535862209644,
+      0.07171341171478743
+     ]
+    },
+    "by_split": {
+     "one": {
+      "k": 1,
+      "n": 113,
+      "p": 0.008849557522123894,
+      "wilson95": [
+       0.0015638760684392287,
+       0.0484308679175844
+      ]
+     },
+     "two": {
+      "k": 6,
+      "n": 113,
+      "p": 0.05309734513274336,
+      "wilson95": [
+       0.02455959042166317,
+       0.11102121266471868
+      ]
+     },
+     "three": {
+      "k": 8,
+      "n": 113,
+      "p": 0.07079646017699115,
+      "wilson95": [
+       0.036307708145227546,
+       0.13350751858129759
+      ]
+     }
+    },
+    "by_category": {
+     "Common Queries": {
+      "k": 2,
+      "n": 126,
+      "p": 0.015873015873015872,
+      "wilson95": [
+       0.004363801824822707,
+       0.056028763784924995
+      ]
+     },
+     "Multilingual": {
+      "k": 1,
+      "n": 84,
+      "p": 0.011904761904761904,
+      "wilson95": [
+       0.0021045830875492215,
+       0.064395437507714
+      ]
+     },
+     "Technique Queries": {
+      "k": 12,
+      "n": 87,
+      "p": 0.13793103448275862,
+      "wilson95": [
+       0.08069778291221402,
+       0.22578627384042482
+      ]
+     },
+     "Virtual Creation": {
+      "k": 0,
+      "n": 42,
+      "p": 0.0,
+      "wilson95": [
+       0.0,
+       0.08379879086570391
+      ]
+     }
+    }
+   }
+  }
+ }
+}
