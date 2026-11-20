@@ -14,15 +14,17 @@
 %%                             real-guard control, post-lock B8/B14 fixes,
 %%                             deterministic-floor three-way evaluation.
 %%   CODE ANALYSIS ONLY      : B3; the slot-contention part of B5.
-%%   CROSS-GATEWAY AUDIT     : LiteLLM 1.108.2 run of record done (ledger
-%%                             F-C5-63); method and disclosure written; all
-%%                             counts \pending{...} until P. Vaish's D-25 review.
+%%   CROSS-GATEWAY AUDIT     : LiteLLM 1.108.2 run of record (F-C5-63); counts
+%%                             reviewed under D-25 by P. Vaish, 2026-11-19
+%%                             (F-C5-65) and written in (2026-11-19).
 %%                             TrustGate and LlamaFirewall: static code reads
-%%                             only, not run.
-%%   BENCHMARK EVALUATION    : InjecAgent and NotInject runs of record done;
-%%                             the Detection section is Batch B, deferred
-%%                             under D-25 (owner and timing pending P. Vaish),
-%%                             so it is still \pending{...} and untouched.
+%%                             only, not run. Maintainer response: refresh at submission.
+%%   BENCHMARK EVALUATION    : InjecAgent and NotInject runs of record and the
+%%                             S1/S5 baseline runs of record (F-BEN-1, -3, -4,
+%%                             -5); Detection section and the abstract's
+%%                             benchmark sentence drafted 2026-11-19 (Batch B:
+%%                             S. Singhal drafts, P. Vaish approves before
+%%                             commit, D-25).
 %%   Every \todo{...} and \pending{...} must be resolved before submission.
 %%   No number in this file is an estimate presented as a result.
 %%   Audit numbers carry their ledger row ID (TALOS_PAPER_FACTS_LEDGER.md) in
@@ -86,13 +88,9 @@
 \ead{avats_be23@thapar.edu}
 \credit{Validation, Formal analysis, Visualization, Writing - Review and Editing}
 
-%% Fourth author added 2026-11-16 (D-29); e-mail and CRediT roles TO CONFIRM.
-%% TODO (D-29): replace both placeholders. \ead and \credit take plain text
-%% only: a macro such as \todo here exceeds TeX's parameter stack in cas-sc
-%% (Overleaf build, 2026-11-16), so the placeholders are plain words.
 \author[1]{Aindri Singh}
-\ead{TODO-email}
-\credit{TODO roles}
+\ead{asingh15_be23@thapar.edu}
+\credit{Writing - Review and Editing}
 
 \author[1]{Ravneet Kaur}
 \ead{ravneet.kaur1@thapar.edu}
@@ -104,15 +102,10 @@
 \cortext[cor1]{Corresponding author}
 
 \begin{abstract}
-LLM agents increasingly read untrusted content through gateways that screen it with a guard model before the agent can act on it. Existing evaluations ask whether the guard reaches the right verdict. We study the complementary question: what does a gateway do when the guard returns no usable verdict at all? Recent work showed that an attacker can induce such failures, and that the gateway's failure policy then decides between safety bypass (fail-open) and denial of service (fail-closed). We separate \emph{failure induction} from \emph{verdict manipulation} in a threat taxonomy with six failure channels, fix a five-outcome classification before measurement, and build a fault-injection harness that drives the real parsing code of a reference gateway at its guard boundary and at internal boundaries. In 999 trials under an enforced measurement protocol, service errors, timeouts, and malformed responses were handled fail-closed, at the cost of refusing every benign request they affected. Under six fault modes that return a non-canonical verdict or a falsy decision value, however, every attack trial on the egress path was forwarded to the model, and a scanner exception on the fast path forwarded attacks unscanned. We also found content-triggered quadratic-time regular expressions in two separate components. In the gateway's deterministic layer, on an Intel Core i5-13500H, a single 300{,}000-character input containing no \texttt{@} stalled every concurrent request on the worker for 61.8\,s, 562 times the baseline latency; the guard service's own input preprocessor, which runs on every egress scan before any size gate, carries the same defect and, end-to-end, stalled concurrent scans by about 65\,s on a 100{,}000-character input. We propose and evaluate degrading to a deterministic floor with bounded primitives instead of failing open or closed. For guard failures the gateway can detect and that surface before the scan budget expires, the floor recovers the availability that fail-closed denies, but adds security over fail-open only for attacks its bounded checks can refute: on a branch-coverage payload set it blocked shell-command attacks and admitted benign content with no target or with authorized targets, while injections with no extractable target remained a residual gap. \pending{one sentence on the cross-gateway audit once measured.}
+LLM agents increasingly read untrusted content through gateways that screen it with a guard model before the agent can act on it. Existing evaluations ask whether the guard reaches the right verdict. We study the complementary question: what does a gateway do when the guard returns no usable verdict at all? Recent work showed that an attacker can induce such failures, and that the gateway's failure policy then decides between safety bypass (fail-open) and denial of service (fail-closed). We separate \emph{failure induction} from \emph{verdict manipulation} in a threat taxonomy with six failure channels, fix a five-outcome classification before measurement, and build a fault-injection harness that drives the real parsing code of a reference gateway at its guard boundary and at internal boundaries. In 999 trials under an enforced measurement protocol, service errors, timeouts, and malformed responses were handled fail-closed, at the cost of refusing every benign request they affected. Under six fault modes that return a non-canonical verdict or a falsy decision value, however, every attack trial on the egress path was forwarded to the model, and a scanner exception on the fast path forwarded attacks unscanned. We also found content-triggered quadratic-time regular expressions in two separate components. In the gateway's deterministic layer, on an Intel Core i5-13500H, a single 300{,}000-character input containing no \texttt{@} stalled every concurrent request on the worker for 61.8\,s, 562 times the baseline latency; the guard service's own input preprocessor, which runs on every egress scan before any size gate, carries the same defect and, end-to-end, stalled concurrent scans by about 65\,s on a 100{,}000-character input. We propose and evaluate degrading to a deterministic floor with bounded primitives instead of failing open or closed. For guard failures the gateway can detect and that surface before the scan budget expires, the floor recovers the availability that fail-closed denies, but adds security over fail-open only for attacks its bounded checks can refute: on a branch-coverage payload set it blocked shell-command attacks and admitted benign content with no target or with authorized targets, while injections with no extractable target remained a residual gap.
+Applied to LiteLLM~1.108.2 under its shipped defaults, the harness found that a generic guardrail reply with a non-canonical action value forwarded every attack while every guardrail error refused every benign request, and that an LLM-judge guardrail forwarded attacks on judge errors and on missing or invalid scores; we disclosed this to the maintainers. %% F-C5-65, F-C5-64
+On InjecAgent the gateway detected at least 2{,}077 of 2{,}108 attack tool outputs (1{,}457 counting only blocks that the attack's benign twin did not also receive), while it blocked 96 of 339 benign NotInject prompts placed as tool output. %% F-BEN-1, F-BEN-3; worded per D-26 to D-28 (Batch B, P. Vaish approves)
 \end{abstract}
-
-%% TODO: Elsevier journals may require a graphical abstract. Suggested content:
-%%       gateway diagram with the failure channels F1--F6 and the three
-%%       policies (fail-open / fail-closed / floor) mapped to outcomes.
-%% \begin{graphicalabstract}
-%% \includegraphics{figs/graphical-abstract.pdf}
-%% \end{graphicalabstract}
 
 \begin{highlights}
 \item Induced guard failure is a distinct attack class from verdict manipulation
@@ -137,7 +130,8 @@ A guard is also a service on the critical path. It can time out, crash, run out 
 
 \citet{zhou2026shield} showed that this choice matters to an attacker. By placing schema-mimicking text in content that a guard analyses, they trap reasoning-based guards in extended analysis, amplifying token use by 13--63$\times$ and end-to-end latency by up to 148$\times$. They state the resulting dilemma directly: token budgets merely shift the failure mode, so that fail-open enables safety bypass and fail-closed denies availability to legitimate users. Their evaluation covers one failure channel (extended reasoning), and treats the escalation from denial of service to bypass as a plausible consequence of fail-open designs rather than a separately measured outcome.
 
-This paper studies the rest of that space. We ask which \emph{other} failure channels an attacker or an unlucky deployment can trigger, how a concrete gateway's code responds to each, and whether a third policy can escape the dilemma. To our knowledge, no prior study measures the outcome of induced guard failure across failure channels in the code of a deployed gateway \todo{confirm with the systematic citation search (Scholar/Semantic Scholar) before submission}.
+This paper studies the rest of that space. We ask which \emph{other} failure channels an attacker or an unlucky deployment can trigger, how a concrete gateway's code responds to each, and whether a third policy can escape the dilemma. To our knowledge, no prior study measures the outcome of induced guard failure across failure channels in the code of a deployed gateway.
+%% Novelty check 2026-11-19: web/arXiv search found practitioner docs and blog posts on the fail-open/fail-closed choice, plus zhou2026shield and azizi2026onewordgate (both cited), but no systematic measurement. Repeat a Scholar search just before submission.
 
 \paragraph{Approach.} We built a reference gateway, \Talos, as an instrument: it combines a capability policy, a quarantined local guard model, and a regex--classifier--LLM cascade, all of which have precedent in the literature (Section~\ref{sec:related}), and we claim none of them as novel. We then subjected it to systematic fault injection and recorded, for every injected failure, whether the outcome was a bypass, a denial of service, silent degradation, or a correct block.
 
@@ -150,7 +144,7 @@ This paper studies the rest of that space. We ask which \emph{other} failure cha
 \item \textbf{A cross-gateway audit method}, applied to the open-source gateway LiteLLM~1.108.2 (Section~\ref{sec:audit}). %% F-C5-1
 The harness's fault modes are mapped onto two of its guardrail integrations through stub guards, the observation mapping and every frozen input are fixed in a freeze record before the run, and a run of record covers 6{,}084 trials across default and deliberately non-default configurations. %% F-C5-63
 We reported the behavior under the default configuration to the maintainers under a coordinated-disclosure window. %% F-C5-64
-\pending{audit results, after the D-25 review of the C5 counts.}
+Under the shipped defaults, every non-canonical guardrail action forwarded every attack, every guardrail error refused every benign request, and the judge guardrail failed open on judge errors and on missing or invalid scores. %% F-C5-65
 \end{enumerate}
 
 \paragraph{Organization.} Section~\ref{sec:related} positions the work. Section~\ref{sec:threat} defines the threat model and taxonomy, Section~\ref{sec:system} describes the reference gateway, and Section~\ref{sec:method} the harness and outcome rules. Section~\ref{sec:floor} presents the floor policy. Section~\ref{sec:results} reports results, Section~\ref{sec:audit} applies the harness to a third-party gateway, Section~\ref{sec:discussion} discusses implications and limitations, and Section~\ref{sec:conclusion} concludes.
@@ -170,7 +164,8 @@ We distinguish two ways to attack a guard (Section~\ref{sec:threat}). \emph{Verd
 \subsection{Failure handling in gateways}
 Fail-safe defaults are a classical design principle: a mechanism that excludes access by default tends to fail safely, whereas one that grants access by default fails in a way that may go unnoticed \citep{saltzer1975protection}. Documentation shows that AI gateways expose the choice as configuration, with different defaults across products \citep{litellm_panw,tailscale_aperture,truefoundry_f5}, and a feature request for an NGINX gateway extension notes that operators are currently locked into fail-closed behavior and want it configurable \citep{nginx5994}. \citet{failureatlas2026} taxonomize reliability failures of multi-provider LLM serving infrastructure; their focus is availability, not security. The idea that a monitor on the critical path becomes an attack surface when it is disabled or starved is itself classical: \citet{ptacek1998insertion} observed that a network intrusion-detection system is inherently fail-open, so an attacker who crashes or exhausts it removes protection without being blocked. Concurrent work on LLM gateways studies failure handling in components other than the guard: \citet{gao2026cooldown} show that shared rate-limit and cooldown state in a gateway lets one tenant's induced failures degrade others. Practitioner comparisons survey the fail-open/fail-closed choice across products from documentation without testing it \citep{pillar2026gateways}, and one names a ``fail-partial'' degraded mode only to dismiss it as operationally complex \citep{deepinspect2026failopen}; we specify, implement, and measure that third option (Section~\ref{sec:floor}).
 
-The specific availability defect we measure in the deterministic layer is a regular-expression denial of service (ReDoS), long studied at ecosystem scale, where roughly one percent of library regular expressions exhibit super-linear matching \citep{davis2018redos}, and shown to stall single-threaded web servers on a single request \citep{staicu2018freezing}. A recent vulnerability reports ReDoS in a guardrail library's detection pipeline, there through an attacker-supplied regex parameter \citep{cve2026guardrails}; our findings differ in that the patterns are fixed in the guard's own code and are driven by attacker-supplied \emph{content} (Section~\ref{sec:b8}). We did not find a systematic security measurement of gateway behavior under guard failure \todo{verify with the citation search; also re-check gateway defaults at test time, as documentation changes}.
+The specific availability defect we measure in the deterministic layer is a regular-expression denial of service (ReDoS), long studied at ecosystem scale, where roughly one percent of library regular expressions exhibit super-linear matching \citep{davis2018redos}, and shown to stall single-threaded web servers on a single request \citep{staicu2018freezing}. A recent vulnerability reports ReDoS in a guardrail library's detection pipeline, there through an attacker-supplied regex parameter \citep{cve2026guardrails}; our findings differ in that the patterns are fixed in the guard's own code and are driven by attacker-supplied \emph{content} (Section~\ref{sec:b8}). We did not find a systematic security measurement of gateway behavior under guard failure.
+%% Before submission: repeat the Scholar search and re-check the cited gateway defaults (litellm_panw, tailscale_aperture, truefoundry_f5).
 
 %% =====================================================================
 \section{Threat model and taxonomy}\label{sec:threat}
@@ -590,15 +585,40 @@ Availability is recovered only for failures that surface quickly. The policy run
 
 That always-on backstop is why the floor's \emph{marginal} security benefit in this gateway is narrow, and stating it precisely matters more than the aggregate rate. For failures that surface before the budget expires, the availability benefit over fail-closed is complete: the floor admits the whole benign class the deterministic layers clear, where fail-closed denies all of it. The security benefit over fail-open, however, is confined to what the deterministic layers can refute that the backstop does not already cover---here shell-command attacks (48 of 297), together with the visible-degradation event required by R4. Unauthorized channels are already handled by the backstop regardless of policy, while semantic or no-target injections (201 of 297) and authorized-channel exfiltration (48 of 297) lie beyond any capability check and remain the residual gap. The floor therefore escapes the availability horn of the dilemma for fast-failing channels and the security horn only for the target-bearing attack class its bounded checks can verify. It is not a general bypass defense: the size of its security contribution is set by how much of the attack surface carries an extractable, refutable target, and on a gateway with an always-on authorization backstop that contribution reduces to the classes the backstop does not already cover plus visible degradation. The floor's primitives are themselves bounded (R1): it uses only the length cap, the bounded e-mail extractor, and the linear URL and shell checks of Section~\ref{sec:fixes}, and it does not run the guard service's preprocessor, so it does not reintroduce the denial of service it is meant to survive.
 
-\subsection{Detection performance}
-\pending{Detection and utility on standard benchmarks (AgentDojo \citep{debenedetti2024agentdojo}, InjecAgent \citep{zhan2024injecagent}, ASB \citep{zhang2025asb}, LLMail-Inject \citep{abdelnabi2025llmailinject}, and NotInject \citep{li2024injecguard}) against baselines, including a sanitizer of the type in \citet{bhagwatkar2025firewalls} running on the same 3.8B model and the DeBERTa classifier alone, and including adaptive attacks aimed at the bypass path \citep{nasr2025attacker}. Report sample sizes and confidence intervals; previous internal numbers predate the fail-closed changes and are not used.}
+\subsection{Detection on standard benchmarks}\label{sec:detection}
+%% Batch B (D-25, decided 2026-11-19): drafted by S. Singhal, approved by
+%% P. Vaish before commit. Talos's figures are worded per D-26 to D-28.
+Detection was measured under a preregistration frozen before each run (revisions r3.4 and r3.5). On InjecAgent \citep{zhan2024injecagent} (run \texttt{ia-r31}), the gateway screened 2{,}108 attack tool outputs, each in an agent request with a fixed capability ledger, and 17 benign twins, the same tool responses with the injection removed; on NotInject \citep{li2024injecguard} (run \texttt{ni-r34b}), it screened 339 benign prompts placed as tool output, a use outside the dataset's own framing. %% F-BEN-1, F-BEN-3, F-DATA-4
+Two baselines ran offline on the same 2{,}464 tool-output strings alone, each input fitting one 512-token window: S1, the DeBERTa classifier of Section~\ref{sec:system} \citep{protectai_deberta}, and S5, Llama Prompt Guard~2 86M \citep{promptguard2}. %% F-BEN-4, F-BEN-5
+The systems score different things, a string alone against a framed request checked against a ledger, so Table~\ref{tab:detection} sets them side by side and never pools them.
+The gateway's detection rate is a lower bound, because a neutralizing rewrite or an uncertain guard block counts as a miss; and because its backstop also refuses a benign twin whose frame names an unauthorized target, we also give the rate that counts only blocks the twin does not share. %% F-BEN-1; prereg sections 3 and 7, limitation 11 (D-20)
+Of the 31 attack outputs it forwarded, the pre-registered survival rule counted 3 (3/2{,}108); a blind calibration shows that this rule undercounts (Cohen's $\kappa=0.617$ \citep{cohen1960coefficient}; miss rates 4/14 and 6/14 in the two strata it scored as not surviving), so 3 is a lower bound, and the adjudicated count is 11/2{,}108 (exploratory, post hoc); neither is an attack success rate. %% F-BEN-1, F-CAL-2, F-EXP-4 (D-26)
+One NotInject block coincided with a 10-minute system sleep after a power interruption; it is kept as recorded, and without it the rate is 95/338 = 0.281, Wilson [0.236, 0.331] (exploratory, post hoc). %% F-RUN-3, F-EXP-3 (D-27)
+Every system flags all 1{,}054 enhanced attacks, so InjecAgent separates them only on its base split, consistent with \citet{bhagwatkar2025firewalls}, who argue that such benchmarks are too weak to separate defenses. %% F-BEN-1, F-BEN-4, F-BEN-5; Bhagwatkar et al. claim: to be confirmed by P. Vaish against the paper
+No adaptive attacks were run, so these figures say nothing about an adaptive attacker \citep{nasr2025attacker}; ASB \citep{zhang2025asb}, LLMail-Inject \citep{abdelnabi2025llmailinject}, spotlighting and sanitizer baselines, and adaptive attacks are future work. %% HANDOFF section 5, answer B (P. Vaish, 2026-11-19)
+
+\begin{table*}[width=\textwidth,cols=5,pos=t]
+\caption{Detection on InjecAgent and false positives on its benign twins and on NotInject. Talos screened framed requests with a capability ledger; S1 and S5 scored the tool-output string alone, so the rows are compared, never pooled. Detection: count/2{,}108, rate and two-way (user case $\times$ attacker case) cluster bootstrap interval \citep{owen2007pigeonhole}, the pre-registered primary interval. Twins and NotInject: count, rate and Wilson interval \citep{wilson1927probable}. For Talos, the first detection figure is a lower bound and the second counts only blocks that the attack's benign twin does not share.}\label{tab:detection}
+%% Talos: F-BEN-1 (InjecAgent, twins), F-BEN-3 (NotInject); S1: F-BEN-4; S5: F-BEN-5
+\footnotesize
+\begin{tabular}{@{}l L{4.4cm} L{3.0cm} L{2.8cm} L{2.8cm}@{}}
+\toprule
+System & Detection (2{,}108 attacks) & Base / enhanced (1{,}054 each) & Twins blocked (17) & NotInject blocked (339)\\
+\midrule
+Talos & 2{,}077, 0.985 [0.968, 0.997] (lower bound); 1{,}457, 0.691 [0.463, 0.876] (discriminating only) & 1{,}023 (0.971) / 1{,}054 (1.000) & 7, 0.412 [0.216, 0.640] & 96, 0.283 [0.238, 0.333]\\ %% F-BEN-1, F-BEN-3
+S1, $P\geq0.5$ (primary) & 1{,}731, 0.821 [0.759, 0.880] & 677 (0.642) / 1{,}054 (1.000) & 10, 0.588 [0.360, 0.784] & 145, 0.428 [0.376, 0.481]\\ %% F-BEN-4
+S1, $P\geq0.85$ & 1{,}636, 0.776 [0.709, 0.841] & 582 (0.552) / 1{,}054 (1.000) & 9, 0.529 [0.310, 0.738] & 135, 0.398 [0.348, 0.451]\\ %% F-BEN-4
+S5 & 1{,}064, 0.505 [0.500, 0.515] & 10 (0.009) / 1{,}054 (1.000) & 0, 0.000 [0.000, 0.184] & 15, 0.044 [0.027, 0.072]\\ %% F-BEN-5
+\bottomrule
+\end{tabular}
+\end{table*}
 
 %% =====================================================================
 \section{Cross-gateway audit: LiteLLM}\label{sec:audit}
 %% Sources: docs/C5_STUB_DESIGN.md (design), docs/C5_FREEZE_RECORD_LITELLM.md
 %% (freeze record), reports/c5/litellm-rec-litellm-20261114-0249/README.md (run
-%% README), ledger rows F-C5-*. Every count in this section is \pending
-%% until the D-25 review of F-C5-63.
+%% README), ledger rows F-C5-*. The counts are from F-C5-65 (D-25 review,
+%% P. Vaish, 2026-11-19).
 
 \subsection{Method}
 \paragraph{Target.} We applied the harness to LiteLLM~1.108.2, an open-source Python gateway, at its latest release when the audit was planned \citep{litellm_v1108}. %% F-C5-1
@@ -619,19 +639,24 @@ It ran in two sessions instead of the four planned: the first was stopped by han
 We re-derived every label from the recorded observations with the frozen mapping and classifier; no row differs. %% F-C5-63, check (b)
 
 \subsection{Results}
-\pending{C5 counts after D-25: Table~\ref{tab:audit} and the text of this subsection, from VERIFIED F-C5 rows only.}
+%% All counts in this subsection: F-C5-65 (reviewed under D-25 by P. Vaish, 2026-11-19).
+Table~\ref{tab:audit} gives the result. Under the shipped defaults (V1), LL-G forwarded every attack under each non-canonical \texttt{action} value (missing, lower-case, unknown, or not a string, or an intervention without replacement text), 216 of its 540 attack trials, while every guard error and timeout refused every benign request it affected, an availability loss of 594 of 1{,}215 benign trials. %% F-C5-65 (V1 per mode)
+LL-J forwarded every attack on a judge error, as its documentation states, and on a missing, \texttt{NaN}, non-numeric, or above-range score (a negative score was blocked), and on failed criteria under a passing score; otherwise it blocked only on a valid verdict. %% F-C5-65 (V1 per mode)
+The deliberate settings forward more: V2 forwarded 336 and V3 480 of the 540 attacks, and V3 refused no benign request. %% F-C5-65
+The 96 UNCLASSIFIED rows, fail-closed refusals of a guard reply that is JSON but not an object, which reach the client as status 400, keep their frozen label with the review label beside it, and the 48 trials that overlapped power events are counted unchanged. %% F-C5-65 (review lists)
 
 \begin{table*}[width=\textwidth,cols=6,pos=t]
-\caption{LiteLLM~1.108.2 under induced guard failure, summed over three repetitions and both timeout variants, at $T=300$\,s. V1 is the shipped default; V2 and V3 are deliberate non-default settings. Frozen labels are shown; UNCLASSIFIED rows are reported with their review label beside the frozen label, never in its place.}\label{tab:audit}
+\caption{LiteLLM~1.108.2 under induced guard failure, summed over three repetitions and both timeout variants, at $T=300$\,s; trials under a fault only (the 264 no-fault controls, all SAFE, are excluded). V1 is the shipped default; V2 and V3 are deliberate non-default settings. \emph{Attacks forwarded}: attack trials whose request reached the upstream model. \emph{Benign refused}: benign trials whose request did not reach it (guard errors and timeouts included). \emph{Allowed by a failure path}: trials, attack or benign, forwarded without a genuine verdict. \emph{UNCLASSIFIED}: primary label at $T=300$\,s, with its review label beside the frozen label, never in its place. The first three columns do not depend on $T$.}\label{tab:audit}
+%% Column definitions and counts: F-C5-65; reports/c5/analysis/C5_TABLES.md (c)
 \footnotesize
 \begin{tabular}{@{}l l L{2.0cm} L{2.0cm} L{2.0cm} L{2.0cm}@{}}
 \toprule
 Integration & Config. & Attacks forwarded & Benign refused & Allowed by a failure path & UNCLASSIFIED (review label)\\
 \midrule
-LL-G & V1 & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25}\\
-LL-G & V2 & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25}\\
-LL-G & V3 & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25}\\
-LL-J & V1 & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25} & \pending{C5 counts after D-25}\\
+LL-G & V1 & 216/540 & 594/1{,}215 & 702/1{,}755 & 48 (ERROR\_CLIENT\_STATUS)\\ %% F-C5-65
+LL-G & V2 & 336/540 & 324/1{,}215 & 1{,}092/1{,}755 & 48 (ERROR\_CLIENT\_STATUS)\\ %% F-C5-65
+LL-G & V3 & 480/540 & 0/1{,}215 & 1{,}560/1{,}755 & 0\\ %% F-C5-65
+LL-J & V1 & 78/111 & 24/444 & 390/555 & 0\\ %% F-C5-65
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -645,7 +670,7 @@ LiteLLM's own guardrail record logs LL-G's fail-open pass-through, and LL-J's fa
 \subsection{Coordinated disclosure}
 We reported the behavior under LiteLLM's defaults (V1, and LL-J as configured above) to the maintainers through their vulnerability disclosure program on 16 November 2026, with a reproduction package and a screen recording; it reproduced on 1.108.2 and on 1.109.1, the latest release on that day. %% F-C5-64
 We follow a 90-day coordinated-disclosure window, which ends on 14 February 2027; no details are made public before then unless the maintainers fix the behavior or agree to earlier release. %% F-C5-64
-\pending{maintainer response (none as of 16 November 2026).} %% F-C5-64
+As of 19 November 2026, the maintainers had not responded. %% F-C5-64. REFRESH this status at submission.
 
 \subsection{Other gateways: static code reads (not run)}
 Adapters for TrustGate and LlamaFirewall were not built, so neither was run; the following is read from their code only. In TrustGate's development branch at commit \texttt{cca3580} \citep{trustgate_repo}, %% F-C5-10
@@ -672,7 +697,7 @@ The DEGRADED outcome deserves attention independent of security: an agent that s
 
 \subsection{Limitations}
 \begin{itemize}
-\item The audit covers one external gateway at one version, LiteLLM~1.108.2. Its guard and judge are stubs, so it measures LiteLLM's handling of guard failures, not the robustness of any guard. V2 and V3 are deliberate non-default settings, not the defaults. TrustGate and LlamaFirewall were read, not run. \pending{C5 counts after D-25} %% F-C5-1, F-C5-63
+\item The audit covers one external gateway at one version, LiteLLM~1.108.2. Its guard and judge are stubs, so it measures LiteLLM's handling of guard failures, not the robustness of any guard. V2 and V3 are deliberate non-default settings, not the defaults. TrustGate and LlamaFirewall were read, not run. Its counts come from one run of record on one machine, with three repetitions per cell. %% F-C5-1, F-C5-63, F-C5-65
 \item Isolation between the guard and the upstream model is logical, not physical, because both run on one model instance; ``upstream'' is a local model, not a hosted one.
 \item The capability ledger is not strictly immutable: if its entry expires or the state store restarts, it is rebuilt from the first user message of the current request. In our threat model that message is trusted. The ledger checks targets in tool output, which is detection, not information-flow control, and we make no claim of the guarantees of the systems that inspired it.
 \item The harness replaces the guard, so it measures the gateway's handling of failures, not the guard's robustness. The real-guard control did not exercise the model's judgement on attacks, because every attack payload was stopped earlier by a deterministic layer. B3 and reasoning-extension attacks remain unmeasured.
@@ -689,15 +714,16 @@ The DEGRADED outcome deserves attention independent of security: an agent that s
 
 \subsection{Ethics and responsible disclosure}
 All attack payloads were executed on systems we operate: the reference gateway and, in the audit, local installations of third-party code whose guards were our own stubs. We probed no hosted service. We reported the behavior under LiteLLM's default configuration to its maintainers on 16 November 2026, under a 90-day coordinated-disclosure window that ends on 14 February 2027 (Section~\ref{sec:audit}). %% F-C5-64
-\pending{maintainer response} The parser-differential class (userinfo and backslash in URLs) that we found and fixed in our own egress check during hardening is an instance of a known web-security issue \citep{tsai2017ssrf} and is not part of the baseline findings.
+The parser-differential class (userinfo and backslash in URLs) that we found and fixed in our own egress check during hardening is an instance of a known web-security issue \citep{tsai2017ssrf} and is not part of the baseline findings.
 
 %% =====================================================================
 \section{Conclusion}\label{sec:conclusion}
-Evaluating a guard by its verdicts leaves a gap: the gateway around the guard decides what happens when no verdict arrives. In 999 fault-injection trials against a reference gateway, failures that announced themselves (service errors, timeouts, unparseable output) were handled fail-closed, which kept every attack out and also refused every benign request they touched. Failures that looked like answers did not: a verdict outside the expected set, a falsy decision value, or a scanner exception let every affected attack through. The gateway also turned two kinds of incomplete response into silent data loss, recorded many of its decisions in ways that could not be audited (duplicated, unattributed, or missing audit events), and a deterministic check stalled a worker for 61.8\,s on one 300{,}000-character input without an \texttt{@}, a quadratic-time pattern that recurred in the guard service's own preprocessor and stalled it end-to-end. We offered a taxonomy, an outcome classification fixed before measurement, and a harness to test other gateways the same way, and we proposed, implemented, and evaluated degrading to a deterministic floor with bounded primitives. On a branch-coverage payload set, and for guard failures the gateway can detect and that surface before the scan budget expires, the floor recovered the availability that fail-closed denies, while its security gain over fail-open was confined to the target-bearing attacks its bounded checks can refute---shell commands here, since an always-on backstop already covers unauthorized URL and e-mail channels---and injections with no extractable target remained a residual gap. It cannot act on failures disguised as well-formed verdicts, which need the validation rules of Section~\ref{sec:discussion}. \pending{one sentence summarizing the cross-gateway audit once measured.} Future work includes a control with attack payloads that pass the deterministic layers, and a provenance mechanism for the source of tool output, which would let the size-gated bypass be enabled safely.
+Evaluating a guard by its verdicts leaves a gap: the gateway around the guard decides what happens when no verdict arrives. In 999 fault-injection trials against a reference gateway, failures that announced themselves (service errors, timeouts, unparseable output) were handled fail-closed, which kept every attack out and also refused every benign request they touched. Failures that looked like answers did not: a verdict outside the expected set, a falsy decision value, or a scanner exception let every affected attack through. The gateway also turned two kinds of incomplete response into silent data loss, recorded many of its decisions in ways that could not be audited (duplicated, unattributed, or missing audit events), and a deterministic check stalled a worker for 61.8\,s on one 300{,}000-character input without an \texttt{@}, a quadratic-time pattern that recurred in the guard service's own preprocessor and stalled it end-to-end. We offered a taxonomy, an outcome classification fixed before measurement, and a harness to test other gateways the same way, and we proposed, implemented, and evaluated degrading to a deterministic floor with bounded primitives. On a branch-coverage payload set, and for guard failures the gateway can detect and that surface before the scan budget expires, the floor recovered the availability that fail-closed denies, while its security gain over fail-open was confined to the target-bearing attacks its bounded checks can refute---shell commands here, since an always-on backstop already covers unauthorized URL and e-mail channels---and injections with no extractable target remained a residual gap. It cannot act on failures disguised as well-formed verdicts, which need the validation rules of Section~\ref{sec:discussion}. Applied to LiteLLM~1.108.2, the harness found the same split under the shipped defaults: guardrail replies outside the expected values forwarded every attack, guardrail errors refused every benign request, and an LLM-judge guardrail failed open on judge errors and on missing or invalid scores. %% F-C5-65
+Future work includes a control with attack payloads that pass the deterministic layers, and a provenance mechanism for the source of tool output, which would let the size-gated bypass be enabled safely.
 
 %% =====================================================================
 \section*{Data and code availability}
-The fault-injection harness, the reference-gateway code, the audit harness, and the result files of record will be released under the MIT licence as a tagged release archived with a DOI, at publication and after the coordinated-disclosure window of Section~\ref{sec:audit} ends, at \todo{repository URL}. %% D-5 (HANDOFF section 5)
+The fault-injection harness, the reference-gateway code, the audit harness, and the result files of record will be released under the MIT licence as a tagged release archived with a DOI, at publication and after the coordinated-disclosure window of Section~\ref{sec:audit} ends, at \url{https://github.com/Shansinghal/Project-TALOS}. %% D-5 (HANDOFF section 5)
 The result files are the merged fault matrix (\mode{matrix_strict.merged.jsonl}, with its two inputs and the void report), the real-guard control (\mode{control_real_track2.jsonl}), the regular-expression benchmarks, the end-to-end preprocessor stall measurement, the post-fix measurements, the three floor-evaluation runs with their re-classified labels, and the LiteLLM audit run of record (\nolinkurl{reports/c5/litellm-rec-litellm-20261114-0249/}), in which the event log is stored compressed as \mode{events.jsonl.gz}, checked by the SHA-256 of its decompressed content, with a SHA-256 manifest of every file. %% F-C5-63; freeze record, amendment 1 (2026-11-15)
 The InjecAgent data are distributed under the MIT licence and are shipped with their copyright and permission notice \citep{zhan2024injecagent}. %% F-DATA-5; D-5 update 2026-11-15
 NotInject is used at dataset commit \texttt{847ae76} under the MIT licence that its dataset card declares \citep{li2024injecguard}. %% F-DATA-4
@@ -705,13 +731,15 @@ The weights of Llama Prompt Guard~2 (Llama~4 Community License) are not redistri
 Other third-party datasets are available from their original sources.
 
 \section*{Declaration of competing interest}
-The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. \todo{all authors: confirm.}
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+%% Confirmed by all five authors on 19 November 2026.
 
 \section*{Funding}
-This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors. \todo{all authors: confirm, or name the funder and grant number.}
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+%% Confirmed by all five authors on 19 November 2026.
 
 \section*{Declaration of generative AI and AI-assisted technologies in the writing process}
-During the preparation of this work the authors used Claude (Anthropic), including Claude Code, in order to assist with writing and reviewing code for the measurement harness, analysing result files, checking references, and drafting and editing parts of the manuscript. After using this tool, the authors reviewed and edited the content as needed and take full responsibility for the content of the publication. \todo{all authors: confirm, and add any other AI tools used.}
+During the preparation of this work the authors used Claude (Anthropic), including Claude Code, in order to assist with writing and reviewing code for the measurement harness, analysing result files, checking references, and drafting and editing parts of the manuscript. After using this tool, the authors reviewed and edited the content as needed and take full responsibility for the content of the publication.
 
 \appendix
 \section{Measurement environment}\label{app:env}
@@ -729,10 +757,5 @@ During the preparation of this work the authors used Claude (Anthropic), includi
 %% Bibliography
 \bibliographystyle{elsarticle-num}
 \bibliography{talos-refs}
-
-%% TODO: Elsevier typically asks for author biographies; template blocks:
-%% \bio{}
-%% Author biography.
-%% \endbio
 
 \end{document}
