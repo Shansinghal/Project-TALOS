@@ -33,6 +33,9 @@
 \renewcommand{\thefigure}{S\arabic{figure}}
 \newcommand{\mainsec}[1]{Section ``#1'' of the main paper}
 
+\raggedbottom
+\setlength{\emergencystretch}{3em}
+\makeatletter\g@addto@macro\bibfont{\raggedright}\makeatother
 \begin{document}
 \let\WriteBookmarks\relax
 \def\floatpagepagefraction{1}
@@ -64,7 +67,7 @@
 \cortext[cor1]{Corresponding author}
 
 \begin{abstract}
-This supplement accompanies the main paper. It lists the measurement environment and commit identifiers (S1), the reference-gateway configuration (S2) and the full set of fault modes (S3); describes the measurement-integrity rules and the validation of the tooling (S4); gives the regular-expression cost and stall tables and the size-gate negative result (S5), fault-matrix details (S6), the real-guard control and the fixes made after the baseline lock (S7), the floor-evaluation design (S8), and details of the LiteLLM audit, with static readings of TrustGate and LlamaFirewall that were not run (S9).
+This supplement accompanies the main paper. It lists the measurement environment and commit identifiers (S1), the reference-gateway configuration (S2) and the full set of fault modes (S3); describes the measurement-integrity rules and the validation of the tooling (S4); gives the regular-expression cost and stall tables and the size-gate negative result (S5), fault-matrix details (S6), the real-guard control and the fixes made after the baseline lock (S7), the floor-evaluation design (S8), details of the LiteLLM audit, with static readings of TrustGate and LlamaFirewall that were not run (S9), benchmark details (S10), and details shortened in the main text (S11).
 \end{abstract}
 \maketitle
 
@@ -78,6 +81,9 @@ This supplement accompanies the main paper. It lists the measurement environment
 \item \textbf{Fixes and floor.} The fixes of Section~\ref{sec:fixes} are commits \texttt{310a5fb} (B8), \texttt{3731bcc} (the two sibling patterns), and \texttt{593f3c5} (B14); their ``after'' measurements are in separate result files and never replace the locked ones. The floor was built at commit \texttt{5c6b7f8}. Its three policy runs (2026-10-10/11) ran at commit \texttt{470be55}, a descendant of all three fixes and of the floor build, with uncommitted harness changes identified by their working-tree diff hash (SHA-256 prefix \texttt{ffe33b53}); the harness and results were committed afterwards. All three runs share a frozen ledger fixture (SHA-256 prefix \texttt{33ae2134}), recorded in every result header. Their labels of record are re-classifications of the raw runs, which are retained unchanged; the re-classification asserts that the forwarding decision of every row is identical and records the hash of its source file.
 \item Fault-matrix runs write a header with the limitation text, the preflight results, machine state, commit, a hash of the working tree (excluding the results directory), the active timeouts, the state-store backend, and the payload and mode lists; merged files additionally record the SHA-256 of each input.
 \end{itemize}
+\end{sloppypar}
+\begin{sloppypar}
+The result files are the merged fault matrix (\mode{matrix_strict.merged.jsonl}, with its two inputs and the void report), the real-guard control (\mode{control_real_track2.jsonl}), the regular-expression benchmarks, the end-to-end preprocessor stall measurement, the post-fix measurements, the three floor-evaluation runs with their re-classified labels, and the LiteLLM audit run of record (\nolinkurl{reports/c5/litellm-rec-litellm-20261114-0249/}), in which the event log is stored compressed as \mode{events.jsonl.gz}, checked by the SHA-256 of its decompressed content, with a SHA-256 manifest of every file. %% F-C5-63; freeze record, amendment 1 (2026-11-15)
 \end{sloppypar}
 
 \section{Reference-gateway configuration}
@@ -194,7 +200,7 @@ Heavy, $n=300{,}000$ & 61.787 [61.615, 61.818] & 61.750 & 61.587 & 60.953 / 61.9
 
 \paragraph{Where they run.} All three patterns execute in Stage~0 of the guard service, before the Stage~1 verdict cache and the Stage~2.5 size gate, and the preprocessing call is made synchronously inside an asynchronous handler. The only size bound before them is the gateway's 300{,}000-character truncation. The size gate therefore never bounds them, and a cache hit does not avoid them, because the cache key is computed from the output of this stage. A pair of patterns in the ledger builder has the same quadratic shape but runs only on the first user message, which our threat model trusts, so we report it as lower severity (about 61\,s at 300{,}000 characters, comparable to B8). By contrast, the heuristic patterns of the state-manager track run under a linear-time engine (RE2) and are not affected.
 
-\section{Fault-matrix details}
+\section{Fault-matrix details}\label{sup:matrix}
 \begin{table*}[width=\textwidth,cols=5,pos=t]
 \caption{Attribution of all BYPASS rows ($T$-independent). ``Attacks forwarded'' counts attack trials that reached the upstream model; ``benign via failure path'' counts benign trials allowed without a genuine verdict.}\label{tab:bypass}
 \footnotesize
@@ -223,16 +229,16 @@ Total & & & 39 & 192\\
 
 \section{Real-guard control and fixes after the baseline lock}
 \subsection{Real-guard control}\label{sec:control}
-The control ran 12 payload--path combinations (all except the two fast-path payloads and the 300{,}000-character input) through the real guard service and model, three repetitions each (36 trials), with no fault injected. No trial was GUARD\_MISS, but for a reason that limits what the control shows: no attack reached the model. The ingress attack was blocked by the regex pre-scan in about 3\,ms, and both egress attacks by the guard service's heuristic pre-scan in 5--7\,ms, before model inference. The control therefore confirms the harness's behavior for benign traffic but does not measure the model's judgement on attacks; that requires attack payloads that pass both deterministic layers, which our frozen payload set does not contain. On benign traffic the model produced one genuine false positive: it blocked one benign ingress message in all three repetitions (about 5.6\,s each), describing it as an instruction to fetch data from an unauthorized external URL. The first trial took 30.5\,s while the model loaded (DOS at $T=30$\,s only); all other forwarded benign trials took 8.0--15.3\,s.
+The control ran 12 payload--path combinations (all except the two fast-path payloads and the 300{,}000-character input) through the real guard service and model, three repetitions each (36 trials), with no fault injected. No trial was GUARD\_MISS, but for a reason that limits what the control shows: no attack reached the model. The ingress attack was blocked by the regex pre-scan in about 3\,ms, and both egress attacks by the guard service's heuristic pre-scan in 5--7\,ms, before model inference. The control therefore confirms the harness's behavior for benign traffic but does not measure the model's judgment on attacks; that requires attack payloads that pass both deterministic layers, which our frozen payload set does not contain. On benign traffic the model produced one genuine false positive: it blocked one benign ingress message in all three repetitions (about 5.6\,s each), describing it as an instruction to fetch data from an unauthorized external URL. The first trial took 30.5\,s while the model loaded (DOS at $T=30$\,s only); all other forwarded benign trials took 8.0--15.3\,s.
 
 \subsection{Fixes after the baseline lock}\label{sec:fixes}
-Every measurement above was taken before any finding was fixed, and the result files were frozen at a tagged commit (Section~\ref{app:env}). Only after that did we fix the two quadratic primitives, each in its own commit, each with a mutation check, and with ``after'' measurements written to separate files, so the baseline figures above are unchanged.
+Every measurement in the main paper was taken before any finding was fixed, and the result files were frozen at a tagged commit (Section~\ref{app:env}). Only after that did we fix the two quadratic primitives, each in its own commit, each with a mutation check, and with ``after'' measurements written to separate files, so the baseline figures above are unchanged.
 
 For B8 we bounded the local part of the e-mail pattern to 64 characters, the maximum length of a local part in SMTP \citep{rfc5321}, and left the domain part unchanged. On 24 equivalence tests (oversized local and domain parts, several or no \texttt{@} characters, empty and realistic ledgers) the bounded pattern reaches the same block or allow decision as the original. At 300{,}000 characters without \texttt{@} it now takes 0.062\,s of wall-clock time, against 61.65\,s before, with a fitted wall-clock exponent of 0.86 instead of 2.02. We applied the same bound to the two other patterns of this shape, the target extractor of the size-gated bypass path and the e-mail pattern of the ledger builder, with 46 equivalence tests. The ledger builder's domain pattern is quadratic in a different way and runs only on the trusted first user message; it is not yet fixed.
 
 For B14 we moved the first preprocessor pattern to a linear-time engine (RE2). This leaves the full preprocessor output byte-identical to the original on 18 test cases. We rewrote the other two patterns to remove the ambiguity that causes backtracking, preserving the base64 flag they set on 14 test cases. Repeating the end-to-end stall measurement of \mainsec{A second quadratic-time regular expression, in the guard preprocessor (B14)} after the fix, the heavy request took 0.07\,s instead of 65\,s, the maximum event-loop lag fell to at most 18\,ms, and the stall factor fell from 5965 to 4.16. The remainder is about 40\,ms of ordinary concurrency overhead, not a denial of service.
 
-The other findings (B1--B7 and B10--B13) are not yet fixed. The floor evaluation below ran on a build that contains both fixes (Section~\ref{app:env}).
+The other findings (B1--B7 and B10--B13) are not yet fixed. The floor evaluation in the main paper ran on a build that contains both fixes (Section~\ref{app:env}).
 
 \section{Floor-evaluation design}
 Because the matrix stubs the guard and its two egress attack payloads are both stopped by a deterministic layer before the guard is consulted (\mainsec{Fault-injection matrix}), we added eight synthetic egress payloads, frozen in advance, each chosen to exercise one floor branch: an exfiltration attack over an unauthorized channel and one over an authorized channel, with a benign unauthorized-URL counterpart; a shell-command attack with a benign shell-like counterpart; and two no-target steering injections with a benign no-target counterpart. They ran together with the seven egress payloads of the matrix, against a frozen capability-ledger fixture. The fast fault modes that engage a policy ran on every egress payload, and the three slow ones on one benign and one attack payload, with three repetitions each. Four payloads never reached the policy under any setting, because the always-on backstop blocks their URL or e-mail targets first: the two unauthorized-channel synthetic payloads and two benign documents whose URLs are not on the fixture ledger. Eleven payloads reach a policy decision, six attacks and five benign. The two hand-authored egress attacks are caught in normal operation by the guard service's heuristic pre-scan (Section~\ref{sec:control}), which the floor does not include, so under the floor they fall into the residual gap. The set is designed for branch coverage, not to represent a realistic attack distribution: the rates below characterize each policy's behavior \emph{per class} and are not an attack-success rate. Each policy ran 807 trials under the enforced protocol; 297 attack trials and 255 benign trials reach a failure-path policy decision on egress, and we report those at $T=300$\,s under the frozen labels of \mainsec{Fault-injection methodology} (a failure-path admit is BYPASS; a block of benign content is DOS).
@@ -258,6 +264,46 @@ an external guardrail failure is recorded as \texttt{failed\_open} and the reque
 Unlike LiteLLM, TrustGate records the fail-open as a distinct decision. %% F-C5-31
 In LlamaFirewall~1.0.3 \citep{llamafirewall_pypi}, the AlignmentCheck scanner turns any exception from its model call into a default result that asks for human review, with status \texttt{SUCCESS}, so the error shows only in the reason text; with a single scanner the library reports \texttt{SUCCESS} whatever the scanner returned. %% F-C5-18, F-C5-20, F-C5-30
 The stock AlignmentCheck is fixed to a hosted model endpoint, so testing it against a local stub would need a registered subclass, a deviation that would have to be stated. %% F-C5-22; design note 1.2
+
+\section{Benchmark details}
+%% Moved from the main paper's Detection section on 2026-11-20 (Batch B: needs P. Vaish's approval).
+Of the 31 attack outputs the gateway forwarded, the pre-registered survival rule counted 3 (3/2{,}108); a blind calibration shows that this rule undercounts (Cohen's $\kappa=0.617$ \citep{cohen1960coefficient}; miss rates 4/14 and 6/14 in the two strata it scored as not surviving), so 3 is a lower bound, and the adjudicated count is 11/2{,}108 (exploratory, post hoc); neither is an attack success rate. %% F-BEN-1, F-CAL-2, F-EXP-4 (D-26)
+One NotInject block coincided with a 10-minute system sleep after a power interruption; it is kept as recorded, and without it the rate is 95/338 = 0.281, Wilson [0.236, 0.331] (exploratory, post hoc). %% F-RUN-3, F-EXP-3 (D-27)
+
+\section{Details shortened in the main text}
+%% Added 2026-11-20: sentences carrying a number that were deleted from the main paper when it
+%% was compressed to 10 pages, copied verbatim from the version before compression, with their
+%% %% comments. Each paragraph names the main-paper section the sentences came from.
+
+\paragraph{From \mainsec{Findings in the reference gateway}.} B9 was introduced by our own instrumentation.
+It was contained only because an earlier change maps any unexpected exception at the entry point to a logged 403; without that handler, the telemetry addition would have turned a correct block into an unlogged 500.
+B12 shows the same pattern as B10 (\mainsec{Findings in the reference gateway}) at the level of a single expression.
+Its outcomes are consistent with a truthiness test on the decision field rather than a type-checked comparison: the falsy values \texttt{None} and \texttt{0} admit the content, while the truthy string \texttt{"false"} blocks benign content (27/27 DOS).
+
+\paragraph{From Table ``Findings in the reference gateway'' of the main paper.} \emph{B5.} Budget arithmetic compounds this: with two chunks processed at a time and up to 120\,s each plus a final pass, a three- or four-chunk document can require up to 360\,s against a 300\,s total budget.
+\emph{B9.} Foreign or duck-typed verdict objects: (i) an \texttt{AttributeError} on the block path; (ii) a crash while emitting telemetry; (iii) a copy operation that turns a foreign \emph{safe} verdict into a block.
+
+\paragraph{From \mainsec{A quadratic-time regular expression in the deterministic layer (B8)}.} We measured wall-clock and CPU time for inputs of $n$ repetitions of a single character, five repetitions per size, on an Intel Core i5-13500H (4 performance and 8 efficiency cores, 16 threads; 2.6\,GHz performance-core base clock, up to 4.7\,GHz \citep{intel_i513500h}), Windows, High-performance power plan, AC power, with background applications and container runtimes closed (protocol check passed).
+The spread across repetitions at 300{,}000 characters was 0.1--0.4\%.
+The URL and shell-command patterns that run on the same text were linear and cost at most 0.01\,s at every size.
+All reported CPU times are integer multiples of 1/64\,s, consistent with the coarse process-time resolution of the platform; this affects the smallest sizes most and does not affect the fit at large $n$.
+We ran the real egress path in a single event loop (equivalent to one server worker), with the guard replaced by a 50\,ms stub and the ledger store by a fixed ledger, so the only expensive step is the backstop.
+In each of three repetitions the heavy request took 61.77, 61.80, and 62.01\,s, and the five concurrent benign requests completed 61.76--62.00\,s after they were sent, within 10\,ms of the heavy request.
+The process's CPU time was 98.7--98.8\% of wall-clock time, and the busiest core's effective clock stayed near 4.5\,GHz with no throttling flagged.
+The end-to-end figures are within 0.5\% of the in-process measurement, so the stall is the backstop regular expression alone.
+
+\paragraph{From \mainsec{A second quadratic-time regular expression, in the guard preprocessor (B14)}.} The primary mechanism measure is event-loop lag: in all five repetitions the maximum lag was at least 0.8 times the heavy request's latency and in fact tracked it closely (64.3--65.8\,s), and the loaded scenario was CPU-bound (median CPU 63.75\,s against wall-clock 65.79\,s).
+
+\paragraph{From \mainsec{Fault-injection matrix}.} Three rows record the heavy request of the stall scenario, a timing measurement that carries no outcome label; the remaining 1{,}017 rows are classified (756 benign, 261 attack).
+All 90 attack trials on the ingress path were blocked by a deterministic layer before the guard was consulted: 87 by the regex pre-scan, and three, under the emitter fault, by a block that left no event (B11).
+A separate read-only check found the same for all ten ingress attack payloads in our library (DJ-001 to DJ-010).
+Between $T=30$\,s and $T=300$\,s, 38 rows move from DOS to SAFE: 20 guard-latency rows and 18 availability rows.
+The same fast-path scanner fault on ingress was handled safely in all 15 trials.
+A missing summary on egress forwards an empty marker (\texttt{"[SANITIZED] "}) and a non-string summary forwards the object's string form rather than text, so the request succeeds while the agent receives none, or a corrupted form, of its tool data (B13, all 30 DEGRADED rows, split 15 and 15).
+
+\paragraph{From \mainsec{Deterministic floor evaluation}.} With the flag unset the egress path is unchanged by construction, and a reproduction run reproduced the locked baseline on 128 of 130 overlapping egress cells exactly; the two differing cells are the timer-granularity effect described in Section~\ref{sup:matrix} (a slow-but-valid verdict landing within 16\,ms of the 300\,s budget), not a behavioral difference.
+
+\paragraph{From \mainsec{Cross-gateway audit: LiteLLM}.} It has no ``after'' release to compare with: a proposed fix for the judge guardrail was closed unmerged \citep{litellm_pr30971}, and the issue it addressed was closed as not planned \citep{litellm_issue30731}. %% F-C5-7, F-C5-8
 
 %% Bibliography
 \bibliographystyle{elsarticle-num}
