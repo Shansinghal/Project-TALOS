@@ -1,5 +1,5 @@
 Induced guard failure is a distinct attack class from verdict manipulation
-Failure handling can turn a guard fault into a bypass or a denial of service
-Non-canonical verdict values let every egress attack through the gateway
-A quadratic regex stalls a gateway worker 562x; the guard service has the same flaw
-Fault-injection harness with outcome rules frozen before measurement
+LiteLLM forwarded every attack when its guardrail returned a non-canonical action
+In both gateways, valid-looking guard replies let every affected attack through
+Fault-injection harness with outcome rules fixed before measurement
+A deterministic fallback recovers availability but blocks only refutable attacks

@@ -48,6 +48,7 @@ How to read the status entries: every one was checked on 2026-11-03 against prim
 | Overleaf copy | **not verified** to match the repo (W-9, Batch A). Under D-25 it is updated by uploading the repo files | — |
 | Benchmark results in the manuscript | **not written**. Batch B owner decided 2026-11-19 (P. Vaish, answers A and E in §5): S. Singhal drafts, P. Vaish approves before commit; the Detection section is about 0.6 page, the rest goes to supplementary material | §"Detection performance" is still `\pending` (l. 571) |
 | D-15 (branches and remotes) | **pending** Shantanu's agreement | §3 step 6 |
+| Path A reframing of `paper/talos-jestech.tex` (2026-11-24) | **Path A reframing (decided by P. Vaish, 24 Nov 2026): abstract and contributions led by the LiteLLM audit; TALOS presented as the harness's validation; bypasses counted as 18 F5 (B1, steering not demonstrated) + 21 F6 (B10, B12); B10 relabelled foreign; Detection section moved to supplementary S10; awaiting confirmation by S. Singhal and Dr. Kaur.** Main-paper edits applied in the working tree; Prompt 2 (supplement, highlights) applied; all uncommitted | ledger F-M-18 (VERIFIED, recomputed 2026-11-24; F-M-18 reviewed by P. Vaish, 24 Nov 2026), F-M-9; no measured number changed |
 
 **Headline benchmark figures** (copied exactly from the ledger rows; read the row before using one):
 - InjecAgent run (b), P1: detection rate (lower bound) 2,077/2,108 = 0.985, Wilson [0.979, 0.990]; twins benign blocked 7/17 = 0.412, Wilson [0.216, 0.640] (F-BEN-1).

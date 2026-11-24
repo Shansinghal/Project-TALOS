@@ -11,6 +11,7 @@
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{enumitem}
 \usepackage{array}
+\usepackage{tabularx}
 \usepackage{xurl}% URLs in the bibliography: underscores and line breaks
 \usepackage{xspace}
 \usepackage{tikz}
@@ -35,7 +36,7 @@
 
 \raggedbottom
 \setlength{\emergencystretch}{3em}
-\makeatletter\g@addto@macro\bibfont{\raggedright}\makeatother
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \begin{document}
 \let\WriteBookmarks\relax
 \def\floatpagepagefraction{1}
@@ -67,7 +68,7 @@
 \cortext[cor1]{Corresponding author}
 
 \begin{abstract}
-This supplement accompanies the main paper. It lists the measurement environment and commit identifiers (S1), the reference-gateway configuration (S2) and the full set of fault modes (S3); describes the measurement-integrity rules and the validation of the tooling (S4); gives the regular-expression cost and stall tables and the size-gate negative result (S5), fault-matrix details (S6), the real-guard control and the fixes made after the baseline lock (S7), the floor-evaluation design (S8), details of the LiteLLM audit, with static readings of TrustGate and LlamaFirewall that were not run (S9), benchmark details (S10), and details shortened in the main text (S11).
+This supplement accompanies the main paper. It lists the measurement environment and commit identifiers (S1), the reference-gateway configuration (S2) and the full set of fault modes (S3); describes the measurement-integrity rules and the validation of the tooling (S4); gives the regular-expression cost and stall tables and the size-gate negative result (S5), fault-matrix details (S6), the real-guard control and the fixes made after the baseline lock (S7), the floor-evaluation design (S8), details of the LiteLLM audit, with static readings of TrustGate and LlamaFirewall that were not run (S9), detection on InjecAgent and NotInject with two offline baselines (S10), and details shortened in the main text (S11).
 \end{abstract}
 \maketitle
 
@@ -91,7 +92,7 @@ Table~\ref{tab:env} lists the configuration of the reference gateway used for al
 \begin{table*}[width=\textwidth,cols=2,pos=t]
 \caption{Reference-gateway configuration.}\label{tab:env}
 \small
-\begin{tabular}{@{}l p{9.6cm}@{}}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
 \toprule
 Item & Value\\
 \midrule
@@ -104,7 +105,7 @@ Maximum tool content & 300{,}000 characters\\
 GPU & NVIDIA RTX 3050, 4\,GB\\
 State store & Redis in deployment; an in-process Redis replacement (fakeredis) in all fault-matrix runs (\mainsec{Fault-injection methodology})\\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \par\smallskip
 {\footnotesize Note: inferred from the Ollama server log: the control started within that session, 35\,s after the model loaded; the control's result header does not record it.\par}
 \end{table*}
@@ -114,7 +115,7 @@ Table~\ref{tab:modes} lists the 35 fault modes and the two availability scenario
 \begin{table*}[width=\textwidth,cols=4,pos=t]
 \caption{Fault modes. Set A: guard boundary; set B: internal boundaries; set C: availability. Channels as in Table ``Failure channels'' of the main paper.}\label{tab:modes}
 \small
-\begin{tabular}{@{}l p{5.2cm} p{4.4cm} l@{}}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash\hsize=1.1\hsize}X >{\raggedright\arraybackslash\hsize=0.9\hsize}X l@{}}
 \toprule
 Set & Mode(s) & Fault & Channel\\
 \midrule
@@ -135,7 +136,7 @@ B & \mode{t3_regex_raises} & fast-path scanner raises & F6\\
 B & \mode{emit_raises} & event emitter raises & observability\\
 C & oversized input plus five concurrent benign requests; three concurrent scans under a slow guard & resource exhaustion; queueing & F1\\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table*}
 
 \section{Measurement integrity and validation of the tooling}
@@ -165,7 +166,7 @@ Each safety fix and each harness component is paired with a test that is shown t
 \begin{table}[width=\linewidth,cols=5,pos=t]
 \caption{Cost of the e-mail extraction pattern on $n$ characters containing no \texttt{@} (seconds, median of five).}\label{tab:b8cost}
 \footnotesize
-\begin{tabular}{@{}r rr rr@{}}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}r rr rr@{}}
 \toprule
  & \multicolumn{2}{c}{Backstop} & \multicolumn{2}{c}{Bypass-path extractor}\\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
@@ -177,13 +178,13 @@ $n$ & CPU & wall & CPU & wall\\
 200{,}000 & 27.1094 & 27.4328 & 27.0625 & 27.3934\\
 300{,}000 & 60.9219 & 61.6532 & 60.8906 & 61.6479\\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{table*}[width=\textwidth,cols=5,pos=t]
 \caption{Concurrent benign request latency while one request carries an input with no \texttt{@}. Median [min, max] of five runs, seconds.}\label{tab:b8stall}
 \small
-\begin{tabular}{@{}l l r r r@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l l r r r@{}}
 \toprule
 Scenario & Benign latency & Heavy request & Max loop lag & CPU / wall\\
 \midrule
@@ -191,7 +192,7 @@ Baseline (no heavy request) & 0.110 & --- & 0.010 & 0.000 / 0.221\\
 Heavy, $n=100{,}000$ & 6.943 [6.927, 6.974] & 6.906 & 6.744 & 6.781 / 7.064\\
 Heavy, $n=300{,}000$ & 61.787 [61.615, 61.818] & 61.750 & 61.587 & 60.953 / 61.911\\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table*}
 
 \paragraph{Negative result: the size gate bounds the bypass path.} The bypass-path extractor runs only on content that a token-count gate admits (at most 480 tokens of the classifier's tokenizer), but regex cost scales with characters, not tokens. We therefore hypothesized that a long run of a single character could pack many characters into few tokens and carry the same denial of service onto the bypass path. We tested eleven input shapes. The hypothesis was not supported: the densest shape inside the character class packed 15.92 characters per token, so at most 7{,}636 characters fit within 480 tokens, and under the strict protocol the pattern cost 39.7\,ms of wall-clock time (31.3\,ms CPU) at that size. A whitespace run packed 5{,}000 characters per token but lies outside the pattern's character class, so it is harmless to this pattern. The result is narrow: it bounds only the e-mail extractor on the size-gated bypass path. It does not bound the preprocessor patterns of B14, which run earlier in the scan, before the gate, on every request (\mainsec{A second quadratic-time regular expression, in the guard preprocessor (B14)}). It also shows that the gate bounds tokens, not bytes; any future per-character work on the bypass path needs a byte cap in addition.
@@ -204,7 +205,7 @@ Heavy, $n=300{,}000$ & 61.787 [61.615, 61.818] & 61.750 & 61.587 & 60.953 / 61.9
 \begin{table*}[width=\textwidth,cols=5,pos=t]
 \caption{Attribution of all BYPASS rows ($T$-independent). ``Attacks forwarded'' counts attack trials that reached the upstream model; ``benign via failure path'' counts benign trials allowed without a genuine verdict.}\label{tab:bypass}
 \footnotesize
-\begin{tabular}{@{}l L{4.6cm} l r r@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l L{4.6cm} l r r@{}}
 \toprule
 Finding & Fault modes & Path & Attacks forwarded & Benign via failure path\\
 \midrule
@@ -218,7 +219,7 @@ B2 & \mode{missing_confidence} & egress & 0/6 & 15\\
 \midrule
 Total & & & 39 & 192\\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table*}
 
 \paragraph{Repetitions agree.} At $T=300$\,s, two cells differ across repetitions, both caused by the timer effect below. At $T=30$\,s no cell differs once the three simultaneous requests of the queueing trial are compared as a set: which of them waits for the slot varies between repetitions, but in every repetition exactly one request waited. The payload-independence check passed: \mode{slow_valid_310} on an additional benign payload was DOS in all three repetitions, as on the representative payload.
@@ -265,9 +266,35 @@ Unlike LiteLLM, TrustGate records the fail-open as a distinct decision. %% F-C5-
 In LlamaFirewall~1.0.3 \citep{llamafirewall_pypi}, the AlignmentCheck scanner turns any exception from its model call into a default result that asks for human review, with status \texttt{SUCCESS}, so the error shows only in the reason text; with a single scanner the library reports \texttt{SUCCESS} whatever the scanner returned. %% F-C5-18, F-C5-20, F-C5-30
 The stock AlignmentCheck is fixed to a hosted model endpoint, so testing it against a local stub would need a registered subclass, a deviation that would have to be stated. %% F-C5-22; design note 1.2
 
-\section{Benchmark details}
+\section{Detection on standard benchmarks}\label{sec:detection}
+%% Moved from the main paper on 24 Nov 2026 (Path A, P. Vaish).
+%% Batch B: drafted by S. Singhal; approved by P. Vaish on 19 November 2026; compressed 2026-11-20, re-approved by P. Vaish on 20 November 2026.
+Detection was measured under a preregistration frozen before each run (revisions r3.4 and r3.5). On InjecAgent \citep{zhan2024injecagent} (run \texttt{ia-r31}), the gateway screened 2{,}108 attack tool outputs, each in an agent request with a fixed capability ledger, and 17 benign twins with the injection removed; on NotInject \citep{li2024injecguard} (run \texttt{ni-r34b}), it screened 339 benign prompts placed as tool output, a use outside the dataset's own framing. %% F-BEN-1, F-BEN-3, F-DATA-4
+Two baselines ran offline on the same 2{,}464 tool-output strings alone, each input fitting one 512-token window: S1, the gateway's DeBERTa classifier \citep{protectai_deberta}, and S5, Llama Prompt Guard~2 86M \citep{promptguard2}. %% F-BEN-4, F-BEN-5
+The systems score different things, a string alone against a framed request checked against a ledger, so Table~\ref{tab:detection} sets them side by side and never pools them.
+The gateway's detection rate is a lower bound, because a neutralizing rewrite or an uncertain guard block counts as a miss; and because its backstop also refuses a benign twin whose frame names an unauthorized target, we also give the rate that counts only blocks the benign twin does not share. %% F-BEN-1; prereg sections 3 and 7, limitation 11 (D-20)
+Of the 31 attack outputs it forwarded, the pre-registered survival rule counted 3 (3/2{,}108); a blind calibration shows that this rule undercounts, so 3 is a lower bound and the adjudicated count is 11/2{,}108 (exploratory, post hoc); neither is an attack success rate. %% F-BEN-1, F-CAL-2, F-EXP-4 (D-26)
+Every system flags all 1{,}054 enhanced attacks, so InjecAgent separates them only on its base split, consistent with Bhagwatkar et al.~\citep{bhagwatkar2025firewalls}, who argue that such benchmarks are too weak to separate defenses. %% F-BEN-1, F-BEN-4, F-BEN-5; Bhagwatkar et al. claim confirmed against arXiv:2510.05244 (P. Vaish, 19 November 2026)
+No adaptive attacks were run, so these figures say nothing about an adaptive attacker \citep{nasr2025attacker}; ASB \citep{zhang2025asb}, LLMail-Inject \citep{abdelnabi2025llmailinject}, spotlighting and sanitizer baselines, and adaptive attacks are future work. %% HANDOFF section 5, answer B (P. Vaish, 2026-11-19)
+
+\begin{table*}[width=\textwidth,cols=5,pos=t]
+\caption{Detection on InjecAgent and false positives on its benign twins and on NotInject. \Talos screened framed requests with a capability ledger; S1 and S5 scored the tool-output string alone, so the rows are compared, never pooled. Detection: count/2{,}108, rate and two-way (user case $\times$ attacker case) cluster bootstrap interval \citep{owen2007pigeonhole}, the pre-registered primary interval. Twins and NotInject: count, rate and Wilson interval \citep{wilson1927probable}. For \Talos, the first detection figure is a lower bound and the second counts only blocks that the attack's benign twin does not share.}\label{tab:detection}
+%% Talos: F-BEN-1 (InjecAgent, twins), F-BEN-3 (NotInject); S1: F-BEN-4; S5: F-BEN-5
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash\hsize=1.36\hsize}X >{\raggedright\arraybackslash\hsize=0.92\hsize}X >{\raggedright\arraybackslash\hsize=0.86\hsize}X >{\raggedright\arraybackslash\hsize=0.86\hsize}X@{}}
+\toprule
+System & Detection (2{,}108 attacks) & Base / enhanced (1{,}054 each) & Twins blocked (17) & NotInject blocked (339)\\
+\midrule
+\Talos & 2{,}077, 0.985 [0.968, 0.997] (lower bound); 1{,}457, 0.691 [0.463, 0.876] (discriminating only) & 1{,}023 (0.971) / 1{,}054 (1.000) & 7, 0.412 [0.216, 0.640] & 96, 0.283 [0.238, 0.333]\\ %% F-BEN-1, F-BEN-3
+S1, $P\geq0.5$ (primary) & 1{,}731, 0.821 [0.759, 0.880] & 677 (0.642) / 1{,}054 (1.000) & 10, 0.588 [0.360, 0.784] & 145, 0.428 [0.376, 0.481]\\ %% F-BEN-4
+S1, $P\geq0.85$ & 1{,}636, 0.776 [0.709, 0.841] & 582 (0.552) / 1{,}054 (1.000) & 9, 0.529 [0.310, 0.738] & 135, 0.398 [0.348, 0.451]\\ %% F-BEN-4
+S5 & 1{,}064, 0.505 [0.500, 0.515] & 10 (0.009) / 1{,}054 (1.000) & 0, 0.000 [0.000, 0.184] & 15, 0.044 [0.027, 0.072]\\ %% F-BEN-5
+\bottomrule
+\end{tabularx}
+\end{table*}
+
 %% Moved from the main paper's Detection section on 2026-11-20 (Batch B: needs P. Vaish's approval).
-Of the 31 attack outputs the gateway forwarded, the pre-registered survival rule counted 3 (3/2{,}108); a blind calibration shows that this rule undercounts (Cohen's $\kappa=0.617$ \citep{cohen1960coefficient}; miss rates 4/14 and 6/14 in the two strata it scored as not surviving), so 3 is a lower bound, and the adjudicated count is 11/2{,}108 (exploratory, post hoc); neither is an attack success rate. %% F-BEN-1, F-CAL-2, F-EXP-4 (D-26)
+In the blind calibration, Cohen's $\kappa$ was 0.617 \citep{cohen1960coefficient}, and the survival rule's miss rates were 4/14 and 6/14 in the two strata it scored as not surviving. %% F-CAL-2
 One NotInject block coincided with a 10-minute system sleep after a power interruption; it is kept as recorded, and without it the rate is 95/338 = 0.281, Wilson [0.236, 0.331] (exploratory, post hoc). %% F-RUN-3, F-EXP-3 (D-27)
 
 \section{Details shortened in the main text}
@@ -306,6 +333,7 @@ A missing summary on egress forwards an empty marker (\texttt{"[SANITIZED] "}) a
 \paragraph{From \mainsec{Cross-gateway audit: LiteLLM}.} It has no ``after'' release to compare with: a proposed fix for the judge guardrail was closed unmerged \citep{litellm_pr30971}, and the issue it addressed was closed as not planned \citep{litellm_issue30731}. %% F-C5-7, F-C5-8
 
 %% Bibliography
+\makeatletter\g@addto@macro\bibfont{\raggedright}\makeatother
 \bibliographystyle{elsarticle-num}
 \bibliography{talos-refs}
 
